@@ -1,0 +1,33 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: hms
+      POSTGRES_USER: hms_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      HMS_APP_PASSWORD: ${HMS_APP_PASSWORD:?Set HMS_APP_PASSWORD in .env}
+      HMS_DEMO_PASSWORD: ${HMS_DEMO_PASSWORD:?Set HMS_DEMO_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/01-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/02-demo.sql:/docker-entrypoint-initdb.d/02-demo.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U hms_owner -d hms']
+      interval: 5s
+      timeout: 5s
+      retries: 15
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: 'postgres://hms_app:${HMS_APP_PASSWORD:?Set HMS_APP_PASSWORD in .env}@db:5432/hms?sslmode=disable'
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    build: ./frontend
+    ports:
+      - '127.0.0.1:${HMS_HOST_PORT:-8088}:80'
+    depends_on:
+      - api
+volumes:
+  pgdata:

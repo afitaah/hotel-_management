@@ -1,0 +1,296 @@
+import React, { useState, useEffect } from "react";
+import { pretty } from "./format";
+
+const icons = {
+  dashboard: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+  front: "M3 20V7l9-4 9 4v13 M3 20h18 M9 20v-6h6v6",
+  bed: "M3 18V7 M21 18v-7 M3 15h18 M3 10h6v5 M9 9h9a3 3 0 0 1 3 3v3",
+  calendar: "M4 5h16v16H4z M8 2v6 M16 2v6 M4 10h16",
+  users:
+    "M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2 M9.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 4a4 4 0 0 1 0 7 M18 15a4 4 0 0 1 3 4v2",
+  wallet: "M3 5h18v15H3z M3 5l14-3v3 M21 10h-7v5h7",
+  clean: "M14 3l7 7 M17 6L8 15 M5 12l7 7-6 2-3-3z",
+  moon: "M21 12a9 9 0 1 1-9-9 7 7 0 0 0 9 9z",
+  settings:
+    "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2",
+  shield: "M12 2l8 4v7c0 5-8 9-8 9s-8-4-8-9V6z M8 12l3 3 5-6",
+  plus: "M12 5v14 M5 12h14",
+  search: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M15 15l6 6",
+  arrow: "M9 18l6-6-6-6",
+  logout: "M10 4H4v16h6 M10 12h11 M17 8l4 4-4 4",
+  hotel: "M4 21V3h16v18 M2 21h20 M8 7h2 M14 7h2 M8 11h2 M14 11h2 M10 21v-5h4v5",
+  menu: "M4 6h16 M4 12h16 M4 18h16",
+  close: "M6 6l12 12 M18 6L6 18",
+  check: "M4 12l5 5L20 6",
+  refresh: "M20 7a9 9 0 1 0 1 8 M20 3v5h-5",
+};
+export function Icon({ name = "dashboard", size = 20 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={icons[name] || icons.dashboard} />
+    </svg>
+  );
+}
+export function Brand() {
+  return (
+    <div className="brand">
+      <span className="brand-mark">
+        <Icon name="hotel" size={24} />
+      </span>
+      <span>
+        haven<span className="brand-dot">.</span>
+        <small>HOSPITALITY CLOUD</small>
+      </span>
+    </div>
+  );
+}
+export function Button({
+  children,
+  icon,
+  onClick,
+  type = "button",
+  kind = "primary",
+  disabled = false,
+}) {
+  return (
+    <button
+      className={`btn ${kind}`}
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {icon && <Icon name={icon} size={16} />} {children}
+    </button>
+  );
+}
+export function Pill({ value }) {
+  const v = String(value);
+  return (
+    <span
+      className={
+        "pill " +
+        (/CLEAN|VACANT|DONE|CHECKED_OUT|ACTIVE|^true$/.test(v) &&
+        !v.includes("DIRTY")
+          ? "green"
+          : /CHECKED_IN|OCCUPIED|IN_PROGRESS/.test(v)
+            ? "blue"
+            : /CANCELLED|DIRTY|NO_SHOW|false/.test(v)
+              ? "red"
+              : "amber")
+      }
+    >
+      <i />
+      {pretty(v)}
+    </span>
+  );
+}
+export function Field({
+  label,
+  name,
+  value,
+  onChange,
+  type = "text",
+  options,
+  required = true,
+  placeholder,
+  min,
+  max,
+  step,
+}) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      {options ? (
+        <select
+          required={required}
+          value={value ?? ""}
+          onChange={(e) => onChange(name, e.target.value)}
+        >
+          <option value="">Select {label.toLowerCase()}</option>
+          {options.map((o) => (
+            <option value={o.value} key={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          type={type}
+          required={required}
+          value={value ?? ""}
+          onChange={(e) => onChange(name, e.target.value)}
+          placeholder={placeholder}
+          min={min}
+          max={max}
+          step={step ?? (type === "number" ? "any" : undefined)}
+        />
+      )}
+    </label>
+  );
+}
+export function Form({
+  fields,
+  initial = {},
+  onSubmit,
+  submit = "Save changes",
+  children,
+}) {
+  const [data, setData] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const update = (k, v) => setData((d) => ({ ...d, [k]: v }));
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError("");
+        try {
+          await onSubmit(data);
+        } catch (e) {
+          setError(e.message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <div className="form-grid">
+        {fields.map((f) => (
+          <Field key={f.name} {...f} value={data[f.name]} onChange={update} />
+        ))}
+        {children?.(data, update)}
+      </div>
+      {error && <div className="error">{error}</div>}
+      <div className="form-footer">
+        <Button type="submit" disabled={busy}>
+          {busy ? "Saving…" : submit}
+        </Button>
+      </div>
+    </form>
+  );
+}
+export function Modal({ title, subtitle, close, children }) {
+  useEffect(() => {
+    const f = (e) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  }, [close]);
+  return (
+    <div
+      className="overlay"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <section
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
+        <div className="modal-head">
+          <div>
+            <h2>{title}</h2>
+            <p>{subtitle}</p>
+          </div>
+          <button aria-label="Close" className="icon-btn" onClick={close}>
+            <Icon name="close" />
+          </button>
+        </div>
+        {children}
+      </section>
+    </div>
+  );
+}
+export function Panel({ title, subtitle, action, children }) {
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2>{title}</h2>
+          {subtitle && <p>{subtitle}</p>}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+export function Table({ columns, rows, empty = "No records yet." }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            {columns.map((c) => (
+              <th key={c[0]}>{c[0]}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={r.id || i}>
+              {columns.map((c) => (
+                <td key={c[0]}>
+                  {typeof c[1] === "function" ? c[1](r) : (r[c[1]] ?? "—")}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!rows.length && (
+        <div className="empty">
+          <Icon name="search" size={26} />
+          <p>{empty}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+export const fields = (...arr) =>
+  arr.map((item) => {
+    if (!Array.isArray(item)) return item;
+    const [name, label, type, options, required, extra] = item;
+    return { name, label, type, options, required, ...extra };
+  });
+export const opts = (a, label = "name") =>
+  a.map((x) => ({ value: x.id, label: x[label] }));
+export function PageHead({ eyebrow, title, description, action }) {
+  return (
+    <div className="page-head">
+      <div>
+        <span className="eyebrow">{eyebrow}</span>
+        <h1>{title}</h1>
+        <p>{description}</p>
+      </div>
+      {action}
+    </div>
+  );
+}
+export function Metric({ t, v, i, sub }) {
+  return (
+    <div className="metric">
+      <div className="metric-top">
+        <span>{t}</span>
+        <span className="metric-icon">
+          <Icon name={i} size={18} />
+        </span>
+      </div>
+      <strong>{v}</strong>
+      <small>{sub || "Current hotel business date"}</small>
+    </div>
+  );
+}
