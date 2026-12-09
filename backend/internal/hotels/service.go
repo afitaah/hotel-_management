@@ -14,6 +14,9 @@ import (
 
 func PostHotel(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
 	t := s.Tenant
+	if b.S("id") != "" && b.N("tax_rate") != "" {
+		return database.Exec(c, x, sqlPostHotelTax, t, b.S("id"), b.N("tax_rate"))
+	}
 	if b.S("name") == "" || b.S("code") == "" {
 		return nil, httpx.Bad("Hotel name and code required.")
 	}

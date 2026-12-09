@@ -1,21 +1,23 @@
 import React from "react";
 import { PageHead, Panel, Table } from "../../shared/ui";
+import { formatAuditAction, formatAuditTarget } from "../../shared/format";
 
-export function Audit({ list }) {
+export function Audit({ list, loading }) {
   return (
     <>
       <PageHead
         eyebrow="ADMINISTRATION"
         title="Audit trail"
-        description="Review recorded write operations in the tenant."
+        description="Review recent changes made in this hotel company."
       />
-      <Panel title="Recent activity">
+      <Panel title="Recent activity" subtitle="Staff actions that changed hotel records.">
         <Table
+          loading={loading}
           rows={list("audit")}
           columns={[
             ["Actor", "actor"],
-            ["Operation", "action"],
-            ["Target", "target"],
+            ["Operation", (r) => formatAuditAction(r.action)],
+            ["Target", (r) => formatAuditTarget(r.target)],
             ["Date", (r) => new Date(r.created_at).toLocaleString()],
           ]}
         />

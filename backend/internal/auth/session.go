@@ -27,9 +27,16 @@ func (a *Service) Identity(r *http.Request) (access.Identity, error) {
 	if t == "" {
 		return u, httpx.Problem{Code: 401, Message: "Sign in required."}
 	}
-	e := a.DB.QueryRow(r.Context(), sqlIdentitySelect, tokenHash(t)).Scan(&u.ID, &u.Name, &u.Platform)
+	hash := tokenHash(t)
+	e := a.DB.QueryRow(r.Context(), sqlIdentitySelect, hash).Scan(&u.ID, &u.Name, &u.Platform)
 	if errors.Is(e, pgx.ErrNoRows) {
-		e = httpx.Problem{Code: 401, Message: "Session expired. Sign in again."}
+		return u, httpx.Problem{Code: 401, Message: "Session expired. Sign in again."}
 	}
-	return u, e
+	if e != nil {
+		return u, e
+	}
+	if _, touchErr := a.DB.Exec(r.Context(), sqlIdentityTouch, hash); touchErr != nil {
+		return u, touchErr
+	}
+	return u, nil
 }

@@ -1,11 +1,13 @@
-# Haven — Hotel Management & Hospitality Cloud
+# HotelHub — Hotel Management System
 
 **Developer handbook and system specification**  
+**Product:** HotelHub – Hotel Management System  
+**Slogan:** One Platform. Complete Hotel Management.  
 **Source release:** v0.2.0 (modular backend / local MVP)  
 **Stack:** React 18 · Go 1.23 · PostgreSQL 16 · Docker Compose  
 **Audience:** developers, technical leads, hotel administrators and implementation teams
 
-> **Release status:** This handbook documents the actual `Haven_HMS_Modular_v0.2.zip` source. It also defines the intended future product. The current code is an initial PMS and SaaS foundation, not a complete hotel ERP or a production-certified release. A real dependency build, PostgreSQL integration run and Docker end-to-end test have not yet been verified. Items labeled **planned** or **recommended** are not existing features. The handbook does not change application code.
+> **Release status:** This handbook documents the HotelHub modular source (historically packaged as `Haven_HMS_Modular_v0.2.zip`). It also defines the intended future product. The current code is an initial PMS and SaaS foundation, not a complete hotel ERP or a production-certified release. A real dependency build, PostgreSQL integration run and Docker end-to-end test have not yet been verified. Items labeled **planned** or **recommended** are not existing features.
 
 ## Table of contents
 
@@ -31,7 +33,7 @@
 
 ## 1. Product scope and current status
 
-Haven is intended to be a reusable, configurable multi-tenant hotel platform. One independent hotel company is one tenant. Each tenant can operate one or more hotels. Employees can have multiple roles, each assigned to all hotels within the tenant or a particular hotel. All hotel operations use a common backend and database.
+HotelHub is a reusable, configurable multi-tenant SaaS hotel platform. One independent hotel company is one tenant. Each tenant can operate one or more hotels. Employees can have multiple roles, each assigned to all hotels within the tenant or a particular hotel. All hotel operations use a common backend and database. Platform UI uses HotelHub branding; each hotel workspace shows that hotel’s name and a **Powered by HotelHub** attribution.
 
 ### 1.1 Product components
 
@@ -76,7 +78,7 @@ Haven is intended to be a reusable, configurable multi-tenant hotel platform. On
 
 ### 2.2 Open the correct folder
 
-1. Extract `Haven_HMS_Modular_v0.2.zip` into a new folder, separate from the older single-file backend version.
+1. Extract the HotelHub source package (historically `Haven_HMS_Modular_v0.2.zip`) into a new folder, separate from the older single-file backend version.
 2. Open **hotel-platform** in Cursor using **File > Open Folder**. This is the folder containing `compose.yaml`, `backend`, `frontend`, `db` and `tests`.
 3. If Cursor displays Restricted Mode, review the source and trust the workspace only if you trust its contents. Trust is not required merely to read the code.
 4. Open **Terminal > New Terminal**. Run the following to confirm you are at the project root:
@@ -189,47 +191,47 @@ The code uses pgx, not SQLx, and JavaScript, not TypeScript. A move to TypeScrip
 
 Docker Compose loads local settings from `.env`. The tracked `.env.example` lists the required settings without passwords. For local database passwords, use letters, digits, hyphens, or underscores so the connection URL can be assembled directly. Go reads its configuration from process environment variables. Production should use external secrets and a TLS-enabled database connection.
 
-### 3.3 Run Go and React directly (optional development mode)
+### 3.3 Run the full stack directly on Windows
 
-The following is an **optional local-only setup**, not needed for the Docker quick start. Install Go 1.23 (or compatible newer toolchain), Node 22 and npm first. To reach the Docker database from Windows, expose its port on loopback using a separate override file, for example `compose.dev.yaml` in the project root:
+Install Go 1.23 or newer, Node 22 with npm, and PostgreSQL 16 or 17 with the command-line tools (`initdb`, `pg_ctl` and `psql`) on your PATH. Run these commands from the project root. This setup uses a dedicated PostgreSQL instance on `127.0.0.1:55432` with database files in `.local/postgres`.
 
-```yaml
-services:
-  db:
-    ports:
-      - '127.0.0.1:5432:5432'
-```
-
-If port 5432 is already in use, use `127.0.0.1:5433:5432` instead and update the DSN below. Stop the normal stack first if you want only the database running, then:
+Start and initialize the database:
 
 ```powershell
-docker compose down
-docker compose -f compose.yaml -f compose.dev.yaml up -d db
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/start-local-db.ps1
 ```
 
-Terminal 1 — backend:
+The script creates `.env` with generated passwords when needed, then creates the schema and demo accounts on the first run. Reuse the same `.env` for an existing local database.
+
+Start the Go API from the project root in either PowerShell or Git Bash:
 
 ```powershell
-$appPassword = (Select-String '^HMS_APP_PASSWORD=' .env).Line -replace '^HMS_APP_PASSWORD=', ''
 cd backend
-$env:DATABASE_URL = "postgres://hms_app:$appPassword@127.0.0.1:5432/hms?sslmode=disable"
-$env:HTTP_ADDR = ':8080'
-go mod tidy
-go test ./...
 go run ./cmd/api
 ```
 
-Terminal 2 — frontend (from project root):
+When `DATABASE_URL` is unset, the API reads `HMS_APP_PASSWORD` from the project `.env` and connects to the local PostgreSQL instance on port 55432.
+
+Start the React frontend in another terminal:
 
 ```powershell
 cd frontend
-npm install
-npm run dev -- --host 127.0.0.1
+npm.cmd ci
+npm.cmd run dev
 ```
 
-Open the URL printed by Vite (normally `http://127.0.0.1:5173`). `vite.config.js` proxies `/api` to `http://localhost:8080`. To exercise the build, run `npm run build`. Do not use `npm ci` until a compatible `package-lock.json` has been generated and committed; the delivered archive does not contain a lockfile. The archive also lacks `go.sum`; `go mod tidy` creates it. Commit both generated dependency lock/checksum files after reviewing them in your development repository.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173) and sign in using a demo email from Section 2.4 and the value of `HMS_DEMO_PASSWORD` from your local `.env`. Vite forwards `/api` to the Go API on `127.0.0.1:8080`.
 
-After direct development, stop the Go/Vite processes with Ctrl+C and remove the local DB port override from the running configuration if it is no longer needed. Keep any important database volume intact.
+To verify the stack from the project root:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:5173/api/health
+$env:HMS_URL = 'http://127.0.0.1:5173'
+$env:HMS_DEMO_PASSWORD = (Select-String '^HMS_DEMO_PASSWORD=' .env).Line -replace '^HMS_DEMO_PASSWORD=', ''
+python tests/smoke.py
+```
+
+Press Ctrl+C in the Vite and Go terminals to stop them. To stop the dedicated database while retaining its data, run `pg_ctl stop -D ".local/postgres" -m fast` from the project root.
 
 ## 4. System architecture
 
@@ -314,7 +316,7 @@ hotel-platform/
 | `audit` | Tenant audit listing |
 | `auth` | Login, logout, token hashing, workspaces, user input validation |
 | `billing` | Folio listing, manual entries, reversing entries, nightly posting |
-| `config` | Required `DATABASE_URL`, optional `HTTP_ADDR` |
+| `config` | `DATABASE_URL`, local `.env` fallback, optional `HTTP_ADDR` |
 | `dashboard` | Hotel metrics SQL and service |
 | `database` | Connection pool, transaction scope, JSON query helpers, hotel row lock |
 | `guests` | Tenant-level guest directory and registration |
@@ -387,10 +389,12 @@ Suspending a tenant prevents new authorized hotel requests and removes it from w
 ### 7.1 Authentication
 
 - Login checks a PostgreSQL bcrypt password hash (`crypt`, salt cost 12).
-- A cryptographically random 32-byte opaque token is generated; its SHA-256 hash is stored in `sessions` with an eight-hour expiry.
+- A cryptographically random 32-byte opaque token is generated; its SHA-256 hash is stored in `sessions` with an eight-hour absolute expiry and a thirty-minute idle window (`last_seen_at`). Each authenticated API request refreshes `last_seen_at`; idle tokens are rejected server-side even if the absolute expiry has not passed.
 - API requests carry `Authorization: Bearer <token>`.
 - Logout deletes the matching session record. The browser removes its local session state.
-- The local frontend stores the login response in `sessionStorage` under `haven-session`. Harden this before production; never log bearer tokens.
+- The local frontend also enforces the same idle window and stores the login response in `sessionStorage` under the technical key `haven-session` (legacy identifier; not user-facing branding). Prefer HttpOnly secure cookies before production; never log bearer tokens.
+- Password-reset request responses never include a reset token unless `HMS_EXPOSE_RESET_TOKEN=true` is explicitly set for a disposable local setup without mail delivery (Compose defaults this to `false`).
+- Local Compose may enable `VITE_ENABLE_DEMO_LOGIN` for demo **email** shortcuts only; the demo password must not be passed into the frontend build.
 - User provisioning requires name, an email containing `@`, and password length 12–72 bytes after input trimming. This is basic validation, not a complete identity security policy.
 
 ### 7.2 Roles, scopes and permissions
@@ -527,7 +531,7 @@ The dashboard shows current hotel statistics and business-date charges and colle
 4. Overlapping confirmed or checked-in reservations for the same room are rejected by a PostgreSQL exclusion constraint. The range is half-open `[arrival, departure)` so back-to-back bookings are allowed.
 5. A confirmed booking can be cancelled only when its folio balance is zero. No-show is permitted when arrival is due or overdue and the balance is zero.
 
-Current booking is one guest and one room per reservation. Group bookings, multi-room orders, waitlists, guest companions, reservation modifications, extensions, transfers, deposits policy and date-specific prices must be developed later.
+Current booking is one guest and one room per reservation. Group bookings, multi-room orders, waitlists, guest companions, reservation modifications, extensions, transfers and pre-arrival deposit workflows must be developed later.
 
 ### 9.3 Check-in
 
@@ -535,11 +539,11 @@ Check-in requires a confirmed reservation whose arrival equals the current hotel
 
 ### 9.4 Guest folio and payments
 
-A folio is a ledger linked one-to-one to a reservation. `CHARGE` entries add to the amount owed; `PAYMENT` entries reduce it. A confirmed reservation can receive payments, but ordinary service charges require an in-house guest. Manual methods are `CASH`, `BANK` and `MOBILE_MANUAL`. A manually recorded mobile payment is not verified by a payment gateway.
+A folio is a ledger linked one-to-one to a reservation. `CHARGE` entries add to the amount owed; `PAYMENT` entries reduce it. Payments are allowed only up to the outstanding balance after charges have been posted (room night charges post at check-in / night audit; service charges require an in-house guest). Confirmed reservations with a zero balance therefore cannot take a payment: **pre-arrival deposits are not supported** in this release. Collect at or after check-in against posted charges. Manual methods are `CASH`, `BANK` and `MOBILE_MANUAL`. A manually recorded mobile payment is not verified by a payment gateway.
 
-Example: two nights at ETB 3,500 and one service charge at ETB 500 produce ETB 7,500 in charges after both nights are posted. A deposit of ETB 2,000 and a final collection of ETB 5,500 settle the folio. The system posts room charges by business date, not all future room nights at booking.
+Example: two nights at ETB 3,500 and one service charge at ETB 500 produce ETB 7,500 in charges after both nights are posted. Collect ETB 7,500 in one or more payments that never exceed the running balance. The system posts room charges by business date, not all future room nights at booking.
 
-Each manual entry requires a positive amount, description and unique reference within the hotel; prefixes `NIGHT-` and `REV-` are reserved for system entries. A duplicate reference returns conflict, not a successful second payment. Reversals append a negative entry of the original kind, require a reason, and are limited to non-room, unreversed entries on an open folio. Do not delete or edit financial entries. Current reversal is not an external bank refund or a full fiscal credit-note process.
+Each manual entry requires a positive amount, description and unique reference within the hotel; prefixes `NIGHT-` and `REV-` are reserved for system entries. A duplicate reference returns conflict, not a successful second payment. Reversals append a negative entry of the original kind, require a reason, and are limited to non-room, unreversed entries on an open folio. Reversing a charge after the folio was settled can leave a **credit** (negative balance). Use **Refund credit** (`POST:refund-credit`) to clear it: the API reverses unreversed payments as needed and re-posts any leftover collection so the balance returns to zero before checkout. Do not delete or edit financial entries. Current reversal is not an external bank refund or a full fiscal credit-note process.
 
 ### 9.5 Check-out and housekeeping
 
@@ -708,13 +712,17 @@ Run only against the local demo. Do not log or share the bearer token.
 
 ### 12.1 Current JSX structure
 
-`frontend/src/main.jsx` mounts React and loads the shared stylesheet. The frontend uses React 18, Vite and the existing custom CSS.
+`frontend/src/main.jsx` mounts React, sets the HotelHub document title from central branding config, and loads the shared stylesheet. The frontend uses React 18, Vite and the existing custom CSS.
 
 | Directory | Responsibilities |
 | --- | --- |
 | `frontend/src/app/` | App shell, session and workspace selection, navigation and the workspace screen registry |
-| `frontend/src/shared/` | API requests, data loading, search, formatting, icons and reusable UI |
+| `frontend/src/shared/` | API requests, data loading, search, formatting, icons, branding and reusable UI |
+| `frontend/src/shared/branding/` | Central HotelHub config (`config.js`) and `BrandLogo` component |
+| `frontend/public/branding/` | Official logo / favicon PNG assets |
 | `frontend/src/features/` | Login, platform administration, dashboard, rooms, reservations, guests, billing, housekeeping, night audit, settings and audit trail |
+
+**Platform vs tenant branding:** Platform console and auth screens use HotelHub from `shared/branding/config.js`. Hotel workspaces show the selected hotel name in the sidebar header and **Powered by HotelHub** in the sidebar footer. Configurable per-tenant logos, brand colors and letterhead remain planned (see roadmap P1); do not treat them as implemented.
 
 Each screen lives in its feature directory. Room filters, reservation filters and folio selection live with their screens. Navigation uses React state and server-provided menus. Changing the selected hotel or tenant resets the current screen and closes any open form.
 

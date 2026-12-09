@@ -1,10 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 
 export function useData(api, ops, version) {
   const [data, setData] = useState({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const key = ops.join("|");
+  const hasData = useRef(false);
   useEffect(() => {
     let alive = true;
     setLoading(true);
@@ -16,10 +17,14 @@ export function useData(api, ops, version) {
         .map(async (op) => [op, await api(op)]),
     )
       .then((p) => {
-        if (alive) setData(Object.fromEntries(p));
+        if (!alive) return;
+        setData(Object.fromEntries(p));
+        hasData.current = true;
       })
       .catch((e) => {
-        if (alive) setError(e.message);
+        if (!alive) return;
+        setError(e.message);
+        if (!hasData.current) setData({});
       })
       .finally(() => {
         if (alive) setLoading(false);

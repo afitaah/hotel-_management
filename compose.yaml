@@ -20,11 +20,19 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: 'postgres://hms_app:${HMS_APP_PASSWORD:?Set HMS_APP_PASSWORD in .env}@db:5432/hms?sslmode=disable'
+      # Local mail outbox simulates verified delivery. Set smtp for real mail; none disables reset.
+      HMS_MAIL_DRIVER: ${HMS_MAIL_DRIVER:-outbox}
+      # Never default on. Only set true in disposable local setups that also need token echo.
+      HMS_EXPOSE_RESET_TOKEN: ${HMS_EXPOSE_RESET_TOKEN:-false}
     depends_on:
       db:
         condition: service_healthy
   web:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        # Email shortcuts only — never pass the demo password into the frontend build.
+        VITE_ENABLE_DEMO_LOGIN: ${VITE_ENABLE_DEMO_LOGIN:-true}
     ports:
       - '127.0.0.1:${HMS_HOST_PORT:-8088}:80'
     depends_on:

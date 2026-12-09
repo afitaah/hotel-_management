@@ -1,14 +1,42 @@
 package auth
 
 // SQL statements for this domain. Parameters are bound through pgx.
-const sqlIdentitySelect = `SELECT u.id::text,u.name,u.platform_admin FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active`
+const sqlIdentitySelect = `SELECT u.id::text,u.name,u.platform_admin FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND s.last_seen_at>now()-interval '30 minutes' AND s.created_at>now()-interval '8 hours' AND u.active`
 
-const sqlLoginSelect = `SELECT id::text,name,platform_admin FROM users WHERE email=$1 AND active AND password_hash=crypt($2,password_hash)`
+const sqlIdentityTouch = `UPDATE sessions SET last_seen_at=now() WHERE token_hash=$1 AND expires_at>now() AND last_seen_at>now()-interval '30 minutes' AND created_at>now()-interval '8 hours'`
 
-const sqlLoginInsert = `INSERT INTO sessions VALUES($1,$2,now()+interval '8 hours')`
+const sqlLoginSelect = `SELECT id::text,name,platform_admin,mfa_enabled,must_change_password FROM users WHERE email=$1 AND active AND password_hash=crypt($2,password_hash)`
+
+const sqlLoginInsert = `INSERT INTO sessions(token_hash,user_id,expires_at,last_seen_at,created_at) VALUES($1,$2,now()+interval '8 hours',now(),now())`
 
 const sqlWorkspacesSelect = `SELECT t.id::text,t.name FROM memberships m JOIN tenants t ON t.id=m.tenant_id WHERE m.user_id=$1 AND m.active AND t.active ORDER BY t.name`
 
 const sqlWorkspacesSelect2 = `SELECT h.id,h.name,h.code FROM hotels h WHERE h.tenant_id=$1 AND h.active AND EXISTS(SELECT 1 FROM assignments a WHERE a.tenant_id=h.tenant_id AND a.user_id=$2 AND (a.hotel_id IS NULL OR a.hotel_id=h.id)) ORDER BY h.name`
 
 const sqlLogoutDelete = `DELETE FROM sessions WHERE token_hash=$1`
+
+const sqlMfaChallengeInsert = `INSERT INTO mfa_challenges(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '10 minutes')`
+
+const sqlMfaChallengeSelect = `SELECT u.id::text,u.name,u.platform_admin,u.must_change_password,u.mfa_secret FROM mfa_challenges c JOIN users u ON u.id=c.user_id WHERE c.token_hash=$1 AND c.expires_at>now() AND u.active AND u.mfa_enabled AND u.mfa_secret<>''`
+
+const sqlMfaChallengeDelete = `DELETE FROM mfa_challenges WHERE token_hash=$1`
+
+const sqlPasswordResetInsert = `INSERT INTO password_resets(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '30 minutes')`
+
+const sqlPasswordResetFindUser = `SELECT id::text,email FROM users WHERE email=$1 AND active`
+
+const sqlPasswordResetConfirm = `UPDATE users SET password_hash=crypt($2,gen_salt('bf',12)),must_change_password=false WHERE id=(SELECT user_id FROM password_resets WHERE token_hash=$1 AND used_at IS NULL AND expires_at>now()) RETURNING id::text`
+
+const sqlPasswordResetMark = `UPDATE password_resets SET used_at=now() WHERE token_hash=$1`
+
+const sqlMailOutboxInsert = `INSERT INTO mail_outbox(to_email,subject,body,kind) VALUES($1,$2,$3,'password_reset')`
+
+const sqlMailOutboxLatest = `SELECT body FROM mail_outbox WHERE to_email=$1 AND kind='password_reset' ORDER BY created_at DESC LIMIT 1`
+
+const sqlChangePassword = `UPDATE users SET password_hash=crypt($2,gen_salt('bf',12)),must_change_password=false WHERE id=$1 AND password_hash=crypt($3,password_hash) RETURNING id::text`
+
+const sqlEnableMfa = `UPDATE users SET mfa_enabled=true,mfa_secret=$2,mfa_pin_hash='' WHERE id=$1 RETURNING id::text,email`
+
+const sqlDisableMfa = `UPDATE users SET mfa_enabled=false,mfa_secret='',mfa_pin_hash='' WHERE id=$1 AND password_hash=crypt($2,password_hash) RETURNING id::text`
+
+const sqlAccountProfile = `SELECT id::text,name,email,platform_admin,mfa_enabled,must_change_password FROM users WHERE id=$1`

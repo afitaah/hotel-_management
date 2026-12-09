@@ -1,7 +1,7 @@
 import React from "react";
 import { Button, Pill, Table } from "../../shared/ui";
 
-export function ReservationTable({ rows, action, ask, has }) {
+export function ReservationTable({ rows, action, ask, has, loading = false }) {
   const doConfirm = async (op, id, title, msg) => {
     if (ask ? await ask(title, msg) : window.confirm(msg)) {
       action(op, { id });
@@ -10,6 +10,7 @@ export function ReservationTable({ rows, action, ask, has }) {
   return (
     <Table
       rows={rows}
+      loading={loading}
       columns={[
         [
           "Reservation",

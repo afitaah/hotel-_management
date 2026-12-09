@@ -53,10 +53,21 @@ func PostCharge(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 			return nil, httpx.Bad("Enter a valid payment amount.")
 		}
 		if !allowed {
-			return nil, httpx.Conflict("Payment cannot exceed the outstanding folio balance.")
+			return nil, httpx.Conflict("Payment cannot exceed the outstanding folio balance. Pre-arrival deposits are not supported; collect only after charges are posted.")
 		}
 	}
-	return database.Exec(c, x, sqlPostChargeInsert, t, h, b.S("id"), kind, b.S("category"), b.S("description"), amount, b.S("reference"), u)
+	v, e := database.Exec(c, x, sqlPostChargeInsert, t, h, b.S("id"), kind, b.S("category"), b.S("description"), amount, b.S("reference"), u)
+	if e != nil {
+		return nil, e
+	}
+	if kind == "CHARGE" && b.B("apply_tax") {
+		taxRef := b.S("reference") + "-TAX"
+		_, taxErr := x.Exec(c, sqlPostTaxInsert, t, h, b.S("id"), amount, taxRef, u)
+		if taxErr != nil {
+			return nil, taxErr
+		}
+	}
+	return v, nil
 }
 
 func PostReverse(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
@@ -70,4 +81,95 @@ func PostReverse(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 		return nil, httpx.Bad("Reason is required.")
 	}
 	return database.Exec(c, x, sqlPostReverseInsert, t, h, b.S("id"), b.S("description"), u)
+}
+
+// PostRefundCredit clears a negative folio balance by reversing payments (and
+// re-posting any leftover collection) so checkout can require exact zero.
+func PostRefundCredit(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
+	t := s.Tenant
+	h := s.Hotel
+	u := s.User.ID
+	if e := database.LockHotel(c, x, t, h); e != nil {
+		return nil, e
+	}
+	folioID := b.S("id")
+	reason := b.S("description")
+	if folioID == "" || reason == "" {
+		return nil, httpx.Bad("Folio and reason are required.")
+	}
+	var open bool
+	var balStr string
+	if e := x.QueryRow(c, sqlFolioOpenBalance, t, h, folioID).Scan(&open, &balStr); e != nil {
+		return nil, httpx.Conflict("Folio was not found or is closed.")
+	}
+	if !open {
+		return nil, httpx.Conflict("Closed folios cannot be adjusted.")
+	}
+	var hasCredit bool
+	if e := x.QueryRow(c, `SELECT $1::numeric < 0`, balStr).Scan(&hasCredit); e != nil || !hasCredit {
+		return nil, httpx.Bad("Folio has no credit to refund.")
+	}
+	var remaining string
+	if e := x.QueryRow(c, `SELECT (-($1::numeric))::text`, balStr).Scan(&remaining); e != nil {
+		return nil, e
+	}
+	rows, e := x.Query(c, sqlUnreversedPayments, t, h, folioID)
+	if e != nil {
+		return nil, e
+	}
+	defer rows.Close()
+	type pay struct{ id, category, amount string }
+	var payments []pay
+	for rows.Next() {
+		var p pay
+		if e := rows.Scan(&p.id, &p.category, &p.amount); e != nil {
+			return nil, e
+		}
+		payments = append(payments, p)
+	}
+	if e := rows.Err(); e != nil {
+		return nil, e
+	}
+	for _, p := range payments {
+		var stillDue bool
+		if e := x.QueryRow(c, `SELECT $1::numeric > 0`, remaining).Scan(&stillDue); e != nil {
+			return nil, e
+		}
+		if !stillDue {
+			break
+		}
+		if _, e := database.Exec(c, x, sqlPostReverseInsert, t, h, p.id, reason, u); e != nil {
+			return nil, e
+		}
+		var larger bool
+		if e := x.QueryRow(c, `SELECT $1::numeric > $2::numeric`, p.amount, remaining).Scan(&larger); e != nil {
+			return nil, e
+		}
+		if larger {
+			var repost string
+			if e := x.QueryRow(c, `SELECT ($1::numeric - $2::numeric)::text`, p.amount, remaining).Scan(&repost); e != nil {
+				return nil, e
+			}
+			ref := "REFUND-ADJ-" + strings.ReplaceAll(p.id, "-", "")
+			if len(ref) > 28 {
+				ref = ref[:28]
+			}
+			if _, e := database.Exec(c, x, sqlPostRefundRepost, t, h, folioID, p.category, "Collection after credit refund", repost, ref, u); e != nil {
+				return nil, e
+			}
+			remaining = "0"
+			break
+		}
+		if e := x.QueryRow(c, `SELECT ($1::numeric - $2::numeric)::text`, remaining, p.amount).Scan(&remaining); e != nil {
+			return nil, e
+		}
+	}
+	var left bool
+	if e := x.QueryRow(c, `SELECT $1::numeric > 0`, remaining).Scan(&left); e != nil {
+		return nil, e
+	}
+	if left {
+		return nil, httpx.Conflict("Not enough unreversed payments to clear the folio credit.")
+	}
+	return map[string]bool{"ok": true}, nil
 }

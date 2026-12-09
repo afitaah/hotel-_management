@@ -3,9 +3,33 @@ package reservations
 // SQL statements for this domain. Parameters are bound through pgx.
 const sqlGetReservationsSelect = `SELECT b.id,b.reference,b.arrival,b.departure,b.nightly_rate,b.status,g.name guest,r.number room,f.id folio_id FROM reservations b JOIN guests g ON g.id=b.guest_id JOIN rooms r ON r.id=b.room_id LEFT JOIN folios f ON f.reservation_id=b.id WHERE b.tenant_id=$1 AND b.hotel_id=$2 ORDER BY b.arrival DESC,b.created_at DESC LIMIT 500`
 
-const sqlPostReservationsInsert = `INSERT INTO reservations(tenant_id,hotel_id,room_id,guest_id,arrival,departure,nightly_rate) SELECT $1,$2,r.id,$4,$5::date,$6::date,rt.rate FROM rooms r JOIN room_types rt ON rt.id=r.type_id JOIN hotels h ON h.id=r.hotel_id WHERE r.tenant_id=$1 AND r.hotel_id=$2 AND r.id=$3 AND r.active AND $5::date>=h.business_date RETURNING id::text`
+const sqlPostReservationsInsert = `INSERT INTO reservations(tenant_id,hotel_id,room_id,guest_id,arrival,departure,nightly_rate)
+SELECT $1,$2,r.id,$4,$5::date,$6::date,
+  coalesce(
+    nullif($7::numeric,0),
+    (SELECT rc.rate FROM rate_calendar rc WHERE rc.tenant_id=$1 AND rc.hotel_id=$2 AND rc.type_id=r.type_id AND rc.stay_date=$5::date),
+    rt.rate
+  )
+FROM rooms r
+JOIN room_types rt ON rt.id=r.type_id
+JOIN hotels h ON h.id=r.hotel_id
+WHERE r.tenant_id=$1 AND r.hotel_id=$2 AND r.id=$3 AND r.active AND $5::date>=h.business_date
+RETURNING id::text, reference`
 
 const sqlPostReservationsInsert2 = `INSERT INTO folios(tenant_id,hotel_id,reservation_id) VALUES($1,$2,$3)`
+
+// Snapshot each stay night from calendar/type rate, or a permitted flat override ($4).
+const sqlPostReservationNightRates = `INSERT INTO reservation_night_rates(tenant_id,hotel_id,reservation_id,stay_date,rate)
+SELECT $1,$2,$3::uuid,d::date,
+  CASE WHEN $4::numeric > 0 THEN $4::numeric
+  ELSE coalesce(
+    (SELECT rc.rate FROM rate_calendar rc
+      JOIN rooms r ON r.id=$5 AND r.tenant_id=$1 AND r.hotel_id=$2
+      WHERE rc.tenant_id=$1 AND rc.hotel_id=$2 AND rc.type_id=r.type_id AND rc.stay_date=d::date),
+    (SELECT rt.rate FROM rooms r JOIN room_types rt ON rt.id=r.type_id
+      WHERE r.tenant_id=$1 AND r.hotel_id=$2 AND r.id=$5)
+  ) END
+FROM generate_series($6::date, ($7::date - 1), interval '1 day') d`
 
 const sqlPostCancelUpdate = `UPDATE reservations b SET status=$4 WHERE b.tenant_id=$1 AND b.hotel_id=$2 AND b.id=$3 AND b.status='CONFIRMED' AND (SELECT coalesce(sum(CASE WHEN e.kind='CHARGE' THEN e.amount ELSE -e.amount END),0) FROM folios f JOIN folio_entries e ON e.folio_id=f.id WHERE f.reservation_id=b.id)=0 AND ($4='CANCELLED' OR b.arrival<=(SELECT business_date FROM hotels WHERE id=$2))`
 

@@ -6,6 +6,7 @@ dist/
 __pycache__/
 *.py[cod]
 .playwright-mcp/
+.local/
 playwright-report/
 test-results/
 *.log

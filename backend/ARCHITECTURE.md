@@ -1,4 +1,4 @@
-# Haven HMS — Modular Go backend
+# HotelHub HMS — Modular Go backend
 
 Release 0.2.0. This is a source-compatible restructuring of the local MVP, not an implementation of the remaining ERP modules.
 

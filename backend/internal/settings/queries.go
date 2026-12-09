@@ -11,6 +11,6 @@ const sqlGetSettingsSelect4 = `SELECT u.id,u.name,u.email FROM memberships m JOI
 
 const sqlGetSettingsSelect5 = `SELECT a.id,a.user_id,a.role_id,a.hotel_id,u.name member,r.title role,coalesce(h.name,'All hotels') hotel FROM assignments a JOIN users u ON u.id=a.user_id JOIN roles r ON r.id=a.role_id LEFT JOIN hotels h ON h.id=a.hotel_id WHERE a.tenant_id=$1 ORDER BY u.name,r.title`
 
-const sqlGetSettingsSelect6 = `SELECT id,code,name,active,business_date FROM hotels WHERE tenant_id=$1 ORDER BY name`
+const sqlGetSettingsSelect6 = `SELECT id,code,name,active,business_date,tax_rate FROM hotels WHERE tenant_id=$1 ORDER BY name`
 
 const sqlGetSettingsSelect7 = `SELECT code,title,module_code FROM permissions ORDER BY module_code,title`

@@ -16,15 +16,23 @@ const routes = {
     ops: ["dashboard"],
     optional: ["rooms", "reservations"],
   },
-  "/rooms": { Screen: Rooms, ops: ["rooms", "room-types"] },
+  "/rooms": {
+    Screen: Rooms,
+    ops: ["rooms", "room-types", "rates"],
+    optional: ["reservations"],
+  },
   "/reservations": {
     Screen: Reservations,
     ops: ["reservations"],
-    optional: ["rooms", "guests"],
+    optional: ["rooms", "guests", "rates"],
   },
   "/guests": { Screen: Guests, ops: ["guests"] },
   "/folios": { Screen: Folios, ops: ["folios", "folio-entries"] },
-  "/housekeeping": { Screen: Housekeeping, ops: ["housekeeping"] },
+  "/housekeeping": {
+    Screen: Housekeeping,
+    ops: ["housekeeping"],
+    optional: ["staff"],
+  },
   "/night-audit": { Screen: NightAudit, ops: ["night-audit"] },
   "/settings": { Screen: Settings, ops: ["settings"] },
   "/audit": { Screen: Audit, ops: ["audit"] },
@@ -40,11 +48,21 @@ export function Workspace({
   context,
   permitted,
   go,
+  session,
 }) {
   const route = Object.hasOwn(routes, page) ? routes[page] : undefined;
+  const canLoad = (op) => {
+    if (permitted(op + ".view")) return true;
+    if (op === "rates") return permitted("rooms.view");
+    if (op === "staff") return permitted("housekeeping.view");
+    if (op === "guests") return permitted("guests.view");
+    if (op === "rooms") return permitted("rooms.view");
+    if (op === "reservations") return permitted("reservations.view");
+    return false;
+  };
   const ops = [
     ...(route?.ops ?? []),
-    ...(route?.optional ?? []).filter((op) => permitted(op + ".view")),
+    ...(route?.optional ?? []).filter(canLoad),
   ];
   const { data, error, loading } = useData(api, ops, version);
   const list = (key) => data[key] || [];
@@ -53,10 +71,21 @@ export function Workspace({
   return (
     <>
       {error && <div className="error">{error}</div>}
-      {loading && <div className="loading-line" />}
+      {loading && <div className="loading-line" aria-live="polite" />}
       {Screen ? (
         <Screen
-          {...{ data, list, context, open, action, ask, go }}
+          {...{
+            data,
+            list,
+            context,
+            open,
+            action,
+            ask,
+            api,
+            go,
+            loading,
+            session,
+          }}
           config={data.settings}
           has={permitted}
           c={currency}

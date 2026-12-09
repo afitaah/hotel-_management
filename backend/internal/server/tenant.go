@@ -34,7 +34,8 @@ func (a *Server) tenant(w http.ResponseWriter, r *http.Request) {
 	op := r.PathValue("op")
 	v, e := dispatch(ctx, tx, s, r.Method, op, b)
 	if e == nil && r.Method == "POST" {
-		_, e = tx.Exec(ctx, `INSERT INTO audit_logs(tenant_id,user_id,action,target) VALUES($1,$2,$3,$4)`, s.Tenant, u.ID, op, b.S("id"))
+		target := auditTarget(ctx, tx, s.Tenant, s.Hotel, op, b, v)
+		_, e = tx.Exec(ctx, `INSERT INTO audit_logs(tenant_id,user_id,action,target) VALUES($1,$2,$3,$4)`, s.Tenant, u.ID, op, target)
 	}
 	if e == nil {
 		e = tx.Commit(ctx)

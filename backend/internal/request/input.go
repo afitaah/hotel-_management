@@ -27,6 +27,13 @@ func (b Input) A(k string) []string { var v []string; _ = json.Unmarshal(b[k], &
 func Body(w http.ResponseWriter, r *http.Request) (Input, error) {
 	b := Input{}
 	if r.Method == "GET" {
+		for k, vals := range r.URL.Query() {
+			if len(vals) == 0 {
+				continue
+			}
+			raw, _ := json.Marshal(vals[0])
+			b[k] = raw
+		}
 		return b, nil
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)

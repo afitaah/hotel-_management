@@ -38,7 +38,7 @@ func TestUnknownOperation(t *testing.T) {
 	}
 }
 func TestPermissionRegistry(t *testing.T) {
-	for _, c := range []struct{ key, permission string }{{"POST:payment", "payments.collect"}, {"POST:reverse", "folios.reverse"}, {"POST:role", "admin.manage"}, {"POST:check-in", "stays.check_in"}, {"POST:night-audit", "audit.close"}} {
+	for _, c := range []struct{ key, permission string }{{"POST:payment", "payments.collect"}, {"POST:refund-credit", "payments.collect"}, {"GET:available-rooms", "rooms.view"}, {"POST:reverse", "folios.reverse"}, {"POST:role", "admin.manage"}, {"POST:check-in", "stays.check_in"}, {"POST:night-audit", "audit.close"}} {
 		if endpoints[c.key].permission != c.permission {
 			t.Errorf("%s: wrong permission", c.key)
 		}

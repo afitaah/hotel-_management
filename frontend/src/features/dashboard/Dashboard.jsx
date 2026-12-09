@@ -4,7 +4,7 @@ import { money } from "../../shared/format";
 
 import { ReservationTable } from "../reservations/ReservationTable";
 
-export function Dashboard({ data, list, context, date, has, go, c }) {
+export function Dashboard({ data, list, context, date, has, go, c, loading }) {
   const d = data.dashboard || {};
   const rs = list("rooms");
   const occupancy = d.rooms ? Math.round((d.occupied / d.rooms) * 100) : 0;
@@ -125,7 +125,10 @@ export function Dashboard({ data, list, context, date, has, go, c }) {
           )
         }
       >
-        {<ReservationTable rows={list("reservations").slice(0, 6)} />}
+        <ReservationTable
+          rows={list("reservations").slice(0, 6)}
+          loading={loading}
+        />
       </Panel>
     </>
   );

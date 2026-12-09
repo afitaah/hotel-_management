@@ -1,8 +1,13 @@
 package config
 
 import (
+	"bufio"
 	"errors"
+	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
+	"strings"
 )
 
 type Config struct {
@@ -11,12 +16,55 @@ type Config struct {
 }
 
 func Load() (Config, error) {
+	return load(filepath.Join("..", ".env"))
+}
+
+func load(localEnvPath string) (Config, error) {
 	c := Config{DatabaseURL: os.Getenv("DATABASE_URL"), Address: os.Getenv("HTTP_ADDR")}
-	if c.Address == "" {
-		c.Address = ":8080"
-	}
+	defaultAddress := ":8080"
 	if c.DatabaseURL == "" {
-		return c, errors.New("DATABASE_URL required")
+		password, err := localDBPassword(localEnvPath)
+		if err != nil {
+			return c, err
+		}
+		dsn := url.URL{
+			Scheme:   "postgres",
+			User:     url.UserPassword("hms_app", password),
+			Host:     "127.0.0.1:55432",
+			Path:     "/hms",
+			RawQuery: "sslmode=disable",
+		}
+		c.DatabaseURL = dsn.String()
+		defaultAddress = "127.0.0.1:8080"
+	}
+	if c.Address == "" {
+		c.Address = defaultAddress
 	}
 	return c, nil
+}
+
+func localDBPassword(path string) (string, error) {
+	file, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", errors.New("set DATABASE_URL or create the project .env with HMS_APP_PASSWORD")
+	}
+	if err != nil {
+		return "", fmt.Errorf("open local .env: %w", err)
+	}
+	defer file.Close()
+
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		line := strings.TrimPrefix(scanner.Text(), "\uFEFF")
+		key, value, found := strings.Cut(line, "=")
+		if found && strings.TrimSpace(key) == "HMS_APP_PASSWORD" {
+			if password := strings.TrimSpace(value); password != "" {
+				return password, nil
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return "", fmt.Errorf("read local .env: %w", err)
+	}
+	return "", errors.New("set DATABASE_URL or fill in HMS_APP_PASSWORD in the project .env")
 }

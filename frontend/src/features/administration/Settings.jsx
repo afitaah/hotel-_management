@@ -1,17 +1,36 @@
-import React, { useState } from "react";
-import { Button, Icon, PageHead, Panel, Pill, Table, fields, opts } from "../../shared/ui";
+import React, { useEffect, useState } from "react";
+import {
+  Button,
+  Icon,
+  PageHead,
+  Panel,
+  Pill,
+  Table,
+  fields,
+  opts,
+} from "../../shared/ui";
+import { request } from "../../shared/api";
 
-export function Settings({ config, open, action, ask }) {
+export function Settings({ config, open, action, ask, session }) {
   const [tab, setTab] = useState("Modules");
+  const [account, setAccount] = useState(null);
+  const [secMsg, setSecMsg] = useState("");
+  const [secErr, setSecErr] = useState("");
   const d = config || {};
   const roles = d.roles || [],
     hotels = d.hotels || [],
     members = d.members || [],
     permissions = d.permissions || [];
+  useEffect(() => {
+    if (!session || tab !== "Security") return;
+    request("account", session)
+      .then(setAccount)
+      .catch((e) => setSecErr(e.message));
+  }, [session, tab]);
   const editRole = (r) =>
     open(
       r ? "Edit role" : "Create role",
-      "Permissions are enforced by the API, not only by menu visibility.",
+      "Choose what this role can view and change in the hotel workspace.",
       fields(["title", "Role title"]),
       {
         id: r?.id || "",
@@ -39,7 +58,6 @@ export function Settings({ config, open, action, ask }) {
               />
               <span>
                 <b>{p.title}</b>
-                <small>{p.code}</small>
               </span>
             </label>
           ))}
@@ -54,20 +72,22 @@ export function Settings({ config, open, action, ask }) {
         description="Configure modules, navigation, roles and hotel-level access."
       />
       <div className="tabs settings-tabs">
-        {["Modules", "Menus", "Roles", "Team & access", "Hotels"].map((t) => (
+        {["Modules", "Menus", "Roles", "Team & access", "Hotels", "Security"].map(
+          (t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={tab === t ? "active" : ""}
-          >
-            {t}
-          </button>
-        ))}
+              className={tab === t ? "active" : ""}
+            >
+              {t}
+            </button>
+          ),
+        )}
       </div>
       {tab === "Modules" && (
         <Panel
           title="Module registry"
-          subtitle="Core modules are protected. Unimplemented modules cannot be enabled."
+          subtitle="Turn optional hotel features on or off for this company."
         >
           <div className="module-grid">
             {(d.modules || []).map((m) => (
@@ -173,7 +193,7 @@ export function Settings({ config, open, action, ask }) {
       {tab === "Roles" && (
         <Panel
           title="Role definitions"
-          subtitle="Reusable tenant roles with granular permissions."
+          subtitle="Reusable staff roles for this hotel company."
           action={
             <Button icon="plus" onClick={() => editRole(null)}>
               Create role
@@ -238,7 +258,7 @@ export function Settings({ config, open, action, ask }) {
           </Panel>
           <Panel
             title="Role assignments"
-            subtitle="An empty hotel scope means all hotels. Administrative permission requires tenant-wide scope."
+            subtitle="Leave hotel blank to grant access across every hotel in the company."
             action={
               <Button
                 icon="plus"
@@ -330,12 +350,131 @@ export function Settings({ config, open, action, ask }) {
               ["Hotel", "name"],
               ["Code", "code"],
               ["Business date", "business_date"],
+              ["Tax %", (r) => r.tax_rate ?? "—"],
               [
                 "Status",
                 (r) => <Pill value={r.active ? "ACTIVE" : "INACTIVE"} />,
               ],
+              [
+                "Action",
+                (r) => (
+                  <Button
+                    kind="secondary"
+                    onClick={() =>
+                      open(
+                        "Hotel tax rate",
+                        `VAT / tax percentage for ${r.name}.`,
+                        fields(["tax_rate", "Tax rate %", "number"]),
+                        { id: r.id, tax_rate: r.tax_rate ?? 15 },
+                        "hotel",
+                        "Save tax rate",
+                      )
+                    }
+                  >
+                    Edit tax
+                  </Button>
+                ),
+              ],
             ]}
           />
+        </Panel>
+      )}
+      {tab === "Security" && (
+        <Panel
+          title="Account security"
+          subtitle="Change your password or enroll an authenticator app (TOTP) for sign-in."
+        >
+          {secErr && <div className="error">{secErr}</div>}
+          {secMsg && <div className="notice">{secMsg}</div>}
+          <div className="security-grid">
+            <form
+              className="security-card"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSecErr("");
+                setSecMsg("");
+                const fd = new FormData(e.target);
+                try {
+                  await request("account/password", session, null, {
+                    current_password: fd.get("current_password"),
+                    password: fd.get("password"),
+                  });
+                  setSecMsg("Password updated.");
+                  e.target.reset();
+                } catch (err) {
+                  setSecErr(err.message);
+                }
+              }}
+            >
+              <h3>Change password</h3>
+              <label className="field">
+                Current password
+                <input name="current_password" type="password" required />
+              </label>
+              <label className="field">
+                New password
+                <input
+                  name="password"
+                  type="password"
+                  required
+                  minLength={12}
+                />
+              </label>
+              <Button type="submit">Update password</Button>
+            </form>
+            <form
+              className="security-card"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSecErr("");
+                setSecMsg("");
+                const fd = new FormData(e.target);
+                try {
+                  if (account?.mfa_enabled) {
+                    await request("account/mfa", session, null, {
+                      enable: false,
+                      password: fd.get("password"),
+                    });
+                    setSecMsg("Authenticator MFA disabled.");
+                  } else {
+                    const result = await request("account/mfa", session, null, {
+                      enable: true,
+                    });
+                    setSecMsg(
+                      `Authenticator enrolled. Secret: ${result.secret}. Add it in your TOTP app, then use the 6-digit code at sign-in.`,
+                    );
+                  }
+                  setAccount(await request("account", session));
+                  e.target.reset();
+                } catch (err) {
+                  setSecErr(err.message);
+                }
+              }}
+            >
+              <h3>
+                {account?.mfa_enabled
+                  ? "Disable authenticator MFA"
+                  : "Enable authenticator MFA"}
+              </h3>
+              <p>
+                Status:{" "}
+                <b>{account?.mfa_enabled ? "Enabled" : "Not enabled"}</b>
+              </p>
+              {account?.mfa_enabled ? (
+                <label className="field">
+                  Confirm password
+                  <input name="password" type="password" required />
+                </label>
+              ) : (
+                <p className="muted">
+                  Enabling creates a unique TOTP secret (not a reusable PIN).
+                </p>
+              )}
+              <Button type="submit">
+                {account?.mfa_enabled ? "Disable MFA" : "Enable MFA"}
+              </Button>
+            </form>
+          </div>
         </Panel>
       )}
     </>

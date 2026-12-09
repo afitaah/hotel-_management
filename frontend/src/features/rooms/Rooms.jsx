@@ -11,8 +11,18 @@ import {
 } from "../../shared/ui";
 import { money, pretty } from "../../shared/format";
 import { useSearch } from "../../shared/useSearch";
+import { AvailabilityCalendar } from "../availability/AvailabilityCalendar";
 
-export function Rooms({ list, has, open, action, context, c }) {
+export function Rooms({
+  list,
+  has,
+  open,
+  action,
+  context,
+  c,
+  loading,
+  date,
+}) {
   const { searchRows, searchBox } = useSearch();
   const [filter, setFilter] = useState("All");
   const roomTypes = list("room-types");
@@ -67,6 +77,25 @@ export function Rooms({ list, has, open, action, context, c }) {
               >
                 Add room
               </Button>
+              <Button
+                kind="secondary"
+                onClick={() =>
+                  open(
+                    "Date rate",
+                    "Override the nightly rate for one room type and date.",
+                    fields(
+                      ["type_id", "Room type", "text", opts(roomTypes)],
+                      ["stay_date", "Stay date", "date"],
+                      ["rate", "Nightly rate", "number"],
+                    ),
+                    { stay_date: date },
+                    "rates",
+                    "Save date rate",
+                  )
+                }
+              >
+                Date rate
+              </Button>
             </div>
           )
         }
@@ -118,11 +147,26 @@ export function Rooms({ list, has, open, action, context, c }) {
           </article>
         ))}
       </div>
-      {!rs.length && (
-        <div className="empty">No rooms match the selected filter.</div>
+      {loading && !list("rooms").length ? (
+        <div className="table-wrap skeleton-panel" aria-busy="true">
+          <div className="skeleton-line wide" />
+          <div className="skeleton-line" />
+          <div className="skeleton-line short" />
+        </div>
+      ) : (
+        !rs.length && (
+          <div className="empty">No rooms match the selected filter.</div>
+        )
       )}
+      <AvailabilityCalendar
+        rooms={list("rooms")}
+        reservations={list("reservations")}
+        date={date}
+        rates={list("rates")}
+      />
       <Panel title="Room types" subtitle="Configured base rates">
         <Table
+          loading={loading}
           rows={roomTypes}
           columns={[
             ["Type", "name"],

@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { pretty } from "./format";
+import { BrandLogo } from "./branding/BrandLogo";
+import { branding } from "./branding/config";
 
 const icons = {
   dashboard: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -41,19 +43,19 @@ export function Icon({ name = "dashboard", size = 20 }) {
     </svg>
   );
 }
-export function Brand() {
+/** Platform product brand (HotelHub). Prefer BrandLogo for new call sites. */
+export function Brand({ size = "md", showTagline = true }) {
   return (
-    <div className="brand">
-      <span className="brand-mark">
-        <Icon name="hotel" size={24} />
-      </span>
-      <span>
-        haven<span className="brand-dot">.</span>
-        <small>HOSPITALITY CLOUD</small>
-      </span>
-    </div>
+    <BrandLogo
+      size={size}
+      showWordmark
+      showTagline={showTagline}
+      className="brand-chrome"
+    />
   );
 }
+
+export { BrandLogo, branding };
 export function Button({
   children,
   icon,
@@ -143,16 +145,23 @@ export function Form({
   initial = {},
   onSubmit,
   submit = "Save changes",
+  onCancel,
   children,
 }) {
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const update = (k, v) => setData((d) => ({ ...d, [k]: v }));
+  const blocked = !!data._block_submit;
   return (
     <form
+      className="modal-form"
       onSubmit={async (e) => {
         e.preventDefault();
+        if (blocked) {
+          setError("Finish guest selection before confirming the reservation.");
+          return;
+        }
         setBusy(true);
         setError("");
         try {
@@ -164,22 +173,38 @@ export function Form({
         }
       }}
     >
-      <div className="form-grid">
-        {fields.map((f) => (
-          <Field key={f.name} {...f} value={data[f.name]} onChange={update} />
-        ))}
-        {children?.(data, update)}
+      <div className="modal-body">
+        <div className="form-grid">
+          {fields.map((f) => (
+            <Field key={f.name} {...f} value={data[f.name]} onChange={update} />
+          ))}
+          {children?.(data, update)}
+        </div>
+        {error && <div className="error">{error}</div>}
       </div>
-      {error && <div className="error">{error}</div>}
-      <div className="form-footer">
-        <Button type="submit" disabled={busy}>
+      <div className="modal-footer form-footer">
+        {onCancel && (
+          <Button type="button" kind="secondary" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+        <Button type="submit" disabled={busy || blocked}>
           {busy ? "Saving…" : submit}
         </Button>
       </div>
     </form>
   );
 }
-export function Modal({ title, subtitle, close, children }) {
+export function Modal({
+  title,
+  subtitle,
+  close,
+  children,
+  size = "md",
+  compact = false,
+}) {
+  const titleId = "modal-title";
+  const descId = "modal-desc";
   useEffect(() => {
     const f = (e) => {
       if (e.key === "Escape") close();
@@ -195,17 +220,29 @@ export function Modal({ title, subtitle, close, children }) {
       }}
     >
       <section
-        className="modal"
+        className={
+          "modal" +
+          (size === "sm" ? " modal-sm" : "") +
+          (compact ? " modal-compact" : "")
+        }
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
+        aria-describedby={subtitle ? descId : undefined}
       >
         <div className="modal-head">
           <div>
-            <h2>{title}</h2>
-            <p>{subtitle}</p>
+            <h2 id={titleId}>{title}</h2>
+            {subtitle && !compact ? (
+              <p id={descId}>{subtitle}</p>
+            ) : null}
           </div>
-          <button aria-label="Close" className="icon-btn" onClick={close}>
+          <button
+            type="button"
+            aria-label="Close"
+            className="icon-btn modal-close"
+            onClick={close}
+          >
             <Icon name="close" />
           </button>
         </div>
@@ -228,9 +265,24 @@ export function Panel({ title, subtitle, action, children }) {
     </section>
   );
 }
-export function Table({ columns, rows, empty = "No records yet." }) {
+export function Table({
+  columns,
+  rows,
+  empty = "No records yet.",
+  loading = false,
+}) {
+  if (loading && !rows.length) {
+    return (
+      <div className="table-wrap skeleton-panel" aria-busy="true">
+        <div className="skeleton-line wide" />
+        <div className="skeleton-line" />
+        <div className="skeleton-line" />
+        <div className="skeleton-line short" />
+      </div>
+    );
+  }
   return (
-    <div className="table-wrap">
+    <div className={"table-wrap" + (loading ? " is-loading" : "")}>
       <table>
         <thead>
           <tr>
@@ -271,26 +323,28 @@ export const opts = (a, label = "name") =>
 export function PageHead({ eyebrow, title, description, action }) {
   return (
     <div className="page-head">
-      <div>
-        <span className="eyebrow">{eyebrow}</span>
+      <div className="page-head-copy">
+        {eyebrow ? <span className="eyebrow">{eyebrow}</span> : null}
         <h1>{title}</h1>
-        <p>{description}</p>
+        {description ? <p>{description}</p> : null}
       </div>
-      {action}
+      {action ? <div className="page-head-actions">{action}</div> : null}
     </div>
   );
 }
 export function Metric({ t, v, i, sub }) {
   return (
-    <div className="metric">
+    <article className="metric">
       <div className="metric-top">
         <span>{t}</span>
-        <span className="metric-icon">
-          <Icon name={i} size={18} />
-        </span>
+        {i ? (
+          <span className="metric-icon" aria-hidden="true">
+            <Icon name={i} size={18} />
+          </span>
+        ) : null}
       </div>
       <strong>{v}</strong>
-      <small>{sub || "Current hotel business date"}</small>
-    </div>
+      {sub ? <small>{sub}</small> : null}
+    </article>
   );
 }

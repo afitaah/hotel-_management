@@ -52,7 +52,9 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		var t, id, role string
-		e = x.QueryRow(c, sqlHandleInsert, strings.ToUpper(b.S("code")), b.S("tenant_name")).Scan(&t)
+		code := strings.ToUpper(b.S("code"))
+		smoke := strings.HasPrefix(code, "SMOKE_")
+		e = x.QueryRow(c, sqlHandleInsert, code, b.S("tenant_name"), smoke).Scan(&t)
 		if e != nil {
 			break
 		}
@@ -95,6 +97,8 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		if e == nil {
 			_, e = x.Exec(c, sqlHandleInsert10, b.S("id"), u.ID)
 		}
+	case "POST:purge-smoke":
+		v, e = database.Exec(c, x, sqlHandlePurgeSmoke)
 	default:
 		e = httpx.Problem{Code: 404, Message: "Unknown platform operation."}
 	}

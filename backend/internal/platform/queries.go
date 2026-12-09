@@ -1,9 +1,11 @@
 package platform
 
 // SQL statements for this domain. Parameters are bound through pgx.
-const sqlHandleSelect = `SELECT id,code,name,active,currency,created_at FROM tenants ORDER BY created_at DESC`
+const sqlHandleSelect = `SELECT id,code,name,active,currency,created_at,smoke_test FROM tenants ORDER BY created_at DESC`
 
-const sqlHandleInsert = `INSERT INTO tenants(code,name) VALUES($1,$2) RETURNING id::text`
+const sqlHandlePurgeSmoke = `UPDATE tenants SET active=false WHERE smoke_test AND active`
+
+const sqlHandleInsert = `INSERT INTO tenants(code,name,smoke_test) VALUES($1,$2,$3) RETURNING id::text`
 
 const sqlHandleInsert2 = `INSERT INTO users(email,name,password_hash) VALUES($1,$2,crypt($3,gen_salt('bf',12))) RETURNING id::text`
 

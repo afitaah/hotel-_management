@@ -24,12 +24,39 @@ func PostReservations(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 	if e := database.LockHotel(c, x, t, h); e != nil {
 		return nil, e
 	}
-	var id string
-	e := x.QueryRow(c, sqlPostReservationsInsert, t, h, b.S("room_id"), b.S("guest_id"), b.S("arrival"), b.S("departure")).Scan(&id)
+	rateOverride := b.N("nightly_rate")
+	if rateOverride == "" {
+		rateOverride = "0"
+	}
+	var overridePositive bool
+	if e := x.QueryRow(c, `SELECT $1::numeric > 0`, rateOverride).Scan(&overridePositive); e != nil {
+		return nil, httpx.Bad("Invalid rate override.")
+	}
+	if overridePositive {
+		if e := access.Require(s, "reservations.rate_override"); e != nil {
+			return nil, httpx.Denied()
+		}
+	} else {
+		rateOverride = "0"
+	}
+	if b.S("guest_id") == "" {
+		return nil, httpx.Bad("Select a guest before confirming the reservation.")
+	}
+	roomID := b.S("room_id")
+	arrival := b.S("arrival")
+	departure := b.S("departure")
+	var id, reference string
+	e := x.QueryRow(c, sqlPostReservationsInsert, t, h, roomID, b.S("guest_id"), arrival, departure, rateOverride).Scan(&id, &reference)
 	if e != nil {
 		return nil, e
 	}
-	return database.Exec(c, x, sqlPostReservationsInsert2, t, h, id)
+	if _, e = database.Exec(c, x, sqlPostReservationsInsert2, t, h, id); e != nil {
+		return nil, e
+	}
+	if _, e = database.Exec(c, x, sqlPostReservationNightRates, t, h, id, rateOverride, roomID, arrival, departure); e != nil {
+		return nil, e
+	}
+	return map[string]any{"ok": true, "id": id, "reference": reference}, nil
 }
 
 func PostCancel(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {

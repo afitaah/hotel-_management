@@ -25,3 +25,39 @@ export const availableRooms = (rooms, reservations, arrival, departure) =>
         datesOverlap(arrival, departure, res.arrival, res.departure),
     );
   });
+
+const auditActions = {
+  cancel: "Cancelled reservation",
+  "no-show": "Marked no-show",
+  "check-in": "Checked in guest",
+  "check-out": "Checked out guest",
+  "night-audit": "Closed business date",
+  payment: "Recorded payment",
+  charge: "Posted charge",
+  reverse: "Reversed folio entry",
+  "refund-credit": "Refunded folio credit",
+  guests: "Saved guest",
+  reservations: "Created reservation",
+  rooms: "Saved room",
+  "room-types": "Saved room type",
+  rates: "Updated date rate",
+  "room-ready": "Marked room clean",
+  housekeeping: "Updated housekeeping",
+  hotel: "Updated hotel",
+  "tenant.create": "Created tenant",
+  "tenant.status": "Changed tenant status",
+};
+
+export const formatAuditAction = (action) =>
+  auditActions[action] || pretty(action);
+
+export const formatAuditTarget = (target) => {
+  if (!target) return "—";
+  const value = String(target).trim();
+  if (!value) return "—";
+  // Prefer business refs (RES-…, MAN-…, names, room numbers) as stored by the API.
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(value)) {
+    return `Record ${value.slice(0, 8)}`;
+  }
+  return value;
+};

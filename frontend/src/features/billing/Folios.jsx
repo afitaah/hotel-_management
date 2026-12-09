@@ -5,6 +5,7 @@ import {
   PageHead,
   Panel,
   Table,
+  branding,
   fields,
 } from "../../shared/ui";
 import { money, pretty, ref } from "../../shared/format";
@@ -19,19 +20,99 @@ const activeFolios = (rows) =>
       ),
   );
 
-export function Folios({ list, has, open, c }) {
+export function Folios({ list, has, open, c, loading, context }) {
   const { searchRows, searchBox } = useSearch();
   const [selectedFolio, setSelectedFolio] = useState("");
   const all = activeFolios(list("folios"));
   const folios = searchRows(all);
   const f = all.find((r) => r.id === selectedFolio);
+  const taxRate = Number(context?.info?.tax_rate || 0);
+  const escapeText = (value) =>
+    String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  const printFolio = (folio) => {
+    const entries = list("folio-entries").filter(
+      (r) => r.folio_id === folio.id,
+    );
+    const title = escapeText(`Folio ${folio.reference || ""}`);
+    const guestLine = escapeText(
+      `${folio.guest || ""} · Room ${folio.room || ""} · ${folio.reference || ""}`,
+    );
+    const hotelLine = escapeText(
+      `${context?.info?.hotel || ""} · Tax rate ${taxRate}%`,
+    );
+    const rows = entries
+      .map(
+        (e) =>
+          `<tr><td>${escapeText(e.business_date)}</td><td>${escapeText(e.kind)}</td><td>${escapeText(e.description)}</td><td>${escapeText(money(e.amount, c))}</td></tr>`,
+      )
+      .join("");
+    const totals = escapeText(
+      `Charges ${money(folio.charges, c)} · Paid ${money(folio.paid, c)} · Balance ${money(folio.balance, c)}`,
+    );
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
+      <style>
+        body{font-family:Georgia,serif;padding:32px;color:#122}
+        h1{font-size:24px;margin:0 0 4px}
+        table{width:100%;border-collapse:collapse;margin-top:18px}
+        th,td{border-bottom:1px solid #ccd;padding:8px;text-align:left;font-size:13px}
+        .muted{color:#666;font-size:13px}
+        .tot{font-weight:700}
+        @media print{button{display:none}}
+      </style></head><body>
+      <h1>Guest folio</h1>
+      <p class="muted">${guestLine}</p>
+      <p class="muted">${hotelLine}</p>
+      <table><thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Amount</th></tr></thead><tbody>
+      ${rows}
+      </tbody></table>
+      <p class="tot">${totals}</p>
+      <p class="muted">${escapeText(branding.poweredBy)}</p>
+      <button type="button" onclick="window.print()">Print</button>
+      </body></html>`;
+    // noopener returns a null window handle in modern browsers — open without it, then drop opener.
+    const win = window.open("", "_blank", "width=720,height=900");
+    if (win) {
+      try {
+        win.opener = null;
+      } catch {}
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      return;
+    }
+    const frame = document.createElement("iframe");
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.position = "fixed";
+    frame.style.right = "0";
+    frame.style.bottom = "0";
+    frame.style.width = "0";
+    frame.style.height = "0";
+    frame.style.border = "0";
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument || frame.contentWindow?.document;
+    if (!doc) {
+      document.body.removeChild(frame);
+      return;
+    }
+    doc.open();
+    doc.write(html);
+    doc.close();
+    frame.contentWindow?.focus();
+    frame.contentWindow?.print();
+    setTimeout(() => document.body.removeChild(frame), 1000);
+  };
   const entry = (r, isPayment) => {
     const balance = Number(r.balance);
     open(
       isPayment ? "Record manual payment" : "Post guest charge",
       isPayment
         ? `${r.guest} · Room ${r.room} · Outstanding ${money(balance, c)}`
-        : `${r.guest} · Room ${r.room}`,
+        : `${r.guest} · Room ${r.room}${taxRate ? ` · Tax ${taxRate}% available` : ""}`,
       fields(
         [
           "category",
@@ -58,10 +139,25 @@ export function Folios({ list, has, open, c }) {
       {
         id: r.id,
         reference: ref(),
+        apply_tax: false,
         ...(isPayment ? { amount: balance } : {}),
       },
       isPayment ? "payment" : "charge",
       isPayment ? "Record payment" : "Post charge",
+      false,
+      isPayment
+        ? null
+        : (data, update) =>
+            taxRate > 0 ? (
+              <label className="wide check-label">
+                <input
+                  type="checkbox"
+                  checked={!!data.apply_tax}
+                  onChange={(e) => update("apply_tax", e.target.checked)}
+                />
+                Add {taxRate}% tax line automatically
+              </label>
+            ) : null,
     );
   };
   return (
@@ -95,9 +191,10 @@ export function Folios({ list, has, open, c }) {
       <div className="filters">{searchBox}</div>
       <Panel
         title="Guest folios"
-        subtitle="Payments cannot exceed the outstanding balance. Cancelled bookings are hidden."
+        subtitle="Payments cannot exceed the outstanding balance. Reverse a charge into credit, then use Refund credit. Cancelled bookings are hidden."
       >
         <Table
+          loading={loading}
           rows={folios}
           columns={[
             [
@@ -133,6 +230,25 @@ export function Folios({ list, has, open, c }) {
                       </Button>
                     )}
                   {!r.closed &&
+                    Number(r.balance) < 0 &&
+                    has("payments.collect") && (
+                      <Button
+                        kind="secondary"
+                        onClick={() =>
+                          open(
+                            "Refund folio credit",
+                            `${r.guest} · Credit ${money(Math.abs(Number(r.balance)), c)}. This reverses payments as needed and re-posts any leftover collection so the balance returns to zero.`,
+                            fields(["description", "Reason"]),
+                            { id: r.id, description: "Refund folio credit" },
+                            "refund-credit",
+                            "Refund credit",
+                          )
+                        }
+                      >
+                        Refund credit
+                      </Button>
+                    )}
+                  {!r.closed &&
                     r.status === "CHECKED_IN" &&
                     has("folios.charge") && (
                       <Button kind="secondary" onClick={() => entry(r, false)}>
@@ -150,16 +266,22 @@ export function Folios({ list, has, open, c }) {
           title={`Folio · ${f.guest}`}
           subtitle={`${f.reference} · Room ${f.room}`}
           action={
-            <Button kind="secondary" onClick={() => setSelectedFolio("")}>
-              Close details
-            </Button>
+            <div className="row-actions">
+              <Button kind="secondary" onClick={() => printFolio(f)}>
+                Print invoice
+              </Button>
+              <Button kind="secondary" onClick={() => setSelectedFolio("")}>
+                Close details
+              </Button>
+            </div>
           }
         >
           <Table
+            loading={loading}
             rows={list("folio-entries").filter((r) => r.folio_id === f.id)}
             columns={[
               ["Date", "business_date"],
-              ["Type", "kind"],
+              ["Type", (r) => pretty(r.kind)],
               ["Description", "description"],
               ["Amount", (r) => money(r.amount, c)],
               ["Reference", "reference"],

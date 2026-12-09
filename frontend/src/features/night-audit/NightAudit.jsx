@@ -1,7 +1,7 @@
 import React from "react";
 import { Button, Icon, PageHead, Panel, Pill, Table } from "../../shared/ui";
 
-export function NightAudit({ list, date, action, ask }) {
+export function NightAudit({ list, date, action, ask, loading }) {
   return (
     <>
       <PageHead
@@ -39,6 +39,7 @@ export function NightAudit({ list, date, action, ask }) {
       </Panel>
       <Panel title="Closing history">
         <Table
+          loading={loading}
           rows={list("night-audit")}
           columns={[
             ["Business date", "business_date"],
