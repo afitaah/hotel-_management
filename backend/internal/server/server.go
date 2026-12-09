@@ -36,7 +36,6 @@ func (a *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/auth/capabilities", a.Auth.AuthCapabilities)
 	mux.HandleFunc("POST /api/password-reset/request", a.Auth.PasswordResetRequest)
 	mux.HandleFunc("POST /api/password-reset/confirm", a.Auth.PasswordResetConfirm)
-	mux.HandleFunc("POST /api/password-reset/inbox", a.Auth.PasswordResetInbox)
 	mux.HandleFunc("GET /api/account", a.Auth.AccountProfile)
 	mux.HandleFunc("POST /api/account/password", a.Auth.ChangePassword)
 	mux.HandleFunc("POST /api/account/mfa", a.Auth.ConfigureMfa)

@@ -12,7 +12,6 @@ export function Login({ onLogin }) {
   const [otp, setOtp] = useState("");
   const [resetToken, setResetToken] = useState("");
   const [resetRequested, setResetRequested] = useState(false);
-  const [resetDelivery, setResetDelivery] = useState("");
   const [info, setInfo] = useState("");
 
   const finishLogin = (session) => onLogin(session);
@@ -188,7 +187,6 @@ export function Login({ onLogin }) {
                       { email },
                     );
                     setResetRequested(true);
-                    setResetDelivery(result.delivery || "");
                     if (result.dev_reset_token) {
                       setResetToken(result.dev_reset_token);
                       setInfo(
@@ -196,9 +194,8 @@ export function Login({ onLogin }) {
                       );
                     } else if (result.delivery === "outbox") {
                       setInfo(
-                        (result.message ||
-                          "Reset queued to the local mail outbox.") +
-                          " Use “Open local inbox” to read the delivered code.",
+                        result.message ||
+                          "Reset queued to the local mail outbox. Ask an authorized local developer to retrieve the code with scripts/read-mail-outbox.ps1.",
                       );
                     } else {
                       setInfo(
@@ -215,7 +212,6 @@ export function Login({ onLogin }) {
                     setMode("login");
                     setResetToken("");
                     setResetRequested(false);
-                    setResetDelivery("");
                     setPass("");
                   }
                 } catch (e) {
@@ -268,40 +264,6 @@ export function Login({ onLogin }) {
                     ? "Set new password"
                     : "Request reset code"}
               </Button>
-              {resetRequested && resetDelivery === "outbox" && (
-                <button
-                  type="button"
-                  className="text-btn"
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    setErr("");
-                    try {
-                      const mail = await request(
-                        "password-reset/inbox",
-                        null,
-                        null,
-                        { email },
-                      );
-                      const match = String(mail.body || "").match(
-                        /([a-f0-9]{32,})/i,
-                      );
-                      if (match) {
-                        setResetToken(match[1]);
-                        setInfo("Reset code loaded from the local mail outbox.");
-                      } else {
-                        setInfo(mail.message || "No reset mail for that address.");
-                      }
-                    } catch (e) {
-                      setErr(e.message);
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  Open local inbox
-                </button>
-              )}
               <button
                 type="button"
                 className="text-btn"
@@ -309,7 +271,6 @@ export function Login({ onLogin }) {
                   setMode("login");
                   setResetToken("");
                   setResetRequested(false);
-                  setResetDelivery("");
                   setInfo("");
                   setErr("");
                 }}

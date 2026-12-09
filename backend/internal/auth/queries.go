@@ -31,12 +31,17 @@ const sqlPasswordResetMark = `UPDATE password_resets SET used_at=now() WHERE tok
 
 const sqlMailOutboxInsert = `INSERT INTO mail_outbox(to_email,subject,body,kind) VALUES($1,$2,$3,'password_reset')`
 
-const sqlMailOutboxLatest = `SELECT body FROM mail_outbox WHERE to_email=$1 AND kind='password_reset' ORDER BY created_at DESC LIMIT 1`
-
 const sqlChangePassword = `UPDATE users SET password_hash=crypt($2,gen_salt('bf',12)),must_change_password=false WHERE id=$1 AND password_hash=crypt($3,password_hash) RETURNING id::text`
 
-const sqlEnableMfa = `UPDATE users SET mfa_enabled=true,mfa_secret=$2,mfa_pin_hash='' WHERE id=$1 RETURNING id::text,email`
+// Begin MFA enrollment: store secret but keep mfa_enabled false until a valid TOTP is confirmed.
+const sqlBeginMfa = `UPDATE users SET mfa_secret=$2,mfa_pin_hash='' WHERE id=$1 AND mfa_enabled=false RETURNING id::text,email`
+
+const sqlPendingMfaSecret = `SELECT mfa_secret FROM users WHERE id=$1 AND active AND mfa_enabled=false AND mfa_secret<>''`
+
+const sqlConfirmMfa = `UPDATE users SET mfa_enabled=true WHERE id=$1 AND mfa_enabled=false AND mfa_secret<>'' RETURNING id::text`
+
+const sqlCancelPendingMfa = `UPDATE users SET mfa_secret='',mfa_pin_hash='' WHERE id=$1 AND mfa_enabled=false AND mfa_secret<>'' RETURNING id::text`
 
 const sqlDisableMfa = `UPDATE users SET mfa_enabled=false,mfa_secret='',mfa_pin_hash='' WHERE id=$1 AND password_hash=crypt($2,password_hash) RETURNING id::text`
 
-const sqlAccountProfile = `SELECT id::text,name,email,platform_admin,mfa_enabled,must_change_password FROM users WHERE id=$1`
+const sqlAccountProfile = `SELECT id::text,name,email,platform_admin,mfa_enabled,mfa_secret<>'',must_change_password FROM users WHERE id=$1`

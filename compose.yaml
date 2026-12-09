@@ -20,8 +20,13 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: 'postgres://hms_app:${HMS_APP_PASSWORD:?Set HMS_APP_PASSWORD in .env}@db:5432/hms?sslmode=disable'
-      # Local mail outbox simulates verified delivery. Set smtp for real mail; none disables reset.
-      HMS_MAIL_DRIVER: ${HMS_MAIL_DRIVER:-outbox}
+      # Password reset: none (default), outbox (DB log for local scripts), or smtp (requires HMS_SMTP_*).
+      HMS_MAIL_DRIVER: ${HMS_MAIL_DRIVER:-none}
+      HMS_SMTP_HOST: ${HMS_SMTP_HOST:-}
+      HMS_SMTP_PORT: ${HMS_SMTP_PORT:-587}
+      HMS_SMTP_FROM: ${HMS_SMTP_FROM:-}
+      HMS_SMTP_USER: ${HMS_SMTP_USER:-}
+      HMS_SMTP_PASSWORD: ${HMS_SMTP_PASSWORD:-}
       # Never default on. Only set true in disposable local setups that also need token echo.
       HMS_EXPOSE_RESET_TOKEN: ${HMS_EXPOSE_RESET_TOKEN:-false}
     depends_on:

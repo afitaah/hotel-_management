@@ -16,6 +16,7 @@ export function Settings({ config, open, action, ask, session }) {
   const [account, setAccount] = useState(null);
   const [secMsg, setSecMsg] = useState("");
   const [secErr, setSecErr] = useState("");
+  const [mfaSetup, setMfaSetup] = useState(null);
   const d = config || {};
   const roles = d.roles || [],
     hotels = d.hotels || [],
@@ -435,13 +436,27 @@ export function Settings({ config, open, action, ask, session }) {
                       enable: false,
                       password: fd.get("password"),
                     });
+                    setMfaSetup(null);
                     setSecMsg("Authenticator MFA disabled.");
+                  } else if (mfaSetup?.secret || account?.mfa_pending) {
+                    await request("account/mfa", session, null, {
+                      enable: true,
+                      code: fd.get("code"),
+                    });
+                    setMfaSetup(null);
+                    setSecMsg(
+                      "Authenticator MFA enabled. Sign-in will require a 6-digit code.",
+                    );
                   } else {
                     const result = await request("account/mfa", session, null, {
                       enable: true,
                     });
+                    setMfaSetup({
+                      secret: result.secret,
+                      otpauth_url: result.otpauth_url,
+                    });
                     setSecMsg(
-                      `Authenticator enrolled. Secret: ${result.secret}. Add it in your TOTP app, then use the 6-digit code at sign-in.`,
+                      "Add the secret to your authenticator app, then enter a 6-digit code to finish enrollment. MFA stays off until confirmed.",
                     );
                   }
                   setAccount(await request("account", session));
@@ -454,25 +469,89 @@ export function Settings({ config, open, action, ask, session }) {
               <h3>
                 {account?.mfa_enabled
                   ? "Disable authenticator MFA"
-                  : "Enable authenticator MFA"}
+                  : mfaSetup?.secret || account?.mfa_pending
+                    ? "Confirm authenticator MFA"
+                    : "Enable authenticator MFA"}
               </h3>
               <p>
                 Status:{" "}
-                <b>{account?.mfa_enabled ? "Enabled" : "Not enabled"}</b>
+                <b>
+                  {account?.mfa_enabled
+                    ? "Enabled"
+                    : mfaSetup?.secret || account?.mfa_pending
+                      ? "Pending confirmation"
+                      : "Not enabled"}
+                </b>
               </p>
               {account?.mfa_enabled ? (
                 <label className="field">
                   Confirm password
                   <input name="password" type="password" required />
                 </label>
+              ) : mfaSetup?.secret || account?.mfa_pending ? (
+                <>
+                  {mfaSetup?.secret ? (
+                    <p className="muted">
+                      Secret: <code>{mfaSetup.secret}</code>
+                    </p>
+                  ) : (
+                    <p className="muted">
+                      Enrollment is pending. Enter a code from the authenticator
+                      you already configured, or cancel and start again.
+                    </p>
+                  )}
+                  <label className="field">
+                    Authenticator code
+                    <input
+                      name="code"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      required
+                      minLength={6}
+                      maxLength={6}
+                      pattern="[0-9]{6}"
+                    />
+                  </label>
+                </>
               ) : (
                 <p className="muted">
-                  Enabling creates a unique TOTP secret (not a reusable PIN).
+                  Setup creates a unique TOTP secret. MFA is not required at
+                  sign-in until you confirm with a valid code.
                 </p>
               )}
-              <Button type="submit">
-                {account?.mfa_enabled ? "Disable MFA" : "Enable MFA"}
-              </Button>
+              <div className="row-actions">
+                <Button type="submit">
+                  {account?.mfa_enabled
+                    ? "Disable MFA"
+                    : mfaSetup?.secret || account?.mfa_pending
+                      ? "Confirm MFA"
+                      : "Start MFA setup"}
+                </Button>
+                {(mfaSetup?.secret || account?.mfa_pending) &&
+                  !account?.mfa_enabled && (
+                    <Button
+                      type="button"
+                      kind="secondary"
+                      onClick={async () => {
+                        setSecErr("");
+                        setSecMsg("");
+                        try {
+                          await request("account/mfa", session, null, {
+                            enable: false,
+                            cancel_pending: true,
+                          });
+                          setMfaSetup(null);
+                          setAccount(await request("account", session));
+                          setSecMsg("Pending MFA enrollment cancelled.");
+                        } catch (err) {
+                          setSecErr(err.message);
+                        }
+                      }}
+                    >
+                      Cancel setup
+                    </Button>
+                  )}
+              </div>
             </form>
           </div>
         </Panel>

@@ -72,8 +72,15 @@ export function Folios({ list, has, open, c, loading, context }) {
       </tbody></table>
       <p class="tot">${totals}</p>
       <p class="muted">${escapeText(branding.poweredBy)}</p>
-      <button type="button" onclick="window.print()">Print</button>
+      <button type="button" id="folio-print">Print</button>
       </body></html>`;
+    const bindPrint = (doc, targetWindow) => {
+      const btn = doc.getElementById("folio-print");
+      if (btn && targetWindow) {
+        // Attach from app JS (script-src 'self'); inline onclick is blocked by CSP.
+        btn.addEventListener("click", () => targetWindow.print());
+      }
+    };
     // noopener returns a null window handle in modern browsers — open without it, then drop opener.
     const win = window.open("", "_blank", "width=720,height=900");
     if (win) {
@@ -83,6 +90,7 @@ export function Folios({ list, has, open, c, loading, context }) {
       win.document.open();
       win.document.write(html);
       win.document.close();
+      bindPrint(win.document, win);
       return;
     }
     const frame = document.createElement("iframe");
@@ -102,6 +110,7 @@ export function Folios({ list, has, open, c, loading, context }) {
     doc.open();
     doc.write(html);
     doc.close();
+    bindPrint(doc, frame.contentWindow);
     frame.contentWindow?.focus();
     frame.contentWindow?.print();
     setTimeout(() => document.body.removeChild(frame), 1000);

@@ -394,6 +394,8 @@ Suspending a tenant prevents new authorized hotel requests and removes it from w
 - Logout deletes the matching session record. The browser removes its local session state.
 - The local frontend also enforces the same idle window and stores the login response in `sessionStorage` under the technical key `haven-session` (legacy identifier; not user-facing branding). Prefer HttpOnly secure cookies before production; never log bearer tokens.
 - Password-reset request responses never include a reset token unless `HMS_EXPOSE_RESET_TOKEN=true` is explicitly set for a disposable local setup without mail delivery (Compose defaults this to `false`).
+- Compose defaults `HMS_MAIL_DRIVER` to `none`. Local outbox mode writes to `mail_outbox` only; reset codes are **not** available through the application API. Authorized developers read them with `scripts/read-mail-outbox.ps1`. SMTP mode requires `HMS_SMTP_HOST` and `HMS_SMTP_FROM` and sends mail; it does not treat the database queue as delivery.
+- Authenticator MFA enrollment stores a pending TOTP secret first; `mfa_enabled` flips only after the user submits a valid authenticator code.
 - Local Compose may enable `VITE_ENABLE_DEMO_LOGIN` for demo **email** shortcuts only; the demo password must not be passed into the frontend build.
 - User provisioning requires name, an email containing `@`, and password length 12–72 bytes after input trimming. This is basic validation, not a complete identity security policy.
 
