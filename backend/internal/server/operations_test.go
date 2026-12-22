@@ -2,15 +2,18 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"testing"
+
 	"hms.local/backend/internal/access"
 	"hms.local/backend/internal/httpx"
-	"testing"
+	"hms.local/backend/internal/request"
 )
 
 func TestEveryProtectedOperationDeniesMissingPermission(t *testing.T) {
 	for key, ep := range endpoints {
-		if ep.permission == "" {
+		if ep.permission == "" && len(ep.anyOf) == 0 {
 			if key != "GET:context" {
 				t.Fatalf("unprotected operation %s", key)
 			}
@@ -37,10 +40,78 @@ func TestUnknownOperation(t *testing.T) {
 		t.Fatalf("want 404, got %v", err)
 	}
 }
+
+func TestMemberChangesRejectLegacyAdminWithoutGranularPermission(t *testing.T) {
+	scope := access.Scope{Perm: map[string]bool{"admin.manage": true}}
+	for _, body := range []string{
+		`{"id":"member","name":"Updated name"}`,
+		`{"id":"member","active":false}`,
+		`{"id":"member","active":true}`,
+	} {
+		var input request.Input
+		if err := json.Unmarshal([]byte(body), &input); err != nil {
+			t.Fatal(err)
+		}
+		_, err := dispatch(context.Background(), nil, scope, "POST", "member", input)
+		var p httpx.Problem
+		if !errors.As(err, &p) || p.Code != 403 {
+			t.Errorf("expected 403 for member change %s, got %v", body, err)
+		}
+	}
+}
+
+func TestRoleChangesRejectLegacyAdminWithoutGranularPermission(t *testing.T) {
+	scope := access.Scope{Perm: map[string]bool{"admin.manage": true}}
+	for _, body := range []string{
+		`{"title":"Legacy admin role","permissions":["dashboard.view"]}`,
+		`{"id":"role","title":"Legacy admin role","permissions":["dashboard.view"]}`,
+	} {
+		var input request.Input
+		if err := json.Unmarshal([]byte(body), &input); err != nil {
+			t.Fatal(err)
+		}
+		_, err := dispatch(context.Background(), nil, scope, "POST", "role", input)
+		var p httpx.Problem
+		if !errors.As(err, &p) || p.Code != 403 {
+			t.Errorf("expected 403 for role change %s, got %v", body, err)
+		}
+	}
+}
+
 func TestPermissionRegistry(t *testing.T) {
-	for _, c := range []struct{ key, permission string }{{"POST:payment", "payments.collect"}, {"POST:refund-credit", "payments.collect"}, {"GET:available-rooms", "rooms.view"}, {"POST:reverse", "folios.reverse"}, {"POST:role", "admin.manage"}, {"POST:check-in", "stays.check_in"}, {"POST:night-audit", "audit.close"}} {
-		if endpoints[c.key].permission != c.permission {
-			t.Errorf("%s: wrong permission", c.key)
+	cases := []struct {
+		key        string
+		permission string
+		anyOf      []string
+	}{
+		{key: "POST:payment", permission: "payments.collect"},
+		{key: "POST:refund-credit", permission: "payments.refund"},
+		{key: "GET:available-rooms", permission: "rooms.view"},
+		{key: "POST:reverse", permission: "folios.reverse"},
+		{key: "POST:role", anyOf: []string{"roles.create", "roles.update"}},
+		{key: "POST:check-in", permission: "stays.check_in"},
+		{key: "POST:night-audit", permission: "night_audit.close"},
+		{key: "POST:rooms", anyOf: []string{"rooms.create", "rooms.update", "rooms.deactivate"}},
+		{key: "POST:rates", anyOf: []string{"rates.update", "rates.create"}},
+		{key: "GET:settings", anyOf: []string{"hotels.view", "members.view", "roles.view", "menus.view", "modules.view", "admin.manage"}},
+		{key: "POST:hotel", anyOf: []string{"hotels.create", "hotels.update", "hotels.deactivate", "admin.manage"}},
+	}
+	for _, c := range cases {
+		ep := endpoints[c.key]
+		if c.permission != "" && ep.permission != c.permission {
+			t.Errorf("%s: wrong permission want %s got %s", c.key, c.permission, ep.permission)
+		}
+		if len(c.anyOf) > 0 {
+			if len(ep.anyOf) != len(c.anyOf) {
+				t.Errorf("%s: wrong anyOf %#v", c.key, ep.anyOf)
+				continue
+			}
+			for i := range c.anyOf {
+				if ep.anyOf[i] != c.anyOf[i] {
+					t.Errorf("%s: wrong anyOf %#v", c.key, ep.anyOf)
+					break
+				}
+			}
 		}
 	}
 }

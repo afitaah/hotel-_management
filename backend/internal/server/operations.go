@@ -9,15 +9,18 @@ import (
 	"hms.local/backend/internal/audit"
 	"hms.local/backend/internal/billing"
 	"hms.local/backend/internal/dashboard"
+	"hms.local/backend/internal/grants"
 	"hms.local/backend/internal/guests"
 	"hms.local/backend/internal/hotels"
 	"hms.local/backend/internal/housekeeping"
 	"hms.local/backend/internal/httpx"
+	"hms.local/backend/internal/laundry"
 	"hms.local/backend/internal/members"
 	"hms.local/backend/internal/menus"
 	"hms.local/backend/internal/modules"
 	"hms.local/backend/internal/navigation"
 	"hms.local/backend/internal/nightaudit"
+	"hms.local/backend/internal/rates"
 	"hms.local/backend/internal/request"
 	"hms.local/backend/internal/reservations"
 	"hms.local/backend/internal/roles"
@@ -28,48 +31,73 @@ import (
 type operation func(context.Context, pgx.Tx, access.Scope, string, request.Input) (any, error)
 type endpoint struct {
 	permission string
+	anyOf      []string
 	run        operation
 }
 
 var endpoints = map[string]endpoint{
-	"GET:context":       {"", navigation.GetContext},
-	"GET:dashboard":     {"dashboard.view", dashboard.GetDashboard},
-	"GET:rooms":            {"rooms.view", rooms.GetRooms},
-	"GET:room-types":       {"rooms.view", rooms.GetRoomTypes},
-	"POST:room-types":      {"rooms.manage", rooms.PostRoomTypes},
-	"POST:rooms":           {"rooms.manage", rooms.PostRooms},
-	"GET:rates":            {"rooms.view", rooms.GetRates},
-	"POST:rates":           {"rooms.manage", rooms.PostRates},
-	"GET:available-rooms":  {"rooms.view", rooms.GetAvailableRooms},
-	"GET:guests":           {"guests.view", guests.GetGuests},
-	"POST:guests":          {"guests.create", guests.PostGuests},
-	"GET:reservations":     {"reservations.view", reservations.GetReservations},
-	"POST:reservations":    {"reservations.create", reservations.PostReservations},
-	"POST:cancel":          {"reservations.cancel", reservations.PostCancel},
-	"POST:no-show":         {"reservations.cancel", reservations.PostCancel},
-	"POST:check-in":        {"stays.check_in", reservations.PostCheckIn},
-	"POST:check-out":       {"stays.check_out", reservations.PostCheckOut},
-	"GET:folios":           {"folios.view", billing.GetFolios},
-	"GET:folio-entries":    {"folios.view", billing.GetFolioEntries},
-	"POST:charge":          {"folios.charge", billing.PostCharge},
-	"POST:payment":         {"payments.collect", billing.PostCharge},
-	"POST:reverse":         {"folios.reverse", billing.PostReverse},
-	"POST:refund-credit":   {"payments.collect", billing.PostRefundCredit},
-	"POST:room-ready":   {"rooms.manage", housekeeping.PostRoomReady},
-	"GET:housekeeping":  {"housekeeping.view", housekeeping.GetHousekeeping},
-	"GET:staff":         {"housekeeping.view", housekeeping.GetStaff},
-	"POST:housekeeping": {"housekeeping.manage", housekeeping.PostHousekeeping},
-	"GET:night-audit":   {"audit.close", nightaudit.GetNightAudit},
-	"POST:night-audit":  {"audit.close", nightaudit.PostNightAudit},
-	"GET:audit":         {"audit.view", audit.GetAudit},
-	"GET:settings":      {"admin.manage", settings.GetSettings},
-	"POST:menu":         {"admin.manage", menus.PostMenu},
-	"POST:module":       {"admin.manage", modules.PostModule},
-	"POST:role":         {"admin.manage", roles.PostRole},
-	"POST:assignment":   {"admin.manage", roles.PostAssignment},
-	"POST:revoke":       {"admin.manage", roles.PostRevoke},
-	"POST:member":       {"admin.manage", members.PostMember},
-	"POST:hotel":        {"admin.manage", hotels.PostHotel},
+	"GET:context":   {run: navigation.GetContext},
+	"GET:dashboard": {permission: "dashboard.view", run: dashboard.GetDashboard},
+	"GET:rooms":     {permission: "rooms.view", run: rooms.GetRooms},
+	"GET:room-types": {anyOf: []string{
+		"room_types.view", "rooms.view", "rates.view", "rates.update",
+	}, run: rooms.GetRoomTypes},
+	"POST:room-types": {anyOf: []string{
+		"room_types.create", "room_types.update", "room_types.deactivate",
+	}, run: rooms.PostRoomTypes},
+	"POST:rooms": {anyOf: []string{
+		"rooms.create", "rooms.update", "rooms.deactivate",
+	}, run: rooms.PostRooms},
+	"GET:rates":                   {anyOf: []string{"rates.view", "rooms.view"}, run: rates.GetRates},
+	"POST:rates":                  {anyOf: []string{"rates.update", "rates.create"}, run: rates.PostRates},
+	"POST:rates-retire":           {permission: "rates.update", run: rates.PostRatesRetire},
+	"GET:rate-history":            {anyOf: []string{"rates.view", "rooms.view"}, run: rates.GetRateHistory},
+	"GET:rate-imports":            {anyOf: []string{"rates.view", "rates.import"}, run: rates.GetRateImports},
+	"GET:rates-template":          {permission: "rates.import", run: rates.GetRatesTemplate},
+	"GET:rates-import-errors":     {permission: "rates.import", run: rates.GetRatesImportErrors},
+	"POST:rates-import-preview":   {permission: "rates.import", run: rates.PostRatesImportPreview},
+	"POST:rates-import-commit":    {permission: "rates.import", run: rates.PostRatesImportCommit},
+	"GET:laundry-services":        {permission: "laundry.view", run: laundry.GetServices},
+	"POST:laundry-services":       {permission: "laundry.create", run: laundry.CreateService},
+	"POST:laundry-service-update": {permission: "laundry.update", run: laundry.UpdateService},
+	"POST:laundry-service-status": {permission: "laundry.deactivate", run: laundry.SetServiceStatus},
+	"GET:available-rooms":         {permission: "rooms.view", run: rooms.GetAvailableRooms},
+	"GET:guests":                  {permission: "guests.view", run: guests.GetGuests},
+	"POST:guests":                 {permission: "guests.create", run: guests.PostGuests},
+	"GET:reservations":            {permission: "reservations.view", run: reservations.GetReservations},
+	"POST:reservations":           {permission: "reservations.create", run: reservations.PostReservations},
+	"POST:cancel":                 {permission: "reservations.cancel", run: reservations.PostCancel},
+	"POST:no-show":                {permission: "reservations.cancel", run: reservations.PostCancel},
+	"POST:check-in":               {permission: "stays.check_in", run: reservations.PostCheckIn},
+	"POST:check-out":              {permission: "stays.check_out", run: reservations.PostCheckOut},
+	"GET:folios":                  {permission: "folios.view", run: billing.GetFolios},
+	"GET:folio-entries":           {permission: "folios.view", run: billing.GetFolioEntries},
+	"POST:charge":                 {permission: "folios.charge", run: billing.PostCharge},
+	"POST:payment":                {permission: "payments.collect", run: billing.PostCharge},
+	"POST:reverse":                {permission: "folios.reverse", run: billing.PostReverse},
+	"POST:refund-credit":          {permission: "payments.refund", run: billing.PostRefundCredit},
+	"POST:room-ready":             {permission: "rooms.ready", run: housekeeping.PostRoomReady},
+	"GET:housekeeping":            {permission: "housekeeping.view", run: housekeeping.GetHousekeeping},
+	"GET:staff":                   {permission: "housekeeping.view", run: housekeeping.GetStaff},
+	"POST:housekeeping":           {permission: "housekeeping.manage", run: housekeeping.PostHousekeeping},
+	"GET:night-audit":             {permission: "night_audit.view", run: nightaudit.GetNightAudit},
+	"POST:night-audit":            {permission: "night_audit.close", run: nightaudit.PostNightAudit},
+	"GET:audit":                   {permission: "audit.view", run: audit.GetAudit},
+	"GET:settings":                {anyOf: access.SettingsViewPermissions, run: settings.GetSettings},
+	"POST:menu":                   {permission: "menus.manage", run: menus.PostMenu},
+	"POST:module":                 {permission: "modules.manage", run: modules.PostModule},
+	"POST:role":                   {anyOf: []string{"roles.create", "roles.update"}, run: roles.PostRole},
+	"POST:assignment":             {permission: "roles.assign", run: roles.PostAssignment},
+	"POST:revoke":                 {permission: "roles.revoke", run: roles.PostRevoke},
+	"GET:user-access":             {anyOf: []string{"members.view", "roles.view", "roles.assign", "roles.revoke", "admin.manage"}, run: grants.GetUserAccess},
+	"POST:user-grant":             {permission: "roles.assign", run: grants.PostUserGrant},
+	"POST:user-grant-revoke":      {permission: "roles.revoke", run: grants.PostUserGrantRevoke},
+	"POST:user-grant-reset":       {permission: "roles.revoke", run: grants.PostUserGrantReset},
+	"POST:user-delegation":        {permission: "roles.assign", run: grants.PostDelegation},
+	"POST:member":                 {anyOf: []string{"members.create", "members.update", "members.deactivate", "admin.manage"}, run: members.PostMember},
+	"POST:hotel": {anyOf: []string{
+		"hotels.create", "hotels.update", "hotels.deactivate", "admin.manage",
+	}, run: hotels.PostHotel},
 }
 
 func dispatch(c context.Context, x pgx.Tx, s access.Scope, method, op string, b request.Input) (any, error) {
@@ -77,7 +105,11 @@ func dispatch(c context.Context, x pgx.Tx, s access.Scope, method, op string, b 
 	if !ok {
 		return nil, httpx.Problem{Code: 404, Message: "Unknown operation."}
 	}
-	if e.permission != "" {
+	if len(e.anyOf) > 0 {
+		if err := access.RequireAny(s, e.anyOf...); err != nil {
+			return nil, err
+		}
+	} else if e.permission != "" {
 		if err := access.Require(s, e.permission); err != nil {
 			return nil, err
 		}

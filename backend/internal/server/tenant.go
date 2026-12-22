@@ -4,13 +4,15 @@ import (
 	"net/http"
 
 	"hms.local/backend/internal/access"
+	"hms.local/backend/internal/audit"
 	"hms.local/backend/internal/httpx"
 	"hms.local/backend/internal/request"
 )
 
 func (a *Server) tenant(w http.ResponseWriter, r *http.Request) {
-	u, e := a.Auth.Identity(r)
+	u, loginHash, e := a.Auth.IdentitySession(r)
 	if e != nil {
+		audit.LogDenied(r.Context(), e, audit.Event{Action: r.PathValue("op")})
 		httpx.Fail(w, e)
 		return
 	}
@@ -20,27 +22,66 @@ func (a *Server) tenant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	op := r.PathValue("op")
+	event := audit.Event{Actor: u.ID, Action: op}
 	tx, e := a.DB.Begin(ctx)
 	if e != nil {
 		httpx.Fail(w, e)
 		return
 	}
 	defer tx.Rollback(ctx)
-	s, e := access.Resolve(ctx, tx, u, r.Header.Get("X-Tenant"), r.Header.Get("X-Hotel"))
+	s, e := access.ResolveRequest(
+		ctx,
+		tx,
+		u,
+		r.Header.Get("X-Tenant"),
+		r.Header.Get("X-Hotel"),
+		r.Header.Get("X-Management-Session"),
+		loginHash,
+	)
 	if e != nil {
+		audit.LogDenied(ctx, e, event)
 		httpx.Fail(w, e)
 		return
 	}
-	op := r.PathValue("op")
+	event.Tenant, event.Hotel, event.Mode = s.Tenant, s.Hotel, s.Mode
+	s.LanguageHeader = r.Header.Get("Accept-Language")
+	if s.Mode == access.ModePlatformManagement && !access.ManagementOperationAllowed(r.Method, op, s.ManagementCaps) {
+		e = httpx.Problem{Code: 403, Message: "Operation is not allowed in management mode."}
+		audit.LogDenied(ctx, e, event)
+		httpx.Fail(w, e)
+		return
+	}
+	if !s.HotelActive && r.Method == http.MethodPost {
+		_, hasActive := b["active"]
+		if !access.InactiveHotelRecoveryWrite(op, s.Hotel, b.S("id"), b.B("active"), hasActive) {
+			e = httpx.Problem{Code: 403, Message: "Hotel is inactive. Reactivate it before making operational changes."}
+			audit.LogDenied(ctx, e, event)
+			httpx.Fail(w, e)
+			return
+		}
+	}
 	v, e := dispatch(ctx, tx, s, r.Method, op, b)
-	if e == nil && r.Method == "POST" {
-		target := auditTarget(ctx, tx, s.Tenant, s.Hotel, op, b, v)
-		_, e = tx.Exec(ctx, `INSERT INTO audit_logs(tenant_id,user_id,action,target) VALUES($1,$2,$3,$4)`, s.Tenant, u.ID, op, target)
+	result, _ := v.(map[string]any)
+	importRetry := op == "rates-import-commit" && result["idempotent"] == true
+	if e == nil && r.Method == "POST" && !importRetry {
+		event.Hotel = auditSubjectHotel(s.Hotel, op, v)
+		event.Target = auditTarget(ctx, tx, s.Tenant, event.Hotel, op, b, v)
+		if s.Mode == access.ModePlatformManagement {
+			event.Action = "mgmt:" + op
+		}
+		event.Detail = auditDetail(event.Hotel, s.Mode, op, b, v)
+		if s.ManagementSessionID != "" {
+			event.Detail["management_session_id"] = s.ManagementSessionID
+		}
+		event.Reason = auditReason(op, b, v)
+		e = audit.Write(ctx, tx, event)
 	}
 	if e == nil {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
+		audit.LogDenied(ctx, e, event)
 		httpx.Fail(w, e)
 		return
 	}

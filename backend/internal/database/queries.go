@@ -37,3 +37,9 @@ func LockHotel(c context.Context, x pgx.Tx, t, h string) error {
 	var id string
 	return x.QueryRow(c, `SELECT id::text FROM hotels WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, t, h).Scan(&id)
 }
+
+// LockTenant serializes business-wide checks while allowing foreign-key checks.
+func LockTenant(c context.Context, x pgx.Tx, t string) error {
+	var id string
+	return x.QueryRow(c, `SELECT id::text FROM tenants WHERE id=$1 FOR NO KEY UPDATE`, t).Scan(&id)
+}

@@ -240,7 +240,7 @@ export function Folios({ list, has, open, c, loading, context }) {
                     )}
                   {!r.closed &&
                     Number(r.balance) < 0 &&
-                    has("payments.collect") && (
+                    has("payments.refund") && (
                       <Button
                         kind="secondary"
                         onClick={() =>

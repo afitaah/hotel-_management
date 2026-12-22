@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -30,36 +31,37 @@ func (a *Service) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, e)
 		return
 	}
-	var u access.Identity
-	var mfaEnabled, mustChange bool
-	e = a.DB.QueryRow(r.Context(), sqlLoginSelect, strings.ToLower(b.S("email")), b.S("password")).Scan(&u.ID, &u.Name, &u.Platform, &mfaEnabled, &mustChange)
-	if errors.Is(e, pgx.ErrNoRows) {
-		httpx.Fail(w, httpx.Problem{Code: 401, Message: "Invalid email or password."})
-		return
-	}
+	c := r.Context()
+	var reply map[string]any
+	e = pgx.BeginFunc(c, a.DB, func(tx pgx.Tx) error {
+		var u access.Identity
+		var mfaEnabled, mustChange bool
+		err := tx.QueryRow(c, sqlLoginSelect, strings.ToLower(b.S("email")), b.S("password")).Scan(&u.ID, &u.Name, &u.Platform, &mfaEnabled, &mustChange)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return httpx.Problem{Code: 401, Message: "Invalid email or password."}
+		}
+		if err != nil {
+			return err
+		}
+		if !mfaEnabled {
+			reply, err = issueSession(c, tx, u, mustChange)
+			return err
+		}
+		ticket, err := token()
+		if err != nil {
+			return err
+		}
+		if _, err = tx.Exec(c, sqlMfaChallengeInsert, tokenHash(ticket), u.ID); err != nil {
+			return err
+		}
+		reply = map[string]any{"mfa_required": true, "mfa_token": ticket, "name": u.Name}
+		return nil
+	})
 	if e != nil {
 		httpx.Fail(w, e)
 		return
 	}
-	if mfaEnabled {
-		ticket, e := token()
-		if e != nil {
-			httpx.Fail(w, e)
-			return
-		}
-		_, e = a.DB.Exec(r.Context(), sqlMfaChallengeInsert, tokenHash(ticket), u.ID)
-		if e != nil {
-			httpx.Fail(w, e)
-			return
-		}
-		httpx.Reply(w, 200, map[string]any{
-			"mfa_required": true,
-			"mfa_token":    ticket,
-			"name":         u.Name,
-		})
-		return
-	}
-	a.issueSession(w, r.Context(), u, mustChange)
+	httpx.Reply(w, 200, reply)
 }
 
 func (a *Service) LoginMfa(w http.ResponseWriter, r *http.Request) {
@@ -72,24 +74,39 @@ func (a *Service) LoginMfa(w http.ResponseWriter, r *http.Request) {
 	if code == "" {
 		code = b.S("pin")
 	}
-	var u access.Identity
-	var mustChange bool
-	var secret string
-	e = a.DB.QueryRow(r.Context(), sqlMfaChallengeSelect, tokenHash(b.S("mfa_token"))).Scan(&u.ID, &u.Name, &u.Platform, &mustChange, &secret)
-	if errors.Is(e, pgx.ErrNoRows) {
-		httpx.Fail(w, httpx.Problem{Code: 401, Message: "Invalid or expired MFA challenge."})
-		return
-	}
+	c := r.Context()
+	hash := tokenHash(b.S("mfa_token"))
+	invalidChallenge := httpx.Problem{Code: 401, Message: "Invalid or expired MFA challenge."}
+	var reply map[string]any
+	e = pgx.BeginFunc(c, a.DB, func(tx pgx.Tx) error {
+		var u access.Identity
+		var mustChange bool
+		var secret string
+		err := tx.QueryRow(c, sqlMfaChallengeSelect, hash).Scan(&u.ID, &u.Name, &u.Platform, &mustChange, &secret)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return invalidChallenge
+		}
+		if err != nil {
+			return err
+		}
+		if !verifyTOTP(secret, code, time.Now()) {
+			return httpx.Problem{Code: 401, Message: "Invalid authenticator code."}
+		}
+		tag, err := tx.Exec(c, sqlMfaChallengeConsume, hash)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return invalidChallenge
+		}
+		reply, err = issueSession(c, tx, u, mustChange)
+		return err
+	})
 	if e != nil {
 		httpx.Fail(w, e)
 		return
 	}
-	if !verifyTOTP(secret, code, time.Now()) {
-		httpx.Fail(w, httpx.Problem{Code: 401, Message: "Invalid authenticator code."})
-		return
-	}
-	_, _ = a.DB.Exec(r.Context(), sqlMfaChallengeDelete, tokenHash(b.S("mfa_token")))
-	a.issueSession(w, r.Context(), u, mustChange)
+	httpx.Reply(w, 200, reply)
 }
 
 func (a *Service) AuthCapabilities(w http.ResponseWriter, r *http.Request) {
@@ -99,21 +116,20 @@ func (a *Service) AuthCapabilities(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (a *Service) issueSession(w http.ResponseWriter, c context.Context, u access.Identity, mustChange bool) {
-	t, e := token()
-	if e == nil {
-		_, e = a.DB.Exec(c, sqlLoginInsert, tokenHash(t), u.ID)
+func issueSession(c context.Context, tx pgx.Tx, u access.Identity, mustChange bool) (map[string]any, error) {
+	t, err := token()
+	if err != nil {
+		return nil, err
 	}
-	if e != nil {
-		httpx.Fail(w, e)
-		return
+	if _, err := tx.Exec(c, sqlLoginInsert, tokenHash(t), u.ID); err != nil {
+		return nil, err
 	}
-	httpx.Reply(w, 200, map[string]any{
+	return map[string]any{
 		"token":                t,
 		"name":                 u.Name,
 		"platform":             u.Platform,
 		"must_change_password": mustChange,
-	})
+	}, nil
 }
 
 func (a *Service) Logout(w http.ResponseWriter, r *http.Request) {
@@ -145,72 +161,53 @@ func (a *Service) PasswordResetRequest(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, httpx.Problem{Code: 503, Message: "Password reset delivery is not configured."})
 		return
 	}
-	email := strings.ToLower(b.S("email"))
-	// Always return the same shape so callers cannot probe account existence.
+	message := "If that account exists, check your email for the reset code."
+	if driver == "outbox" {
+		message = "If that account exists, an authorized local developer can retrieve its reset code from the local mail outbox."
+	}
 	reply := map[string]any{
 		"ok":       true,
-		"message":  "If that account exists, a reset message was queued for delivery.",
+		"message":  message,
 		"delivery": driver,
 	}
+	c := r.Context()
 	var userID, userEmail string
-	e = a.DB.QueryRow(r.Context(), sqlPasswordResetFindUser, email).Scan(&userID, &userEmail)
-	if e == nil {
-		resetToken, err := token()
-		if err == nil {
-			_, err = a.DB.Exec(r.Context(), sqlPasswordResetInsert, tokenHash(resetToken), userID)
-		}
-		if err == nil {
-			subject := "Haven HMS password reset"
-			body := fmt.Sprintf("Use this one-time reset code within 30 minutes:\n\n%s\n", resetToken)
-			switch driver {
-			case "outbox":
-				// Local developer mail log only — codes are never exposed through the application API.
-				_, err = a.DB.Exec(r.Context(), sqlMailOutboxInsert, userEmail, subject, body)
-				reply["message"] = "If that account exists, a reset message was placed in the local mail outbox. Authorized developers can read it with scripts/read-mail-outbox.ps1."
-			case "smtp":
-				err = deliverSMTP(userEmail, subject, body)
-				if err == nil {
-					// Durable delivery log after a successful send attempt.
-					_, _ = a.DB.Exec(r.Context(), sqlMailOutboxInsert, userEmail, subject, body)
-					reply["message"] = "If that account exists, a reset email was sent."
-				}
-			}
-		}
-		// Disposable local echo — never the default delivery path; requires explicit env flag.
-		if err == nil && resetToken != "" && strings.EqualFold(strings.TrimSpace(os.Getenv("HMS_EXPOSE_RESET_TOKEN")), "true") {
-			reply["dev_reset_token"] = resetToken
-		}
-		if err != nil && driver == "smtp" {
-			httpx.Fail(w, httpx.Problem{Code: 503, Message: "Password reset email could not be delivered."})
-			return
-		}
+	e = a.DB.QueryRow(c, sqlPasswordResetFindUser, strings.ToLower(b.S("email"))).Scan(&userID, &userEmail)
+	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
+		httpx.Fail(w, e)
+		return
+	}
+	if e == nil && a.deliverPasswordReset(c, driver, userID, userEmail) != nil {
+		slog.WarnContext(c, "password reset delivery failed", "request_id", request.ID(c), "driver", driver)
 	}
 	httpx.Reply(w, 200, reply)
 }
 
-func (a *Service) PasswordResetConfirm(w http.ResponseWriter, r *http.Request) {
-	b, e := request.Body(w, r)
-	if e != nil {
-		httpx.Fail(w, e)
-		return
+func (a *Service) deliverPasswordReset(c context.Context, driver, userID, email string) error {
+	code, err := token()
+	if err != nil {
+		return err
 	}
-	pass := b.S("password")
-	if len(pass) < 12 || len(pass) > 72 {
-		httpx.Fail(w, httpx.Bad("Password must be 12–72 characters."))
-		return
+	hash := tokenHash(code)
+	const subject = "Haven HMS password reset"
+	body := fmt.Sprintf("Use this one-time reset code within 30 minutes:\n\n%s\n", code)
+	if driver == "outbox" {
+		_, err := a.DB.Exec(c, sqlQueueLocalPasswordReset, hash, userID, email, subject, body)
+		return err
 	}
-	var id string
-	e = a.DB.QueryRow(r.Context(), sqlPasswordResetConfirm, tokenHash(b.S("token")), pass).Scan(&id)
-	if errors.Is(e, pgx.ErrNoRows) {
-		httpx.Fail(w, httpx.Bad("Reset code is invalid or expired."))
-		return
+	if _, err := a.DB.Exec(c, sqlPasswordResetInsert, hash, userID); err != nil {
+		return err
 	}
-	if e != nil {
-		httpx.Fail(w, e)
-		return
+	if err := deliverSMTP(c, email, subject, body); err != nil {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(c), 3*time.Second)
+		defer cancel()
+		_, cleanupErr := a.DB.Exec(cleanup, sqlPasswordResetDiscard, hash)
+		return errors.Join(err, cleanupErr)
 	}
-	_, _ = a.DB.Exec(r.Context(), sqlPasswordResetMark, tokenHash(b.S("token")))
-	httpx.Reply(w, 200, map[string]bool{"ok": true})
+	if _, err := a.DB.Exec(c, sqlLogPasswordResetDelivery, email, subject); err != nil {
+		slog.WarnContext(c, "password reset delivery metadata could not be recorded", "request_id", request.ID(c))
+	}
+	return nil
 }
 
 func (a *Service) AccountProfile(w http.ResponseWriter, r *http.Request) {
@@ -235,127 +232,4 @@ func (a *Service) AccountProfile(w http.ResponseWriter, r *http.Request) {
 		"mfa_pending":          mfaPending && !mfa,
 		"must_change_password": mustChange,
 	})
-}
-
-func (a *Service) ChangePassword(w http.ResponseWriter, r *http.Request) {
-	u, e := a.Identity(r)
-	if e != nil {
-		httpx.Fail(w, e)
-		return
-	}
-	b, e := request.Body(w, r)
-	if e != nil {
-		httpx.Fail(w, e)
-		return
-	}
-	next := b.S("password")
-	if len(next) < 12 || len(next) > 72 {
-		httpx.Fail(w, httpx.Bad("New password must be 12–72 characters."))
-		return
-	}
-	var id string
-	e = a.DB.QueryRow(r.Context(), sqlChangePassword, u.ID, next, b.S("current_password")).Scan(&id)
-	if errors.Is(e, pgx.ErrNoRows) {
-		httpx.Fail(w, httpx.Bad("Current password is incorrect."))
-		return
-	}
-	if e != nil {
-		httpx.Fail(w, e)
-		return
-	}
-	httpx.Reply(w, 200, map[string]bool{"ok": true})
-}
-
-func (a *Service) ConfigureMfa(w http.ResponseWriter, r *http.Request) {
-	u, e := a.Identity(r)
-	if e != nil {
-		httpx.Fail(w, e)
-		return
-	}
-	b, e := request.Body(w, r)
-	if e != nil {
-		httpx.Fail(w, e)
-		return
-	}
-	if b.B("enable") {
-		code := b.S("code")
-		if code == "" {
-			code = b.S("pin")
-		}
-		// Confirm pending enrollment with a valid authenticator code.
-		if code != "" {
-			var secret string
-			e = a.DB.QueryRow(r.Context(), sqlPendingMfaSecret, u.ID).Scan(&secret)
-			if errors.Is(e, pgx.ErrNoRows) {
-				httpx.Fail(w, httpx.Bad("No pending MFA enrollment. Start setup again."))
-				return
-			}
-			if e != nil {
-				httpx.Fail(w, e)
-				return
-			}
-			if !verifyTOTP(secret, code, time.Now()) {
-				httpx.Fail(w, httpx.Bad("Invalid authenticator code."))
-				return
-			}
-			var id string
-			e = a.DB.QueryRow(r.Context(), sqlConfirmMfa, u.ID).Scan(&id)
-			if e != nil {
-				httpx.Fail(w, e)
-				return
-			}
-			httpx.Reply(w, 200, map[string]any{"ok": true, "mfa_enabled": true, "mfa_pending": false})
-			return
-		}
-		// Begin enrollment: secret is stored, but MFA stays off until confirmed.
-		secret, err := newTOTPSecret()
-		if err != nil {
-			httpx.Fail(w, err)
-			return
-		}
-		var id, email string
-		e = a.DB.QueryRow(r.Context(), sqlBeginMfa, u.ID, secret).Scan(&id, &email)
-		if errors.Is(e, pgx.ErrNoRows) {
-			httpx.Fail(w, httpx.Bad("MFA is already enabled. Disable it before enrolling again."))
-			return
-		}
-		if e != nil {
-			httpx.Fail(w, e)
-			return
-		}
-		httpx.Reply(w, 200, map[string]any{
-			"ok":          true,
-			"mfa_enabled": false,
-			"mfa_pending": true,
-			"secret":      secret,
-			"otpauth_url": otpauthURL(email, secret),
-		})
-		return
-	}
-	// Cancel unfinished enrollment without a password when MFA is not yet active.
-	if b.B("cancel_pending") {
-		var id string
-		e = a.DB.QueryRow(r.Context(), sqlCancelPendingMfa, u.ID).Scan(&id)
-		if errors.Is(e, pgx.ErrNoRows) {
-			httpx.Fail(w, httpx.Bad("No pending MFA enrollment to cancel."))
-			return
-		}
-		if e != nil {
-			httpx.Fail(w, e)
-			return
-		}
-		httpx.Reply(w, 200, map[string]any{"ok": true, "mfa_enabled": false, "mfa_pending": false})
-		return
-	}
-	var id string
-	e = a.DB.QueryRow(r.Context(), sqlDisableMfa, u.ID, b.S("password")).Scan(&id)
-	if errors.Is(e, pgx.ErrNoRows) {
-		httpx.Fail(w, httpx.Bad("Password is incorrect."))
-		return
-	}
-	if e != nil {
-		httpx.Fail(w, e)
-		return
-	}
-	httpx.Reply(w, 200, map[string]any{"ok": true, "mfa_enabled": false, "mfa_pending": false})
 }

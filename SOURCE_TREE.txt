@@ -58,6 +58,7 @@ compose.yaml
 db/01-schema.sql
 db/02-demo.sql
 design-preview.html
+frontend/.dockerignore
 frontend/Dockerfile
 frontend/index.html
 frontend/nginx.conf
@@ -65,4 +66,5 @@ frontend/package.json
 frontend/src/main.jsx
 frontend/src/style.css
 frontend/vite.config.js
+tests/regression.py
 tests/smoke.py

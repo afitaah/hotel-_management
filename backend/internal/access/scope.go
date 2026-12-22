@@ -14,42 +14,147 @@ type Identity struct {
 	Name     string
 	Platform bool
 }
+
+// PermScope records which hotels a permission was granted for.
+// TenantWide means at least one source used hotel_id IS NULL.
+type PermScope struct {
+	TenantWide bool
+	Hotels     map[string]bool
+}
+
 type Scope struct {
-	User          Identity
-	Tenant, Hotel string
-	Perm          map[string]bool
+	User                Identity
+	Tenant, Hotel       string
+	HotelActive         bool
+	Perm                map[string]bool
+	ScopeByPerm         map[string]*PermScope
+	Mode                string
+	ManagementSessionID string
+	ManagementCaps      map[string]bool
+	LanguageHeader      string
 }
 
 func Resolve(ctx context.Context, tx pgx.Tx, u Identity, t, h string) (Scope, error) {
-	s := Scope{u, t, h, map[string]bool{}}
+	s := Scope{
+		User:        u,
+		Tenant:      t,
+		Hotel:       h,
+		HotelActive: true, // membership resolve requires an active hotel
+		Perm:        map[string]bool{},
+		ScopeByPerm: map[string]*PermScope{},
+		Mode:        ModeMember,
+	}
 	if t == "" || h == "" {
 		return s, httpx.Bad("Select tenant and hotel.")
 	}
 	if e := database.SetTenant(ctx, tx, t); e != nil {
 		return s, e
 	}
-	var ok bool
-	e := tx.QueryRow(ctx, sqlResolveSelect, t, u.ID, h).Scan(&ok)
+	ok, e := MemberCanEnterHotel(ctx, tx, t, u.ID, h)
 	if e != nil {
 		return s, e
 	}
 	if !ok {
 		return s, httpx.Denied()
 	}
-	rs, e := tx.Query(ctx, sqlResolveSelect2, t, u.ID, h)
-	if e != nil {
+	if e = loadPermScopes(ctx, tx, &s, sqlResolvePermScopes, t, u.ID); e != nil {
 		return s, e
+	}
+	if e = loadPermScopes(ctx, tx, &s, sqlResolveGrantScopes, t, u.ID); e != nil {
+		return s, e
+	}
+	return s, nil
+}
+
+// MemberCanEnterHotel checks workspace eligibility in a tenant-scoped transaction.
+func MemberCanEnterHotel(ctx context.Context, tx pgx.Tx, tenant, user, hotel string) (bool, error) {
+	var allowed bool
+	err := tx.QueryRow(ctx, sqlMemberCanEnterHotel, tenant, user, hotel).Scan(&allowed)
+	return allowed, err
+}
+
+func loadPermScopes(ctx context.Context, tx pgx.Tx, s *Scope, q, tenant, userID string) error {
+	rs, err := tx.Query(ctx, q, tenant, userID)
+	if err != nil {
+		return err
 	}
 	defer rs.Close()
 	for rs.Next() {
-		var p string
-		if e = rs.Scan(&p); e != nil {
-			return s, e
+		var code string
+		var hotelID *string
+		if err = rs.Scan(&code, &hotelID); err != nil {
+			return err
 		}
-		s.Perm[p] = true
+		addPermSource(s, code, hotelID)
 	}
-	return s, rs.Err()
+	return rs.Err()
 }
+
+func addPermSource(s *Scope, code string, hotelID *string) {
+	ps := s.ScopeByPerm[code]
+	if ps == nil {
+		ps = &PermScope{Hotels: map[string]bool{}}
+		s.ScopeByPerm[code] = ps
+	}
+	if hotelID == nil || *hotelID == "" {
+		ps.TenantWide = true
+	} else {
+		ps.Hotels[*hotelID] = true
+	}
+	if ps.TenantWide || (hotelID != nil && *hotelID != "" && *hotelID == s.Hotel) {
+		s.Perm[code] = true
+	}
+}
+
+// PermissionTenantWide reports whether code was granted business-wide.
+// admin.manage does not override other permission codes; call sites that
+// intentionally accept the legacy capability must check it explicitly.
+func PermissionTenantWide(s Scope, code string) bool {
+	if s.Mode == ModePlatformManagement {
+		return s.Perm[code]
+	}
+	ps := s.ScopeByPerm[code]
+	return ps != nil && ps.TenantWide
+}
+
+// PermissionCoversHotel reports whether code may be used at hotelID.
+func PermissionCoversHotel(s Scope, code, hotelID string) bool {
+	if hotelID == "" {
+		return false
+	}
+	if s.Mode == ModePlatformManagement {
+		return s.Perm[code]
+	}
+	ps := s.ScopeByPerm[code]
+	if ps == nil {
+		return false
+	}
+	if ps.TenantWide {
+		return true
+	}
+	return ps.Hotels[hotelID]
+}
+
+// HotelAuthorized reports whether the actor may see hotelID in lists.
+// Mutations must use PermissionCoversHotel with the specific permission.
+func HotelAuthorized(s Scope, hotelID string) bool {
+	if hotelID == "" {
+		return false
+	}
+	if s.Mode == ModePlatformManagement {
+		return true
+	}
+	if hotelID == s.Hotel {
+		return true
+	}
+	for _, ps := range s.ScopeByPerm {
+		if ps != nil && ps.TenantWide {
+			return true
+		}
+	}
+	return false
+}
+
 func Require(s Scope, p string) error {
 	if !s.Perm[p] {
 		return httpx.Denied()

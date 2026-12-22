@@ -48,7 +48,7 @@ func PostCharge(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 	}
 	if kind == "PAYMENT" {
 		var allowed bool
-		e := x.QueryRow(c, sqlPaymentWithinBalance, b.S("id"), amount).Scan(&allowed)
+		e := x.QueryRow(c, sqlPaymentWithinBalance, t, h, b.S("id"), amount).Scan(&allowed)
 		if e != nil {
 			return nil, httpx.Bad("Enter a valid payment amount.")
 		}

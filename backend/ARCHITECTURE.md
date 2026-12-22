@@ -58,4 +58,4 @@ Add a domain operation in its package; use parameterized SQL in its query file; 
 - All packages and unit tests passed with an isolated temporary pgx API stub (not distributed). This is only a static/type and non-database logic check.
 - `go mod tidy` against the real pgx dependency failed because the dependency server could not be resolved in the authoring environment. No real-driver build, Docker runtime or PostgreSQL integration test has been completed here.
 
-Use `go mod tidy && go test ./...` from this directory on a network-enabled PC, then `docker compose up --build -d` from the project root and `python tests/smoke.py`. See the main README for remaining features and deployment warnings.
+Run `go test ./...` from this directory for backend checks. From the project root, `python tests/smoke.py --url <app-url>` checks a running instance. Use `python tests/regression.py access --url <disposable-demo-url>` for the access scenarios. See the [README testing section](../README.md#141-run-existing-checks) for the other groups and demo credentials.

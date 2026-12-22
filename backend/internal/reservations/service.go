@@ -2,12 +2,14 @@ package reservations
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 
 	"hms.local/backend/internal/access"
 	"hms.local/backend/internal/billing"
 	"hms.local/backend/internal/database"
+	"hms.local/backend/internal/guests"
 	"hms.local/backend/internal/httpx"
 	"hms.local/backend/internal/request"
 )
@@ -39,14 +41,25 @@ func PostReservations(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 	} else {
 		rateOverride = "0"
 	}
-	if b.S("guest_id") == "" {
+	guestID := b.S("guest_id")
+	if guestID == "" {
 		return nil, httpx.Bad("Select a guest before confirming the reservation.")
+	}
+	available, err := guests.AvailableForReservation(c, x, s, guestID)
+	if err != nil {
+		return nil, err
+	}
+	if !available {
+		return nil, httpx.Bad("Guest is unavailable at this property.")
 	}
 	roomID := b.S("room_id")
 	arrival := b.S("arrival")
 	departure := b.S("departure")
 	var id, reference string
-	e := x.QueryRow(c, sqlPostReservationsInsert, t, h, roomID, b.S("guest_id"), arrival, departure, rateOverride).Scan(&id, &reference)
+	e := x.QueryRow(c, sqlPostReservationsInsert, t, h, roomID, guestID, arrival, departure, rateOverride).Scan(&id, &reference)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return nil, httpx.Conflict("Room is unavailable, its type is retired, or this hotel is inactive.")
+	}
 	if e != nil {
 		return nil, e
 	}

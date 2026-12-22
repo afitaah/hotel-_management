@@ -7,21 +7,73 @@ import (
 
 	"hms.local/backend/internal/access"
 	"hms.local/backend/internal/database"
+	"hms.local/backend/internal/navigation"
 	"hms.local/backend/internal/request"
 )
 
 func GetSettings(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
 	t := s.Tenant
-	queries := map[string]string{"modules": sqlGetSettingsSelect, "menus": sqlGetSettingsSelect2, "roles": sqlGetSettingsSelect3, "members": sqlGetSettingsSelect4, "assignments": sqlGetSettingsSelect5, "hotels": sqlGetSettingsSelect6}
-	out := map[string]any{}
-	for k, q := range queries {
-		v, e := database.List(c, x, q, t)
+	canManageMenus := access.PermissionTenantWide(s, "menus.manage")
+	out := map[string]any{
+		"can_manage_menus":   canManageMenus,
+		"can_manage_modules": access.PermissionTenantWide(s, "modules.manage"),
+	}
+	add := func(key, q string, allowed bool, args ...any) error {
+		if !allowed {
+			out[key] = []any{}
+			return nil
+		}
+		v, e := database.List(c, x, q, args...)
+		if e != nil {
+			return e
+		}
+		out[key] = v
+		return nil
+	}
+	legacyAdmin := access.Has(s, "admin.manage") && access.PermissionTenantWide(s, "admin.manage")
+	if e := add("modules", sqlGetSettingsSelect, legacyAdmin || access.Has(s, "modules.view") || access.Has(s, "modules.manage"), t); e != nil {
+		return nil, e
+	}
+	if e := add("menus", navigation.MenuRowsSQL, legacyAdmin || access.Has(s, "menus.view") || access.Has(s, "menus.manage"), t); e != nil {
+		return nil, e
+	}
+	if e := add("menu_icons", sqlMenuIcons, canManageMenus); e != nil {
+		return nil, e
+	}
+	if e := add("roles", sqlGetSettingsSelect3, legacyAdmin || access.Has(s, "roles.view") || access.Has(s, "roles.create") || access.Has(s, "roles.update"), t); e != nil {
+		return nil, e
+	}
+	canChangeMemberStatus := access.PermissionTenantWide(s, "members.deactivate")
+	if e := add("members", sqlGetSettingsSelect4, legacyAdmin || access.Has(s, "members.view") || access.Has(s, "members.create"), t, canChangeMemberStatus, access.CanManageDelegation(s)); e != nil {
+		return nil, e
+	}
+	canAssignments := legacyAdmin || access.Has(s, "members.view") || access.Has(s, "roles.assign") || access.Has(s, "roles.revoke")
+	wideAssignments := legacyAdmin || access.PermissionTenantWide(s, "roles.assign") || access.PermissionTenantWide(s, "roles.revoke") || access.PermissionTenantWide(s, "members.view")
+	if wideAssignments {
+		if e := add("assignments", sqlGetSettingsSelect5, canAssignments, t); e != nil {
+			return nil, e
+		}
+	} else if e := add("assignments", sqlGetSettingsSelect5Hotel, canAssignments, t, s.Hotel); e != nil {
+		return nil, e
+	}
+	canHotels := legacyAdmin || access.Has(s, "hotels.view") || access.Has(s, "hotels.create") || access.Has(s, "hotels.update")
+	wideHotels := legacyAdmin || access.PermissionTenantWide(s, "hotels.view") || access.PermissionTenantWide(s, "hotels.create") || access.PermissionTenantWide(s, "hotels.update")
+	if wideHotels {
+		if e := add("hotels", sqlGetSettingsSelect6, canHotels, t); e != nil {
+			return nil, e
+		}
+	} else if e := add("hotels", sqlGetSettingsSelect6Hotel, canHotels, t, s.Hotel); e != nil {
+		return nil, e
+	}
+	canSeePermissions := legacyAdmin || access.Has(s, "roles.view") || access.Has(s, "roles.create") || access.Has(s, "roles.update")
+	if canSeePermissions {
+		v, e := database.List(c, x, sqlGetSettingsSelect7)
 		if e != nil {
 			return nil, e
 		}
-		out[k] = v
+		out["permissions"] = v
+	} else {
+		out["permissions"] = []any{}
 	}
-	v, e := database.List(c, x, sqlGetSettingsSelect7)
-	out["permissions"] = v
-	return out, e
+	return out, nil
 }

@@ -223,6 +223,7 @@ export function Modal({
         className={
           "modal" +
           (size === "sm" ? " modal-sm" : "") +
+          (size === "lg" ? " modal-lg" : "") +
           (compact ? " modal-compact" : "")
         }
         role="dialog"

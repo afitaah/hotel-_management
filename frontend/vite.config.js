@@ -4,6 +4,8 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
-    proxy: {'/api': 'http://127.0.0.1:8080'},
+    // Docker Compose publishes the app on :8088 (web→api). Local `go run` on :8080
+    // is optional; when its DB is down, login returns generic "Operation failed."
+    proxy: {'/api': 'http://127.0.0.1:8088'},
   },
 });

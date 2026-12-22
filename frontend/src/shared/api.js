@@ -12,6 +12,9 @@ export async function request(path, session, scope, body) {
   if (scope) {
     headers["X-Tenant"] = scope.tenant;
     headers["X-Hotel"] = scope.hotel;
+    if (scope.managementToken) {
+      headers["X-Management-Session"] = scope.managementToken;
+    }
   }
   const r = await fetch("/api/" + path, {
     method: body === undefined ? "GET" : "POST",
@@ -27,7 +30,11 @@ export async function request(path, session, scope, body) {
     );
     throw new AuthError(data.error || "Session expired. Sign in again.");
   }
-  if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
+  if (!r.ok) {
+    const error = new Error(data.error || `Request failed (${r.status})`);
+    error.status = r.status;
+    throw error;
+  }
   if (session?.token) {
     window.dispatchEvent(new CustomEvent("haven:activity"));
   }

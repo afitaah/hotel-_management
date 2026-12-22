@@ -1,14 +1,21 @@
 package platform
 
 import (
+	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"hms.local/backend/internal/access"
+	"hms.local/backend/internal/audit"
 	"hms.local/backend/internal/auth"
 	"hms.local/backend/internal/database"
 	"hms.local/backend/internal/httpx"
+	"hms.local/backend/internal/modules"
 	"hms.local/backend/internal/request"
 )
 
@@ -18,13 +25,20 @@ type Service struct {
 }
 
 func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
-	u, e := a.Auth.Identity(r)
+	c := r.Context()
+	op := r.PathValue("op")
+	event := audit.Event{Mode: "platform", Action: op}
+	u, loginHash, e := a.Auth.IdentitySession(r)
 	if e != nil {
+		audit.LogDenied(c, e, event)
 		httpx.Fail(w, e)
 		return
 	}
+	event.Actor = u.ID
 	if !u.Platform {
-		httpx.Fail(w, httpx.Denied())
+		e = httpx.Denied()
+		audit.LogDenied(c, e, event)
+		httpx.Fail(w, e)
 		return
 	}
 	b, e := request.Body(w, r)
@@ -32,7 +46,6 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, e)
 		return
 	}
-	c := r.Context()
 	x, e := a.DB.Begin(c)
 	if e != nil {
 		httpx.Fail(w, e)
@@ -40,10 +53,170 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 	}
 	defer x.Rollback(c)
 	var v any
-	switch r.Method + ":" + r.PathValue("op") {
+	switch r.Method + ":" + op {
 	case "GET:tenants":
 		v, e = database.List(c, x, sqlHandleSelect)
+	case "GET:module-registry", "POST:module-registry":
+		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
+		if err != nil {
+			e = err
+			break
+		}
+		canManage := caps[access.CapTenantsManage]
+		if r.Method == http.MethodGet {
+			rows, err := modules.ListRegistry(c, x)
+			v, e = map[string]any{"modules": rows, "can_manage": canManage}, err
+			break
+		}
+		if !canManage {
+			e = httpx.Denied()
+			break
+		}
+		v, e = modules.UpdateRegistry(c, x, b)
+	case "POST:business-detail":
+		id := b.S("id")
+		if id == "" {
+			e = httpx.Bad("Business id required.")
+			break
+		}
+		tenant, err := database.Object(c, x, sqlBusinessSelect, id)
+		if err != nil {
+			e = err
+			break
+		}
+		if len(tenant) == 0 || string(tenant) == "null" {
+			e = httpx.Problem{Code: 404, Message: "Business not found."}
+			break
+		}
+		// Hotels are RLS-protected; set tenant context for the read.
+		if e = database.SetTenant(c, x, id); e != nil {
+			break
+		}
+		hotels, err := database.List(c, x, sqlBusinessHotels, id)
+		if err != nil {
+			e = err
+			break
+		}
+		mods, err := database.List(c, x, sqlBusinessModules, id)
+		if err != nil {
+			e = err
+			break
+		}
+		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
+		if err != nil {
+			e = err
+			break
+		}
+		v = map[string]any{"tenant": tenant, "hotels": hotels, "modules": mods, "can_manage_entitlements": caps[access.CapTenantsManage]}
+	case "POST:enter-workspace":
+		tenantID := b.S("tenant_id")
+		hotelID := b.S("hotel_id")
+		reason := strings.TrimSpace(b.S("reason"))
+		if tenantID == "" || hotelID == "" {
+			e = httpx.Bad("Tenant and hotel are required.")
+			break
+		}
+		if len(reason) < 3 {
+			e = httpx.Bad("Provide a short reason for entering management mode.")
+			break
+		}
+		caps, capErr := access.LoadPlatformCapabilities(c, x, u.ID)
+		if capErr != nil {
+			e = capErr
+			break
+		}
+		if !caps[access.CapTenantWorkspaceEnter] {
+			e = httpx.Problem{Code: 403, Message: "Platform capability tenant_workspace.enter is required."}
+			break
+		}
+		if !caps[access.CapTenantConfigManage] && !caps[access.CapTenantOperationsManage] &&
+			!caps[access.CapAccessDelegate] && !caps[access.CapAuditView] {
+			e = httpx.Problem{Code: 403, Message: "No Manage Business capabilities are granted for this administrator."}
+			break
+		}
+		if e = database.SetTenant(c, x, tenantID); e != nil {
+			break
+		}
+		var tID, tName, hID, hName string
+		var tActive, hActive bool
+		e = x.QueryRow(c, sqlEnterTarget, tenantID, hotelID).Scan(&tID, &tName, &tActive, &hID, &hName, &hActive)
+		if e != nil {
+			e = httpx.Bad("Business or hotel was not found.")
+			break
+		}
+		event.Tenant, event.Hotel, event.Mode = tID, hID, access.ModePlatformManagement
+		if !tActive {
+			e = httpx.Problem{Code: 403, Message: "Suspended businesses cannot be entered through management mode."}
+			break
+		}
+		_ = hActive // Inactive hotels remain enterable for reactivation.
+		raw, err := authToken()
+		if err != nil {
+			e = err
+			break
+		}
+		var sessionID string
+		var expires time.Time
+		e = x.QueryRow(c, sqlManagementInsert, auth.TokenHash(raw), u.ID, loginHash, tID, hID, reason).Scan(&sessionID, &expires)
+		if e != nil {
+			break
+		}
+		event.Action, event.Target, event.Reason = "management.enter", tName+" / "+hName, reason
+		event.Detail = map[string]any{
+			"management_session_id": sessionID,
+			"after":                 map[string]any{"status": "open", "expires_at": expires},
+		}
+		capList := make([]string, 0, len(caps))
+		for code := range caps {
+			capList = append(capList, code)
+		}
+		v = map[string]any{
+			"ok":                 true,
+			"management_token":   raw,
+			"management_session": sessionID,
+			"mode":               "platform_management",
+			"actor":              map[string]any{"id": u.ID, "name": u.Name},
+			"tenant_id":          tID,
+			"tenant_name":        tName,
+			"hotel_id":           hID,
+			"hotel_name":         hName,
+			"reason":             reason,
+			"expires_at":         expires.UTC().Format(time.RFC3339),
+			"capabilities":       capList,
+		}
+	case "POST:exit-workspace":
+		token := b.S("management_token")
+		if token == "" {
+			e = httpx.Bad("Management session required.")
+			break
+		}
+		var sessionID, tenantID, hotelID, reason string
+		e = x.QueryRow(c, sqlManagementRevoke, auth.TokenHash(token), u.ID, loginHash).Scan(&sessionID, &tenantID, &hotelID, &reason)
+		if e != nil {
+			e = httpx.Problem{Code: 403, Message: "Management session is invalid or already closed."}
+			break
+		}
+		if e = database.SetTenant(c, x, tenantID); e != nil {
+			break
+		}
+		event.Tenant, event.Hotel, event.Mode = tenantID, hotelID, access.ModePlatformManagement
+		event.Action, event.Target, event.Reason = "management.exit", sessionID, reason
+		event.Detail = map[string]any{
+			"management_session_id": sessionID,
+			"before":                map[string]any{"status": "open"},
+			"after":                 map[string]any{"status": "closed"},
+		}
+		v = map[string]any{"ok": true}
 	case "POST:tenants":
+		caps, capErr := access.LoadPlatformCapabilities(c, x, u.ID)
+		if capErr != nil {
+			e = capErr
+			break
+		}
+		if !caps[access.CapTenantsManage] {
+			e = httpx.Problem{Code: 403, Message: "Platform capability tenants.manage is required."}
+			break
+		}
 		if e = auth.ValidateUser(b); e != nil {
 			break
 		}
@@ -51,7 +224,7 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 			e = httpx.Bad("Tenant name, code and first hotel name required.")
 			break
 		}
-		var t, id, role string
+		var t, id, role, hotelID string
 		code := strings.ToUpper(b.S("code"))
 		smoke := strings.HasPrefix(code, "SMOKE_")
 		e = x.QueryRow(c, sqlHandleInsert, code, b.S("tenant_name"), smoke).Scan(&t)
@@ -69,8 +242,11 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		if e != nil {
 			break
 		}
-		_, e = x.Exec(c, sqlHandleInsert4, t, b.S("hotel_name"))
+		e = x.QueryRow(c, sqlHandleInsert4, t, b.S("hotel_name")).Scan(&hotelID)
 		if e != nil {
+			break
+		}
+		if e = modules.LockRegistry(c, x); e != nil {
 			break
 		}
 		_, e = x.Exec(c, sqlHandleInsert5, t)
@@ -81,33 +257,139 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		if e != nil {
 			break
 		}
-		_, e = x.Exec(c, sqlHandleInsert7, t, role)
+		for _, perm := range access.MonitoringDefaultPermissions {
+			if _, e = x.Exec(c, sqlHandleInsert7, t, role, perm); e != nil {
+				break
+			}
+		}
+		if e != nil {
+			break
+		}
+		_, e = x.Exec(c, sqlSeedStaffTemplates, t)
+		if e != nil {
+			break
+		}
+		_, e = x.Exec(c, sqlSeedStaffTemplatePerms, t)
 		if e != nil {
 			break
 		}
 		v, e = database.Exec(c, x, sqlHandleInsert8, t, id, role)
 		if e == nil {
-			_, e = x.Exec(c, sqlHandleInsert9, t, u.ID)
+			event.Tenant, event.Hotel = t, hotelID
+			event.Action, event.Target = "tenant.create", b.S("tenant_name")
+			event.Detail = map[string]any{
+				"after": map[string]any{"name": b.S("tenant_name"), "code": code, "owner_id": id, "hotel_id": hotelID, "active": true},
+			}
 		}
 	case "POST:status":
-		v, e = database.Exec(c, x, sqlHandleUpdate, b.S("id"), b.B("active"))
-		if e == nil {
-			e = database.SetTenant(c, x, b.S("id"))
+		caps, capErr := access.LoadPlatformCapabilities(c, x, u.ID)
+		if capErr != nil {
+			e = capErr
+			break
 		}
-		if e == nil {
-			_, e = x.Exec(c, sqlHandleInsert10, b.S("id"), u.ID)
+		if !caps[access.CapTenantsManage] {
+			e = httpx.Problem{Code: 403, Message: "Platform capability tenants.manage is required."}
+			break
 		}
-	case "POST:purge-smoke":
-		v, e = database.Exec(c, x, sqlHandlePurgeSmoke)
+		tenantID, active := b.S("id"), b.B("active")
+		var name string
+		var wasActive bool
+		e = x.QueryRow(c, sqlTenantStatusBefore, tenantID).Scan(&name, &wasActive)
+		if e != nil {
+			break
+		}
+		if e = database.SetTenant(c, x, tenantID); e != nil {
+			break
+		}
+		v, e = database.Exec(c, x, sqlHandleUpdate, tenantID, active)
+		event.Tenant, event.Action, event.Target, event.Reason = tenantID, "tenant.status", name, b.S("reason")
+		event.Detail = map[string]any{
+			"before": map[string]any{"active": wasActive},
+			"after":  map[string]any{"active": active},
+		}
+	case "POST:entitle-module":
+		caps, capErr := access.LoadPlatformCapabilities(c, x, u.ID)
+		if capErr != nil {
+			e = capErr
+			break
+		}
+		if !caps[access.CapTenantsManage] {
+			e = httpx.Problem{Code: 403, Message: "Platform capability tenants.manage is required."}
+			break
+		}
+		tenantID := b.S("tenant_id")
+		code := strings.TrimSpace(b.S("code"))
+		entitled := b.B("entitled")
+		if tenantID == "" || code == "" {
+			e = httpx.Bad("Business and module code are required.")
+			break
+		}
+		if e = modules.LockRegistry(c, x); e != nil {
+			break
+		}
+		var title string
+		var core, ready bool
+		e = x.QueryRow(c, sqlModuleRegistry, code).Scan(&code, &title, &core, &ready)
+		if e != nil {
+			e = httpx.Bad("Unknown module.")
+			break
+		}
+		if core && !entitled {
+			e = httpx.Bad("Core modules remain entitled.")
+			break
+		}
+		if !ready && !core && entitled {
+			e = httpx.Bad("Planned modules cannot be entitled until they are ready.")
+			break
+		}
+		if e = database.SetTenant(c, x, tenantID); e != nil {
+			break
+		}
+		var wasEnabled, wasEntitled bool
+		e = x.QueryRow(c, sqlModuleBefore, tenantID, code).Scan(&wasEnabled, &wasEntitled)
+		if e != nil {
+			break
+		}
+		if !entitled && wasEnabled {
+			if e = modules.AssertSafeToDeactivate(c, x, tenantID, code); e != nil {
+				break
+			}
+		}
+		var enabled bool
+		e = x.QueryRow(c, sqlEntitleModule, tenantID, code, entitled).Scan(&enabled, &entitled)
+		if errors.Is(e, pgx.ErrNoRows) {
+			e = httpx.Conflict("This module is unavailable for entitlements.")
+		}
+		v = map[string]bool{"ok": true}
+		event.Tenant, event.Action, event.Target, event.Reason = tenantID, "module.entitle", code, b.S("reason")
+		event.Detail = map[string]any{
+			"before": map[string]any{"enabled": wasEnabled, "entitled": wasEntitled},
+			"after":  map[string]any{"enabled": enabled, "entitled": entitled},
+		}
 	default:
 		e = httpx.Problem{Code: 404, Message: "Unknown platform operation."}
+	}
+	if e == nil && event.Tenant != "" {
+		e = audit.Write(c, x, event)
 	}
 	if e == nil {
 		e = x.Commit(c)
 	}
 	if e != nil {
+		audit.LogDenied(c, e, event)
 		httpx.Fail(w, e)
 		return
 	}
+	if r.Method == http.MethodPost && op == "module-registry" {
+		change, _ := v.(map[string]any)
+		slog.InfoContext(c, "module registry updated", "request_id", request.ID(c), "actor_id", u.ID,
+			"mode", event.Mode, "module_code", change["code"], "result", "success",
+			"before", change["before"], "after", change["after"])
+	}
 	httpx.Reply(w, 200, v)
+}
+
+func authToken() (string, error) {
+	// Reuse auth package token generation via temporary session helper surface.
+	return auth.NewToken()
 }

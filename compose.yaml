@@ -7,6 +7,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       HMS_APP_PASSWORD: ${HMS_APP_PASSWORD:?Set HMS_APP_PASSWORD in .env}
       HMS_DEMO_PASSWORD: ${HMS_DEMO_PASSWORD:?Set HMS_DEMO_PASSWORD in .env}
+    ports:
+      # Local tools only (pgAdmin, psql). Not required for api/web containers.
+      - '127.0.0.1:15432:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/01-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
@@ -27,8 +30,6 @@ services:
       HMS_SMTP_FROM: ${HMS_SMTP_FROM:-}
       HMS_SMTP_USER: ${HMS_SMTP_USER:-}
       HMS_SMTP_PASSWORD: ${HMS_SMTP_PASSWORD:-}
-      # Never default on. Only set true in disposable local setups that also need token echo.
-      HMS_EXPOSE_RESET_TOKEN: ${HMS_EXPOSE_RESET_TOKEN:-false}
     depends_on:
       db:
         condition: service_healthy

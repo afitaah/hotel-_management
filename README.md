@@ -185,7 +185,7 @@ The code uses pgx, not SQLx, and JavaScript, not TypeScript. A move to TypeScrip
 | `HTTP_ADDR` | `:8080` (default) | Go HTTP listener |
 | `web` published address | `127.0.0.1:8088` | Browser entry point |
 | Database port | `5432` internal only | PostgreSQL service |
-| `HMS_URL` | `http://localhost:8088` (test default) | Smoke test target base URL, no trailing slash |
+| `HMS_URL` | `http://localhost:8088` for smoke | Base URL for the test scripts. Regression requires an explicit URL. |
 | `pgdata` | Docker named volume | Persistent DB storage |
 | Tenant defaults | `ETB`, `Africa/Addis_Ababa` | Stored on tenant record; no UI editor yet |
 
@@ -222,14 +222,13 @@ npm.cmd run dev
 
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173) and sign in using a demo email from Section 2.4 and the value of `HMS_DEMO_PASSWORD` from your local `.env`. Vite forwards `/api` to the Go API on `127.0.0.1:8080`.
 
-To verify the stack from the project root:
+For a quick check from the project root, use this command in Git Bash or PowerShell.
 
-```powershell
-Invoke-RestMethod http://127.0.0.1:5173/api/health
-$env:HMS_URL = 'http://127.0.0.1:5173'
-$env:HMS_DEMO_PASSWORD = (Select-String '^HMS_DEMO_PASSWORD=' .env).Line -replace '^HMS_DEMO_PASSWORD=', ''
-python tests/smoke.py
+```bash
+python tests/smoke.py --url http://127.0.0.1:5173
 ```
+
+The check makes one read-only request through Vite to the API, which pings PostgreSQL.
 
 Press Ctrl+C in the Vite and Go terminals to stop them. To stop the dedicated database while retaining its data, run `pg_ctl stop -D ".local/postgres" -m fast` from the project root.
 
@@ -293,6 +292,7 @@ hotel-platform/
 │   ├── src/features/             # Feature screens
 │   ├── src/shared/               # API, hooks, formatting and reusable UI
 │   ├── src/style.css             # Responsive design system
+│   ├── .dockerignore
 │   ├── Dockerfile
 │   ├── index.html
 │   ├── nginx.conf
@@ -301,7 +301,9 @@ hotel-platform/
 ├── db/
 │   ├── 01-schema.sql             # Schema, permissions, menu registry, grants, RLS
 │   └── 02-demo.sql               # Local fixtures and known demo users
-├── tests/smoke.py
+├── tests/
+│   ├── smoke.py                  # Read-only health check
+│   └── regression.py             # Selectable API scenario groups
 ├── compose.yaml
 ├── design-preview.html          # Standalone illustrative design, not live data
 ├── SOURCE_TREE.txt
@@ -393,9 +395,10 @@ Suspending a tenant prevents new authorized hotel requests and removes it from w
 - API requests carry `Authorization: Bearer <token>`.
 - Logout deletes the matching session record. The browser removes its local session state.
 - The local frontend also enforces the same idle window and stores the login response in `sessionStorage` under the technical key `haven-session` (legacy identifier; not user-facing branding). Prefer HttpOnly secure cookies before production; never log bearer tokens.
-- Password-reset request responses never include a reset token unless `HMS_EXPOSE_RESET_TOKEN=true` is explicitly set for a disposable local setup without mail delivery (Compose defaults this to `false`).
-- Compose defaults `HMS_MAIL_DRIVER` to `none`. Local outbox mode writes to `mail_outbox` only; reset codes are **not** available through the application API. Authorized developers read them with `scripts/read-mail-outbox.ps1`. SMTP mode requires `HMS_SMTP_HOST` and `HMS_SMTP_FROM` and sends mail; it does not treat the database queue as delivery.
+- Password-reset requests return a generic acknowledgment. In SMTP mode, the reset code is delivered by email and the database records only the recipient, subject, and delivery time. Confirming a reset consumes the code, changes the password, and revokes other recovery codes, sign-in challenges, and sessions in one transaction.
+- Compose defaults `HMS_MAIL_DRIVER` to `none`. SMTP uses `HMS_SMTP_HOST` and `HMS_SMTP_FROM` with a trusted relay certificate. Use STARTTLS on port 587 or implicit TLS on port 465. A loopback test relay can accept local unauthenticated messages. In a disposable local setup, `HMS_MAIL_DRIVER=outbox` delivers codes to the local outbox for authorized developers to read with `scripts/read-mail-outbox.ps1`.
 - Authenticator MFA enrollment stores a pending TOTP secret first; `mfa_enabled` flips only after the user submits a valid authenticator code.
+- Signed-in password changes keep the current session and revoke the others. Password resets, password changes, and MFA changes record the account, result, request ID, and before-and-after settings in the private account security audit table.
 - Local Compose may enable `VITE_ENABLE_DEMO_LOGIN` for demo **email** shortcuts only; the demo password must not be passed into the frontend build.
 - User provisioning requires name, an email containing `@`, and password length 12–72 bytes after input trimming. This is basic validation, not a complete identity security policy.
 
@@ -412,30 +415,28 @@ Suspending a tenant prevents new authorized hotel requests and removes it from w
 
 Effective permissions are the union of enabled permissions from applicable role assignments. A role at Hotel A does not grant that role at Hotel B. A tenant-wide role applies across authorized active hotels, including newly created hotels. `admin.manage` and `audit.view` are effective only from tenant-wide assignments, even if present in a hotel-only role.
 
-The seed contains Owner and Receptionist roles. New tenants receive a protected Owner role, not an entire suite of predefined staff roles. Owners can create custom roles as needed. The system role cannot be edited through the role endpoint, and its assignment cannot be revoked through the revoke endpoint. `admin.manage` is currently broad and can manage tenant roles and assignments; do not grant it to ordinary staff. Delegated authorization ceilings and separation of duties are future requirements.
+The seed includes Owner plus staff templates (Manager, Cashier, Housekeeping, Night Auditor). New tenants receive a protected Owner role (monitoring-only by default for newly provisioned businesses) and those templates. Owners create and assign roles with granular codes. The Owner system role cannot be edited through the role endpoint; only platform access administrators can assign or revoke it. `admin.manage` is not a substitute for granular role/assignment permissions. Source of truth for write gates: `backend/internal/server/operations.go`.
 
-### 7.3 All registered permissions (19)
+### 7.3 Registered permissions (granular)
+
+Legacy catalog codes `rooms.manage` and `audit.close` still exist for historical roles; they **do not** authorize writes in the operation registry. Use the granular codes below.
 
 | Module | Permission code | Purpose |
 | --- | --- | --- |
 | PMS | `dashboard.view` | View dashboard |
-| PMS | `rooms.view` | View rooms and room types |
-| PMS | `rooms.manage` | Create rooms and room types; alternate room-ready action |
-| PMS | `guests.view` | View tenant guest directory |
-| PMS | `guests.create` | Create guest profiles |
-| PMS | `reservations.view` | View reservations |
-| PMS | `reservations.create` | Create reservation |
-| PMS | `reservations.cancel` | Cancel or mark no-show |
-| PMS | `stays.check_in` | Check in |
-| PMS | `stays.check_out` | Check out |
-| BILLING | `folios.view` | View folios and ledger entries |
-| BILLING | `folios.charge` | Post manual service charge |
-| BILLING | `payments.collect` | Record manual payment |
-| BILLING | `folios.reverse` | Reverse eligible entry |
-| BILLING | `audit.close` | View and close business date |
-| HOUSEKEEPING | `housekeeping.view` | View cleaning tasks |
-| HOUSEKEEPING | `housekeeping.manage` | Start and complete cleaning |
-| ADMIN | `admin.manage` | Tenant configuration, role and team management |
+| PMS | `rooms.view` | View rooms |
+| PMS | `rooms.create` / `rooms.update` / `rooms.deactivate` / `rooms.ready` | Room inventory writes and mark ready |
+| PMS | `room_types.view` / `room_types.create` / `room_types.update` / `room_types.deactivate` | Room type writes |
+| PMS | `rates.view` / `rates.create` / `rates.update` / `rates.import` | Tariffs and CSV import |
+| PMS | `guests.view` / `guests.create` | Guest directory |
+| PMS | `reservations.view` / `reservations.create` / `reservations.cancel` | Reservations |
+| PMS | `stays.check_in` / `stays.check_out` | Stay lifecycle |
+| BILLING | `folios.view` / `folios.charge` / `folios.reverse` | Folios and ledger |
+| BILLING | `payments.collect` / `payments.refund` | Collect vs refund (separate) |
+| BILLING | `night_audit.view` / `night_audit.close` | View vs close business date |
+| HOUSEKEEPING | `housekeeping.view` / `housekeeping.manage` | Cleaning tasks |
+| ADMIN | `hotels.*` / `members.*` / `roles.*` / `menus.*` / `modules.*` | Configuration (granular) |
+| ADMIN | `admin.manage` | Legacy broad admin (limited intentional ORs only) |
 | ADMIN | `audit.view` | Tenant audit trail |
 
 ### 7.4 Suggested staff roles (configuration examples)
@@ -443,11 +444,11 @@ The seed contains Owner and Receptionist roles. New tenants receive a protected 
 | Role | Example permissions | Scope |
 | --- | --- | --- |
 | Receptionist | Dashboard, rooms/guests/reservations view, guest/reservation creation, cancel, check-in/out, folio view, collect | One hotel |
-| Cashier | Folios view, payments collect | One hotel |
-| Housekeeping staff | Housekeeping view/manage | One hotel |
+| Cashier | Folios view, payments collect (not refund) | One hotel |
+| Housekeeping staff | Housekeeping view/manage, rooms.ready | One hotel |
 | Hotel manager | Appropriate PMS, billing and housekeeping operations | One hotel |
-| Night auditor | `audit.close`, reservations/folios view, relevant operational permissions as needed | One hotel |
-| Tenant administrator | `admin.manage`, selected additional permissions | All tenant hotels |
+| Night auditor | `night_audit.view` / `night_audit.close`, reservations/folios view as needed | One hotel |
+| Tenant administrator | Granular `roles.*` / `members.*` / `hotels.*` (not `admin.manage` alone) | All tenant hotels |
 | Tenant auditor | `audit.view`, selected read permissions | All tenant hotels |
 
 These are suggested role configurations, not additional seeded roles. Cashier shifts and formal approval workflows do not exist yet. Keep permissions minimal and add only what the role needs.
@@ -493,12 +494,13 @@ To disable housekeeping, sign in as Owner, open Administration > Modules and tur
 | `DASHBOARD` | — | Overview | `/dashboard` | `dashboard.view` |
 | `FRONT` | — | Front office | Group only | — |
 | `ROOMS` | FRONT | Room board | `/rooms` | `rooms.view` |
+| `RATES` | FRONT | Tariffs | `/rates` | `rates.view` |
 | `RESERVATIONS` | FRONT | Reservations | `/reservations` | `reservations.view` |
 | `GUESTS` | FRONT | Guests | `/guests` | `guests.view` |
 | `BILLING` | — | Guest accounts | `/folios` | `folios.view` |
 | `HK` | — | Housekeeping | `/housekeeping` | `housekeeping.view` |
-| `NIGHT` | — | Night audit | `/night-audit` | `audit.close` |
-| `ADMIN` | — | Administration | `/settings` | `admin.manage` |
+| `NIGHT` | — | Night audit | `/night-audit` | `night_audit.view` |
+| `ADMIN` | — | Administration | `/settings` | `hotels.view` (page also accepts other settings read codes) |
 | `AUDIT` | — | Audit log | `/audit` | `audit.view` |
 
 Go returns a flat list of permitted menu records, with `parent_code` for hierarchy, via `GET /api/hms/context`. Tenant overrides change title, order and visibility. A hidden parent suppresses its direct children; arbitrary deep nesting is not supported by the current UI. Administration cannot be hidden via the menu API. The global route, permission and icon definitions are seeded in SQL, not created by tenant administrators. Page rendering is currently a React state-based switch rather than React Router.
@@ -616,11 +618,13 @@ erDiagram
 - `database.LockHotel` serializes selected operations per hotel. Maintain consistent locking order and test concurrent reservations, payments, checkout, reversals and night audit.
 - Unique payment/reference and reversal constraints protect ledger integrity. Add gateway-specific idempotency and reconciliation when external integrations are implemented.
 
-### 10.3 Database initialization and future migrations
+### 10.3 Database initialization and upgrades
 
 `db/01-schema.sql` creates the database objects and development runtime role. `db/02-demo.sql` seeds known local credentials and sample data. Docker executes these files only when initializing a new empty database volume.
 
-**Do not modify these scripts expecting existing installations to update automatically.** Introduce versioned forward migrations (e.g. `db/migrations/000001_*.up.sql`) and a migration history using a chosen Go migration tool. Separate development seeds from production bootstrap. Review data conversions, locks, downtime, backups and rollback/recovery plans for each migration. Add new global modules/permissions and existing-tenant entitlements explicitly and safely.
+Existing installations use the numbered forward migrations in `db/`. Apply missing versions in order from a verified schema baseline. Record the migration applied, the target database, and the verification result. The [Phase 08 rollout record](docs/implementation/phase-08-report.md) covers migrations 18–20, owner access review, and the staging acceptance checks.
+
+The [Phase 09 laundry pilot](docs/implementation/phase-09-report.md) covers migration 21, module activation, hotel-scoped roles, and the checklist for future modules.
 
 ## 11. API reference
 
@@ -638,18 +642,20 @@ All requests use JSON. Base URL for local Docker: `http://localhost:8088/api`. A
 | POST | `/api/platform/tenants` | Platform admin; `tenant_name`, `code`, `hotel_name`, `name`, `email`, `password` |
 | POST | `/api/platform/status` | Platform admin; `id`, `active` |
 
-### 11.2 All 33 tenant operations
+### 11.2 Tenant operations (permission gates)
 
-Every row below is prefixed by `/api/hms/`. The required permission is taken from `backend/internal/server/operations.go`.
+Every row below is prefixed by `/api/hms/`. **Source of truth:** `backend/internal/server/operations.go` (this table is a summary; rates/import and user-access ops are registered there too).
 
 | Method | Operation | Permission | POST JSON fields |
 | --- | --- | --- | --- |
 | GET | `context` | Authorized workspace | — |
 | GET | `dashboard` | `dashboard.view` | — |
 | GET | `rooms` | `rooms.view` | — |
-| GET | `room-types` | `rooms.view` | — |
-| POST | `room-types` | `rooms.manage` | `name`, `rate`, `capacity` |
-| POST | `rooms` | `rooms.manage` | `type_id`, `number`, `floor` |
+| GET | `room-types` | `room_types.view` / `rooms.view` / `rates.view` (anyOf) | — |
+| POST | `room-types` | `room_types.create` / `update` / `deactivate` (anyOf) | `name`, `rate`, `capacity` |
+| POST | `rooms` | `rooms.create` / `update` / `deactivate` (anyOf) | `type_id`, `number`, `floor` |
+| GET | `rates` | `rates.view` / `rooms.view` | — |
+| POST | `rates` | `rates.create` / `rates.update` | schedule/manual rate fields |
 | GET | `guests` | `guests.view` | — |
 | POST | `guests` | `guests.create` | `name`, `phone`, `email`, `nationality` |
 | GET | `reservations` | `reservations.view` | — |
@@ -662,21 +668,22 @@ Every row below is prefixed by `/api/hms/`. The required permission is taken fro
 | GET | `folio-entries` | `folios.view` | — |
 | POST | `charge` | `folios.charge` | `id` (folio), `category`, `description`, `amount`, `reference` |
 | POST | `payment` | `payments.collect` | Same as charge, supported payment category |
+| POST | `refund-credit` | `payments.refund` | folio credit/refund fields |
 | POST | `reverse` | `folios.reverse` | `id` (entry), `description` (reason) |
-| POST | `room-ready` | `rooms.manage` | `id` (room) |
+| POST | `room-ready` | `rooms.ready` | `id` (room) |
 | GET | `housekeeping` | `housekeeping.view` | — |
 | POST | `housekeeping` | `housekeeping.manage` | `id` (task), `status` |
-| GET | `night-audit` | `audit.close` | — |
-| POST | `night-audit` | `audit.close` | `date` (expected business date) |
+| GET | `night-audit` | `night_audit.view` | — |
+| POST | `night-audit` | `night_audit.close` | `date` (expected business date) |
 | GET | `audit` | `audit.view` | — |
-| GET | `settings` | `admin.manage` | — |
-| POST | `menu` | `admin.manage` | `code`, `title`, `sort_order`, `visible` |
-| POST | `module` | `admin.manage` | `code`, `enabled` |
-| POST | `role` | `admin.manage` | optional `id`, `title`, `permissions` array |
-| POST | `assignment` | `admin.manage` | `user_id`, `role_id`, `hotel_id` (empty for tenant-wide) |
-| POST | `revoke` | `admin.manage` | `id` (assignment) |
-| POST | `member` | `admin.manage` | `name`, `email`, `password` |
-| POST | `hotel` | `admin.manage` | `name`, `code` |
+| GET | `settings` | settings read anyOf (`hotels.view`, `members.view`, `roles.view`, …) | — |
+| POST | `menu` | `menus.manage` | `code`, `title`, `sort_order`, `visible` |
+| POST | `module` | `modules.manage` | `code`, `enabled` |
+| POST | `role` | `roles.create` / `roles.update` | optional `id`, `title`, `permissions` array |
+| POST | `assignment` | `roles.assign` | `user_id`, `role_id`, `hotel_id` (empty for tenant-wide) |
+| POST | `revoke` | `roles.revoke` | `id` (assignment) |
+| POST | `member` | `members.create` / `update` / `deactivate` (service-enforced) | create or `id` + fields |
+| POST | `hotel` | `hotels.create` / `update` / `deactivate` (anyOf; limited `admin.manage` OR) | `name`, `code` or `id` + fields |
 
 Note that this is the current API, not the earlier proposed `/api/v1/me/...` interface. Several GET endpoints have fixed result limits, without full pagination or filtering. Introduce consistent typed DTOs, API versioning, pagination, structured validation errors and OpenAPI as the product matures.
 
@@ -847,35 +854,50 @@ Keep one modular Go backend and one shared PostgreSQL schema until measured scal
 
 To add a module: define its business requirements, states, financial rules, roles, menu and tenant/hotel scope; create migrations for tables and registry entries; implement business logic with the validated transaction; register the operation and permission in `server/operations.go`; add feature UI and route registration; test allow/deny paths, cross-tenant isolation, concurrency, rollback and audit events; then mark the module ready and activate tenant entitlements. Never mark unfinished modules ready or return fake successful responses. Use forward-compatible migrations and review changes to existing tenants explicitly.
 
-Suggested repository workflow: initialize Git if needed, create feature branches, use meaningful commits, review migrations and security-sensitive changes, format Go with `gofmt`, run `go test ./...`, run frontend build and smoke tests before merging. Add `.gitignore` for `node_modules`, `dist`, local environment/secrets, logs and database dumps. Commit `go.sum` and `package-lock.json` after generating them. Do not commit production credentials or real guest records. Keep a change log and update API docs with code changes.
+Suggested repository workflow: initialize Git if needed, create feature branches, use meaningful commits, review migrations and security-sensitive changes, format Go with `gofmt`, and run the relevant tests while developing. Before merging, run the Go tests, frontend build, and full API regression against a disposable database. Add `.gitignore` for `node_modules`, `dist`, local environment/secrets, logs and database dumps. Commit `go.sum` and `package-lock.json` after generating them. Do not commit production credentials or real guest records. Keep a change log and update API docs with code changes.
 
 ## 14. Testing and acceptance
 
-### 14.1 Run existing tests
+### 14.1 Run existing checks
 
-From `backend/`:
+**Daily smoke check.** With the app already running, run one health request from the project root. The script requires no demo password.
 
-```powershell
-go mod tidy
+```bash
+python tests/smoke.py --url http://127.0.0.1:5173
+python tests/smoke.py --url http://127.0.0.1:8088
+```
+
+Use port `5173` for native development through Vite or `8088` for the default Docker web service. `HMS_URL` also works. With neither setting, the smoke check uses `http://localhost:8088`.
+
+**Backend tests.** Run these from `backend/`.
+
+```bash
 go test ./...
 go vet ./...
 ```
 
-From `frontend/`:
+**Frontend production build.** Run this from `frontend/` after installing its dependencies.
 
-```powershell
-npm install
+```bash
 npm run build
 ```
 
-From the project root, with the local Docker stack running:
+**API regression.** Run these on a disposable demo installation. The scenarios create a test tenant and also change seeded demo data, including bookings, payments, and the hotel business date. Export the disposable installation's `HMS_DEMO_PASSWORD` and pass its base URL with `--url` or `HMS_URL`. These examples use a disposable instance on port `8093`.
 
-```powershell
-$env:HMS_DEMO_PASSWORD = (Select-String '^HMS_DEMO_PASSWORD=' .env).Line -replace '^HMS_DEMO_PASSWORD=', ''
-python tests/smoke.py
+```bash
+python tests/regression.py access --url http://127.0.0.1:8093
+python tests/regression.py all --url http://127.0.0.1:8093
 ```
 
-The smoke test uses Python standard library only. It requires the seed accounts, creates a uniquely named test tenant and mutates demo data in that new tenant. Never run it against production. It checks unauthenticated requests, receptionist restrictions, hotel scope, platform-vs-tenant access, tenant isolation, booking conflicts, payment duplication, checkout settlement, cleaning, night audit retry, menu changes and module entitlement. The success message starts with `PASS: tenant isolation`.
+| Group | Coverage |
+| --- | --- |
+| `access` | Monitoring Owner defaults, tenant and hotel scope, role assignment, and supplemental grants |
+| `management` | Platform workspace access, staff templates, business setup, room retirement, and tenant status |
+| `stays` | Booking conflicts, payments and refunds, checkout, housekeeping, cancellation, and night audit |
+| `modules` | Entitlements, activation, menu visibility and cycles, and access preview |
+| `all` | All four groups |
+
+Earlier implementation reports refer to the original API regression script as `tests/smoke.py`. Use `tests/regression.py` to repeat those scenarios.
 
 ### 14.2 Additional required tests (not yet implemented)
 
@@ -1045,6 +1067,7 @@ compose.yaml
 db/01-schema.sql
 db/02-demo.sql
 design-preview.html
+frontend/.dockerignore
 frontend/Dockerfile
 frontend/index.html
 frontend/nginx.conf
@@ -1071,6 +1094,7 @@ frontend/src/shared/useData.js
 frontend/src/shared/useSearch.jsx
 frontend/src/style.css
 frontend/vite.config.js
+tests/regression.py
 tests/smoke.py
 SOURCE_TREE.txt
 ```

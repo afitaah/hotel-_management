@@ -1,6 +1,41 @@
 package access
 
 // SQL statements for this domain. Parameters are bound through pgx.
-const sqlResolveSelect = `SELECT EXISTS(SELECT 1 FROM memberships m JOIN tenants t ON t.id=m.tenant_id JOIN hotels h ON h.tenant_id=t.id WHERE m.tenant_id=$1 AND m.user_id=$2 AND m.active AND t.active AND h.id=$3 AND h.active AND EXISTS(SELECT 1 FROM assignments a WHERE a.tenant_id=m.tenant_id AND a.user_id=m.user_id AND (a.hotel_id IS NULL OR a.hotel_id=h.id)))`
+const sqlMemberCanEnterHotel = `SELECT EXISTS (
+  SELECT 1 FROM memberships m
+  JOIN users u ON u.id=m.user_id AND u.active
+  JOIN tenants t ON t.id=m.tenant_id AND t.active
+  JOIN hotels h ON h.tenant_id=t.id AND h.active
+  WHERE m.tenant_id=$1 AND m.user_id=$2 AND m.active AND h.id=$3
+    AND EXISTS (
+      SELECT 1 FROM assignments a WHERE a.tenant_id=m.tenant_id AND a.user_id=m.user_id
+        AND (a.hotel_id IS NULL OR a.hotel_id=h.id)
+    )
+)`
 
-const sqlResolveSelect2 = `SELECT DISTINCT p.code FROM assignments a JOIN role_permissions rp ON rp.tenant_id=a.tenant_id AND rp.role_id=a.role_id JOIN permissions p ON p.code=rp.permission_code JOIN tenant_modules tm ON tm.tenant_id=a.tenant_id AND tm.module_code=p.module_code JOIN modules m ON m.code=p.module_code WHERE a.tenant_id=$1 AND a.user_id=$2 AND (a.hotel_id IS NULL OR a.hotel_id=$3) AND tm.enabled AND m.ready AND (p.code NOT IN ('admin.manage','audit.view') OR a.hotel_id IS NULL)`
+// Permission sources with assignment/grant hotel scope (NULL hotel_id = business-wide).
+const sqlResolvePermScopes = `SELECT p.code, a.hotel_id::text
+FROM assignments a
+JOIN role_permissions rp ON rp.tenant_id=a.tenant_id AND rp.role_id=a.role_id
+JOIN permissions p ON p.code=rp.permission_code
+JOIN tenant_modules tm ON tm.tenant_id=a.tenant_id AND tm.module_code=p.module_code
+JOIN modules m ON m.code=p.module_code
+WHERE a.tenant_id=$1 AND a.user_id=$2
+  AND tm.enabled AND tm.entitled AND m.ready
+  AND (p.code NOT IN ('admin.manage','audit.view') OR a.hotel_id IS NULL)`
+
+const sqlResolveGrantScopes = `SELECT p.code, g.hotel_id::text
+FROM user_permission_grants g
+JOIN permissions p ON p.code=g.permission_code
+JOIN tenant_modules tm ON tm.tenant_id=g.tenant_id AND tm.module_code=p.module_code
+JOIN modules m ON m.code=p.module_code
+WHERE g.tenant_id=$1 AND g.user_id=$2 AND g.revoked_at IS NULL
+  AND tm.enabled AND tm.entitled AND m.ready
+  AND (p.code NOT IN ('admin.manage','audit.view') OR g.hotel_id IS NULL)`
+
+// Active permission codes for a tenant under readiness + entitlement + activation policy.
+const sqlTenantActivePermissionCodes = `SELECT p.code
+FROM permissions p
+JOIN modules m ON m.code=p.module_code
+JOIN tenant_modules tm ON tm.module_code=p.module_code AND tm.tenant_id=$1::uuid
+WHERE tm.enabled AND tm.entitled AND m.ready`

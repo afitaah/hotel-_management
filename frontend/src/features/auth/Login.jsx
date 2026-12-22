@@ -187,12 +187,7 @@ export function Login({ onLogin }) {
                       { email },
                     );
                     setResetRequested(true);
-                    if (result.dev_reset_token) {
-                      setResetToken(result.dev_reset_token);
-                      setInfo(
-                        "Development reset code issued. Enter a new password below.",
-                      );
-                    } else if (result.delivery === "outbox") {
+                    if (result.delivery === "outbox") {
                       setInfo(
                         result.message ||
                           "Reset queued to the local mail outbox. Ask an authorized local developer to retrieve the code with scripts/read-mail-outbox.ps1.",

@@ -8,6 +8,7 @@ import (
 	"hms.local/backend/internal/auth"
 	"hms.local/backend/internal/httpx"
 	"hms.local/backend/internal/platform"
+	"hms.local/backend/internal/request"
 )
 
 type Server struct {
@@ -50,5 +51,5 @@ func (a *Server) Handler() http.Handler {
 		mux.ServeHTTP(w, r)
 	})
 
-	return handler
+	return request.WithID(handler)
 }

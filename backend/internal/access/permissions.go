@@ -1,0 +1,33 @@
+package access
+
+import "hms.local/backend/internal/httpx"
+
+var SettingsViewPermissions = []string{
+	"hotels.view", "members.view", "roles.view", "menus.view", "modules.view", "admin.manage",
+}
+
+// MonitoringDefaultPermissions is granted to newly provisioned hotel owners.
+var MonitoringDefaultPermissions = []string{
+	"dashboard.view",
+	"rooms.view",
+	"room_types.view",
+	"rates.view",
+	"reservations.view",
+	"folios.view",
+	"housekeeping.view",
+	"audit.view",
+}
+
+func Has(s Scope, code string) bool {
+	return s.Perm[code]
+}
+
+// RequireAny allows access when the scope includes at least one listed permission.
+func RequireAny(s Scope, codes ...string) error {
+	for _, code := range codes {
+		if s.Perm[code] {
+			return nil
+		}
+	}
+	return httpx.Denied()
+}

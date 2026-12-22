@@ -32,6 +32,7 @@ export function App() {
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [version, setVersion] = useState(0);
+  const [contextVersion, setContextVersion] = useState(0);
   const [mobile, setMobile] = useState(false);
   const [modal, setModal] = useState(null);
   const [platformView, setPlatformView] = useState(() =>
@@ -77,6 +78,17 @@ export function App() {
 
   const logout = useCallback(async () => {
     const current = sessionRef.current;
+    const currentScope = loadScope();
+    try {
+      if (current?.token && currentScope?.managementToken) {
+        await request(
+          "platform/exit-workspace",
+          current,
+          null,
+          { management_token: currentScope.managementToken },
+        );
+      }
+    } catch {}
     try {
       if (current?.token) await request("logout", current, null, {});
     } catch {}
@@ -86,27 +98,26 @@ export function App() {
   const loadWork = useCallback(async () => {
     if (!session) return;
     const w = await request("workspaces", session);
+    const saved = loadScope();
+    const hasSavedWorkspace = saved && (
+      (saved.managementToken && session.platform) ||
+      w.tenants.some((tenant) =>
+        tenant.id === saved.tenant && tenant.hotels.some((hotel) => hotel.id === saved.hotel),
+      )
+    );
+    const firstTenant = w.tenants.find((tenant) => tenant.hotels.length);
+    const defaultScope = firstTenant
+      ? { tenant: firstTenant.id, hotel: firstTenant.hotels[0].id }
+      : null;
+    const nextScope = hasSavedWorkspace ? saved : defaultScope;
+
     setWork(w);
-    let nextScope = null;
-    setScope((old) => {
-      const saved = old || loadScope();
-      if (
-        saved &&
-        w.tenants.some(
-          (t) =>
-            t.id === saved.tenant &&
-            t.hotels.some((h) => h.id === saved.hotel),
-        )
-      ) {
-        saveScope(saved);
-        nextScope = saved;
-        return saved;
-      }
-      const t = w.tenants.find((t) => t.hotels.length);
-      const next = t ? { tenant: t.id, hotel: t.hotels[0].id } : null;
-      saveScope(next);
-      nextScope = next;
-      return next;
+    saveScope(nextScope);
+    setScope((current) => {
+      const sameWorkspace = current?.tenant === nextScope?.tenant &&
+        current?.hotel === nextScope?.hotel &&
+        current?.managementToken === nextScope?.managementToken;
+      return sameWorkspace ? current : nextScope;
     });
     return { work: w, scope: nextScope };
   }, [session]);
@@ -263,7 +274,16 @@ export function App() {
   }, [mobile]);
 
   const api = useCallback(
-    (op, b) => request("hms/" + op, session, scope, b),
+    async (op, b) => {
+      try {
+        return await request("hms/" + op, session, scope, b);
+      } catch (error) {
+        if (error.status === 403 && op !== "context") {
+          setContextVersion((version) => version + 1);
+        }
+        throw error;
+      }
+    },
     [session, scope],
   );
   const platformApi = useCallback(
@@ -283,10 +303,11 @@ export function App() {
         if (!alive) return;
         setContext(c);
         setSwitching(false);
+        const destinations = [...c.menus, ...(c.management_index || [])];
         setPage((p) =>
-          c.menus.some((m) => m.route === p)
+          destinations.some((m) => m.route === p)
             ? p
-            : c.menus.find((m) => m.route)?.route || "/dashboard",
+            : destinations.find((m) => m.route)?.route || "/dashboard",
         );
       })
       .catch((e) => {
@@ -299,7 +320,7 @@ export function App() {
     return () => {
       alive = false;
     };
-  }, [scope, session, api, version, platformView]);
+  }, [scope, session, api, version, contextVersion, platformView]);
 
   useEffect(() => {
     if (toast) {
@@ -363,8 +384,12 @@ export function App() {
 
   if (!session) return <Login onLogin={login} />;
 
+  const managementMode = !!(scope?.managementToken && session.platform);
   const tenant = work?.tenants.find((t) => t.id === scope?.tenant);
+  const businessName =
+    scope?.businessName || tenant?.name || context?.info?.tenant || "";
   const hotelName =
+    scope?.hotelName ||
     tenant?.hotels.find((h) => h.id === scope?.hotel)?.name ||
     context?.info?.hotel ||
     "Select a hotel";
@@ -381,17 +406,59 @@ export function App() {
     setPage(normalizePath(p));
     setMobile(false);
   };
-  const openPlatform = () => {
+  const openPlatform = async () => {
     if (!session.platform) return;
+    if (scope?.managementToken) {
+      try {
+        await platformApi("exit-workspace", {
+          management_token: scope.managementToken,
+        });
+      } catch {}
+      const cleared = null;
+      saveScope(cleared);
+      setScope(cleared);
+      setContext(null);
+      setModal(null);
+    }
     setPlatformView(true);
     setMobile(false);
+    setPage("/dashboard");
   };
   const openHotelWorkspace = () => {
     setPlatformView(false);
     setMobile(false);
     if (!page || isPlatformPath(page)) setPage("/dashboard");
   };
+  const enterManageBusiness = async ({ tenant_id, hotel_id, reason }) => {
+    const result = await platformApi("enter-workspace", {
+      tenant_id,
+      hotel_id,
+      reason,
+    });
+    const next = {
+      tenant: result.tenant_id,
+      hotel: result.hotel_id,
+      managementToken: result.management_token,
+      mode: "platform_management",
+      businessName: result.tenant_name,
+      hotelName: result.hotel_name,
+      reason: result.reason,
+      expiresAt: result.expires_at,
+    };
+    setModal(null);
+    setError("");
+    setContext(null);
+    setSwitching(true);
+    saveScope(next);
+    setScope(next);
+    setPlatformView(false);
+    setPage("/dashboard");
+    setMobile(false);
+    setToast(`Managing ${result.tenant_name} · ${result.hotel_name}`);
+    setVersion((v) => v + 1);
+  };
   const choose = (t, h) => {
+    if (scope?.managementToken) return;
     if (scope?.tenant === t && scope?.hotel === h) return;
     setModal(null);
     setError("");
@@ -445,7 +512,11 @@ export function App() {
           )}
         </div>
         <div className="workspace-label">
-          {platformView ? "PLATFORM ADMINISTRATION" : "HOTEL WORKSPACE"}
+          {platformView
+            ? "PLATFORM ADMINISTRATION"
+            : managementMode
+              ? "HOTEL WORKSPACE · MANAGEMENT"
+              : "HOTEL WORKSPACE"}
         </div>
         {platformView ? (
           <div className="workspace-card">
@@ -454,7 +525,7 @@ export function App() {
             </span>
             <div>
               <b>Platform Administrator</b>
-              <small>All tenant companies</small>
+              <small>All hotel businesses</small>
             </div>
           </div>
         ) : (
@@ -464,15 +535,21 @@ export function App() {
             </span>
             <div>
               <b>{hotelName}</b>
-              <small>{tenant?.name || "No workspace"}</small>
+              <small>{businessName || tenant?.name || "No workspace"}</small>
             </div>
+          </div>
+        )}
+        {managementMode && !platformView && (
+          <div className="notice" style={{ margin: "8px 12px" }}>
+            Administrator Management Mode
+            {scope?.reason ? ` · ${scope.reason}` : ""}
           </div>
         )}
         <div className="nav-label">WORKSPACE</div>
         <nav>
           {platformView ? (
             <button className="nav-item selected" type="button">
-              <Icon name="hotel" /> Tenant management
+              <Icon name="hotel" /> Hotel Businesses
             </button>
           ) : (
             nav
@@ -514,19 +591,51 @@ export function App() {
                 ),
               )
           )}
+          {managementMode &&
+            !platformView &&
+            (context?.management_index || []).length > 0 && (
+              <div className="nav-group">
+                <div className="nav-parent">
+                  <Icon name="shield" />
+                  Management index
+                </div>
+                {(context.management_index || []).map((n) => (
+                  <button
+                    key={"mgmt-" + n.code}
+                    type="button"
+                    className={
+                      "nav-child " + (page === n.route ? "selected" : "")
+                    }
+                    onClick={() => go(n.route)}
+                  >
+                    {n.title}
+                  </button>
+                ))}
+              </div>
+            )}
         </nav>
         <div className="side-bottom">
+          {session.platform && (managementMode || !platformView) && (
+            <button
+              type="button"
+              className="nav-item"
+              onClick={() => openPlatform()}
+            >
+              <Icon name="refresh" />
+              Return to Platform Administration
+            </button>
+          )}
           {session.platform &&
+            !managementMode &&
+            platformView &&
             work?.tenants.some((t) => t.hotels.length > 0) && (
               <button
                 type="button"
                 className="nav-item"
-                onClick={() =>
-                  platformView ? openHotelWorkspace() : openPlatform()
-                }
+                onClick={() => openHotelWorkspace()}
               >
                 <Icon name="refresh" />
-                {platformView ? "Hotel workspace" : "Platform console"}
+                Hotel workspace
               </button>
             )}
           {!platformView && (
@@ -541,7 +650,9 @@ export function App() {
             <div>
               <b>{session.name}</b>
               <small>
-                {platformView ? "Platform administrator" : "Hotel team"}
+                {platformView || managementMode
+                  ? "Platform administrator"
+                  : "Hotel team"}
               </small>
             </div>
             <button
@@ -657,6 +768,7 @@ export function App() {
               open={open}
               action={action}
               ask={ask}
+              onManageBusiness={enterManageBusiness}
             />
           ) : !scope ? (
             <div className="empty large">
@@ -691,6 +803,7 @@ export function App() {
                 version,
                 open,
                 action,
+                mutate,
                 ask,
                 page,
                 context,

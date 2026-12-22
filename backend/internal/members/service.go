@@ -9,18 +9,66 @@ import (
 	"hms.local/backend/internal/access"
 	"hms.local/backend/internal/auth"
 	"hms.local/backend/internal/database"
+	"hms.local/backend/internal/httpx"
 	"hms.local/backend/internal/request"
 )
 
 func PostMember(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
 	t := s.Tenant
+	id := b.S("id")
+	if id != "" {
+		if _, ok := b["active"]; ok {
+			if !access.PermissionTenantWide(s, "members.deactivate") {
+				return nil, httpx.Denied()
+			}
+			if err := database.LockTenant(c, x, t); err != nil {
+				return nil, err
+			}
+			active := b.B("active")
+			if !active {
+				if err := access.KeepActiveOwner(c, x, t, access.OwnerRemoval{MemberID: id}); err != nil {
+					return nil, err
+				}
+			} else if !access.CanManageDelegation(s) {
+				owner, err := access.HasOwnerAssignment(c, x, t, id)
+				if err != nil {
+					return nil, err
+				}
+				if owner {
+					return nil, httpx.Denied()
+				}
+			}
+			return database.Exec(c, x, sqlPostMemberActive, t, id, active)
+		}
+		if !access.Has(s, "members.update") {
+			return nil, httpx.Denied()
+		}
+		name := strings.TrimSpace(b.S("name"))
+		if name == "" {
+			return nil, httpx.Bad("Name is required.")
+		}
+		var before string
+		_ = x.QueryRow(c, sqlMemberBeforeName, t, id).Scan(&before)
+		if _, e := database.Exec(c, x, sqlPostMemberUpdateName, t, id, name); e != nil {
+			return nil, e
+		}
+		return map[string]any{
+			"ok": true, "id": id, "name": name,
+			"before": map[string]any{"name": before},
+			"after":  map[string]any{"name": name},
+		}, nil
+	}
+	if !access.Has(s, "members.create") && !access.Has(s, "admin.manage") {
+		return nil, httpx.Denied()
+	}
 	if e := auth.ValidateUser(b); e != nil {
 		return nil, e
 	}
-	var id string
-	e := x.QueryRow(c, sqlPostMemberInsert, strings.ToLower(b.S("email")), b.S("name"), b.S("password")).Scan(&id)
+	name := strings.TrimSpace(b.S("name"))
+	var uid string
+	e := x.QueryRow(c, sqlPostMemberInsert, strings.ToLower(b.S("email")), name, b.S("password")).Scan(&uid)
 	if e != nil {
 		return nil, e
 	}
-	return database.Exec(c, x, sqlPostMemberInsert2, t, id)
+	return database.Exec(c, x, sqlPostMemberInsert2, t, uid, name)
 }

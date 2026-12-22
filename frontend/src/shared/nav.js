@@ -3,10 +3,12 @@ const SCOPE_KEY = "haven-scope";
 export const APP_PATHS = new Set([
   "/dashboard",
   "/rooms",
+  "/rates",
   "/reservations",
   "/guests",
   "/folios",
   "/housekeeping",
+  "/laundry",
   "/night-audit",
   "/settings",
   "/audit",

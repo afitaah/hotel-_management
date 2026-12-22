@@ -1,7 +1,7 @@
 import React from "react";
 import { Button, Icon, PageHead, Panel, Pill, Table } from "../../shared/ui";
 
-export function NightAudit({ list, date, action, ask, loading }) {
+export function NightAudit({ list, date, action, ask, loading, has }) {
   return (
     <>
       <PageHead
@@ -13,19 +13,21 @@ export function NightAudit({ list, date, action, ask, loading }) {
         title="Current business date"
         subtitle="Resolve outstanding arrivals and departures before closing."
         action={
-          <Button
-            onClick={async () => {
-              const ok = ask
-                ? await ask(
-                    "Close business date",
-                    `Close ${date}? This posts eligible room charges and advances the hotel business date.`,
-                  )
-                : window.confirm(`Close ${date}?`);
-              if (ok) action("night-audit", { date });
-            }}
-          >
-            Close business date
-          </Button>
+          has("night_audit.close") && (
+            <Button
+              onClick={async () => {
+                const ok = ask
+                  ? await ask(
+                      "Close business date",
+                      `Close ${date}? This posts eligible room charges and advances the hotel business date.`,
+                    )
+                  : window.confirm(`Close ${date}?`);
+                if (ok) action("night-audit", { date });
+              }}
+            >
+              Close business date
+            </Button>
+          )
         }
       >
         <div className="audit-date">

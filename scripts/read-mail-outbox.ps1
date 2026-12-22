@@ -20,7 +20,8 @@ $sql = if ($Email) {
     @"
 SELECT id, to_email, subject, created_at, body
 FROM mail_outbox
-WHERE kind = 'password_reset' AND to_email = '$safe'
+WHERE kind = 'password_reset_local' AND created_at > now() - interval '30 minutes'
+  AND to_email = '$safe'
 ORDER BY created_at DESC
 LIMIT $limit;
 "@
@@ -28,7 +29,7 @@ LIMIT $limit;
     @"
 SELECT id, to_email, subject, created_at, body
 FROM mail_outbox
-WHERE kind = 'password_reset'
+WHERE kind = 'password_reset_local' AND created_at > now() - interval '30 minutes'
 ORDER BY created_at DESC
 LIMIT $limit;
 "@

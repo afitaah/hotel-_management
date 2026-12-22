@@ -10,8 +10,51 @@ import {
   opts,
 } from "../../shared/ui";
 import { request } from "../../shared/api";
+import { UserAccess, isOwnerRole } from "./UserAccess";
 
-export function Settings({ config, open, action, ask, session }) {
+function MenuTranslations({ entries, onChange }) {
+  const change = (index, key, value) =>
+    onChange(entries.map((entry, i) => (i === index ? { ...entry, [key]: value } : entry)));
+  return (
+    <div className="wide form-grid">
+      <h3 className="wide">Translated menu titles</h3>
+      {entries.map((entry, index) => (
+        <React.Fragment key={index}>
+          <label className="field">
+            <span>Language tag</span>
+            <input required placeholder="am or so" value={entry.locale} onChange={(e) => change(index, "locale", e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Translated title</span>
+            <input required value={entry.title} onChange={(e) => change(index, "title", e.target.value)} />
+          </label>
+          <div className="wide">
+            <Button kind="secondary" onClick={() => onChange(entries.filter((_, i) => i !== index))}>
+              Remove translation
+            </Button>
+          </div>
+        </React.Fragment>
+      ))}
+      <div className="wide">
+        <Button kind="secondary" onClick={() => onChange([...entries, { locale: "", title: "" }])}>
+          Add translation
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function Settings({
+  config,
+  open,
+  action,
+  ask,
+  session,
+  has,
+  api,
+  context,
+  version,
+}) {
   const [tab, setTab] = useState("Modules");
   const [account, setAccount] = useState(null);
   const [secMsg, setSecMsg] = useState("");
@@ -22,6 +65,11 @@ export function Settings({ config, open, action, ask, session }) {
     hotels = d.hotels || [],
     members = d.members || [],
     permissions = d.permissions || [];
+  const managesOwners = context?.mode === "platform_management" && has("roles.assign");
+  const managedHotel = context?.mode === "platform_management" ? context.info?.hotel_id : null;
+  const assignableRoles = roles.filter(
+    (role) => !role.system_role || (managesOwners && isOwnerRole(role)),
+  );
   useEffect(() => {
     if (!session || tab !== "Security") return;
     request("account", session)
@@ -73,68 +121,102 @@ export function Settings({ config, open, action, ask, session }) {
         description="Configure modules, navigation, roles and hotel-level access."
       />
       <div className="tabs settings-tabs">
-        {["Modules", "Menus", "Roles", "Team & access", "Hotels", "Security"].map(
-          (t) => (
+        {[
+          "Modules",
+          "Menus",
+          "Roles",
+          "User access",
+          "Team & access",
+          "Hotels",
+          "Security",
+        ].map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
-              className={tab === t ? "active" : ""}
-            >
-              {t}
-            </button>
-          ),
-        )}
+            className={tab === t ? "active" : ""}
+          >
+            {t}
+          </button>
+        ))}
       </div>
+      {tab === "User access" && (
+        <UserAccess
+          members={members}
+          roles={roles}
+          hotels={hotels}
+          permissions={permissions}
+          assignments={d.assignments || []}
+          has={has}
+          open={open}
+          action={action}
+          ask={ask}
+          api={api}
+          contextHotel={context?.info?.hotel_id || context?.hotel}
+          version={version}
+        />
+      )}
       {tab === "Modules" && (
         <Panel
-          title="Module registry"
-          subtitle="Turn optional hotel features on or off for this company."
+          title="Modules & Services"
+          subtitle="Ready, entitled and enabled are independent. Entitlement is allocated by platform staff; activation only works for entitled ready modules."
         >
-          <div className="module-grid">
-            {(d.modules || []).map((m) => (
-              <article key={m.code} className="module-card">
-                <div>
-                  <span className="metric-icon">
-                    <Icon name="settings" />
-                  </span>
-                  <span className="module-state">
-                    {m.core
-                      ? "Core"
-                      : !m.ready
-                        ? "Planned"
-                        : m.enabled
-                          ? "Enabled"
-                          : "Disabled"}
-                  </span>
-                </div>
-                <h3>{m.title}</h3>
-                <p>{m.code}</p>
-                <label className="toggle">
-                  <input
-                    type="checkbox"
-                    checked={m.enabled}
-                    disabled={m.core || !m.ready}
-                    onChange={(e) =>
-                      action("module", {
-                        code: m.code,
-                        enabled: e.target.checked,
-                      })
-                    }
-                  />
-                  <span /> {m.enabled ? "Enabled" : "Disabled"}
-                </label>
-              </article>
-            ))}
-          </div>
+          <Table
+            rows={d.modules || []}
+            columns={[
+              ["Module", (r) => <b>{r.title}</b>],
+              ["Code", "code"],
+              ["Ready", (r) => (r.ready ? "Yes" : "No")],
+              ["Entitled", (r) => (r.entitled || r.core ? "Yes" : "No")],
+              ["Enabled", (r) => (r.enabled ? "Yes" : "No")],
+              [
+                "Depends on",
+                (r) =>
+                  Array.isArray(r.dependencies) && r.dependencies.length
+                    ? r.dependencies.join(", ")
+                    : "—",
+              ],
+              [
+                "Action",
+                (r) =>
+                  r.core ? (
+                    "Core"
+                  ) : !r.ready ? (
+                    "Planned"
+                  ) : !(r.entitled || r.core) ? (
+                    "Not entitled"
+                  ) : (
+                    d.can_manage_modules && (
+                      <label className="toggle">
+                        <input
+                          type="checkbox"
+                          checked={!!r.enabled}
+                          onChange={(e) =>
+                            action("module", {
+                              code: r.code,
+                              enabled: e.target.checked,
+                            })
+                          }
+                        />
+                        <span /> {r.enabled ? "Enabled" : "Disabled"}
+                      </label>
+                    )
+                  ),
+              ],
+            ]}
+          />
         </Panel>
       )}
       {tab === "Menus" && (
         <Panel
-          title="Navigation configuration"
-          subtitle="Rename, reorder and hide existing pages. This does not grant or revoke permissions."
+          title="Menu management"
+          subtitle="Rename, reorder or hide pages. Hiding a menu does not revoke API permissions. Routes stay on the platform registry."
         >
           <Table
-            rows={d.menus || []}
+            rows={[...(d.menus || [])].sort(
+              (a, b) =>
+                (a.sort_order || 0) - (b.sort_order || 0) ||
+                String(a.code).localeCompare(String(b.code)),
+            )}
             columns={[
               [
                 "Menu",
@@ -148,44 +230,99 @@ export function Settings({ config, open, action, ask, session }) {
                   </div>
                 ),
               ],
-              ["Route", "route"],
+              ["Icon", (r) => <Icon name={r.icon} />],
+              ["Route", (r) => r.route || "—"],
               ["Order", "sort_order"],
               ["Visibility", (r) => (r.visible ? "Visible" : "Hidden")],
               [
                 "Action",
-                (r) => (
-                  <Button
-                    kind="secondary"
-                    onClick={() =>
-                      open(
-                        "Edit menu",
-                        "Changes apply to the tenant navigation.",
-                        fields(
-                          ["title", "Display title"],
-                          ["sort_order", "Display order", "number"],
-                        ),
-                        { ...r },
-                        "menu",
-                        "Save menu",
-                        false,
-                        (data, update) => (
-                          <label className="wide check-label">
-                            <input
-                              type="checkbox"
-                              checked={data.visible}
-                              onChange={(e) =>
-                                update("visible", e.target.checked)
-                              }
-                            />{" "}
-                            Visible in sidebar
-                          </label>
-                        ),
-                      )
-                    }
-                  >
-                    Edit
-                  </Button>
-                ),
+                (r) =>
+                  d.can_manage_menus && (
+                    <div className="row-actions">
+                      <Button
+                        kind="secondary"
+                        onClick={() =>
+                          action("menu", {
+                            code: r.code,
+                            title: r.title,
+                            sort_order: Math.max(0, (r.sort_order || 0) - 5),
+                            visible: r.visible !== false,
+                          })
+                        }
+                      >
+                        Up
+                      </Button>
+                      <Button
+                        kind="secondary"
+                        onClick={() =>
+                          action("menu", {
+                            code: r.code,
+                            title: r.title,
+                            sort_order: (r.sort_order || 0) + 5,
+                            visible: r.visible !== false,
+                          })
+                        }
+                      >
+                        Down
+                      </Button>
+                      <Button
+                        kind="secondary"
+                        onClick={() =>
+                          open(
+                            "Edit menu",
+                            "Changes apply to this business navigation only.",
+                            fields(
+                              ["title", "Display title"],
+                              ["sort_order", "Display order", "number"],
+                              ...(r.route && r.code !== "ADMIN" ? [[
+                                "parent_code", "Parent menu", "text", [
+                                  { value: "REGISTRY_DEFAULT", label: "Registry default" },
+                                  { value: "TOP_LEVEL", label: "Top level" },
+                                  ...(d.menus || [])
+                                    .filter((menu) => !menu.route && !menu.parent_code)
+                                    .map((menu) => ({ value: menu.code, label: menu.title })),
+                                ],
+                              ]] : []),
+                              ["icon", "Sidebar icon", "text", [
+                                { value: "REGISTRY_DEFAULT", label: "Registry default" },
+                                ...(d.menu_icons || []).map(({ icon }) => ({
+                                  value: icon,
+                                  label: icon.charAt(0).toUpperCase() + icon.slice(1),
+                                })),
+                              ]],
+                            ),
+                            {
+                              ...r,
+                              parent_code: r.code === "ADMIN" ? "TOP_LEVEL" : r.parent_setting,
+                              icon: r.icon_override || "REGISTRY_DEFAULT",
+                              translations: Object.entries(r.translations || {}).map(([locale, title]) => ({ locale, title })),
+                              visible: r.visible !== false,
+                            },
+                            "menu",
+                            "Save menu",
+                            false,
+                            (data, update) => (
+                              <>
+                                {r.code !== "ADMIN" && (
+                                  <label className="wide check-label">
+                                    <input
+                                      type="checkbox"
+                                      checked={data.visible}
+                                      onChange={(e) => update("visible", e.target.checked)}
+                                    />{" "}
+                                    Visible in sidebar
+                                  </label>
+                                )}
+                                <MenuTranslations entries={data.translations} onChange={(entries) => update("translations", entries)} />
+                              </>
+                            ),
+                          )
+                        }
+                      >
+                        Edit
+                      </Button>
+                    </div>
+                  ),
               ],
             ]}
           />
@@ -196,9 +333,11 @@ export function Settings({ config, open, action, ask, session }) {
           title="Role definitions"
           subtitle="Reusable staff roles for this hotel company."
           action={
-            <Button icon="plus" onClick={() => editRole(null)}>
-              Create role
-            </Button>
+            has("roles.create") && (
+              <Button icon="plus" onClick={() => editRole(null)}>
+                Create role
+              </Button>
+            )
           }
         >
           <Table
@@ -211,9 +350,11 @@ export function Settings({ config, open, action, ask, session }) {
                 "Action",
                 (r) =>
                   !r.system_role ? (
-                    <Button kind="secondary" onClick={() => editRole(r)}>
-                      Edit
-                    </Button>
+                    has("roles.update") && (
+                      <Button kind="secondary" onClick={() => editRole(r)}>
+                        Edit
+                      </Button>
+                    )
                   ) : (
                     "Protected"
                   ),
@@ -228,25 +369,27 @@ export function Settings({ config, open, action, ask, session }) {
             title="Team members"
             subtitle="Create an account before assigning access."
             action={
-              <Button
-                icon="plus"
-                onClick={() =>
-                  open(
-                    "New member",
-                    "Register a new user identity for this tenant.",
-                    fields(
-                      ["name", "Full name"],
-                      ["email", "Email", "email"],
-                      ["password", "Temporary password", "password"],
-                    ),
-                    {},
-                    "member",
-                    "Create member",
-                  )
-                }
-              >
-                Add member
-              </Button>
+              (has("members.create") || has("admin.manage")) && (
+                <Button
+                  icon="plus"
+                  onClick={() =>
+                    open(
+                      "New member",
+                      "Register a new user identity for this tenant.",
+                      fields(
+                        ["name", "Full name"],
+                        ["email", "Email", "email"],
+                        ["password", "Temporary password", "password"],
+                      ),
+                      {},
+                      "member",
+                      "Create member",
+                    )
+                  }
+                >
+                  Add member
+                </Button>
+              )
             }
           >
             <Table
@@ -254,6 +397,60 @@ export function Settings({ config, open, action, ask, session }) {
               columns={[
                 ["Name", "name"],
                 ["Email", "email"],
+                [
+                  "Status",
+                  (r) => <Pill value={r.active ? "ACTIVE" : "INACTIVE"} />,
+                ],
+                [
+                  "Action",
+                  (r) => (
+                    <div className="row-actions">
+                      {has("members.update") && r.active && (
+                        <Button
+                          kind="secondary"
+                          onClick={() =>
+                            open(
+                              "Edit member",
+                              "Update the display name for this user.",
+                              fields(["name", "Full name"]),
+                              { id: r.id, name: r.name },
+                              "member",
+                              "Save member",
+                            )
+                          }
+                        >
+                          Edit
+                        </Button>
+                      )}
+                      {r.can_change_status && (
+                        <Button
+                          kind="secondary"
+                          onClick={async () => {
+                            const next = !r.active;
+                            const ok = ask
+                              ? await ask(
+                                  next
+                                    ? "Reactivate member"
+                                    : "Deactivate member",
+                                  next
+                                    ? `Reactivate ${r.name} for this business?`
+                                    : `Deactivate ${r.name} for this business? Assignments remain but access stops.`,
+                                )
+                              : window.confirm(
+                                  next
+                                    ? `Reactivate ${r.name}?`
+                                    : `Deactivate ${r.name}?`,
+                                );
+                            if (ok)
+                              action("member", { id: r.id, active: next });
+                          }}
+                        >
+                          {r.active ? "Deactivate" : "Reactivate"}
+                        </Button>
+                      )}
+                    </div>
+                  ),
+                ],
               ]}
             />
           </Panel>
@@ -261,34 +458,41 @@ export function Settings({ config, open, action, ask, session }) {
             title="Role assignments"
             subtitle="Leave hotel blank to grant access across every hotel in the company."
             action={
-              <Button
-                icon="plus"
-                onClick={() =>
-                  open(
-                    "Assign role",
-                    "Select a user, role and hotel scope.",
-                    fields(
-                      ["user_id", "Member", "text", opts(members)],
-                      ["role_id", "Role", "text", opts(roles, "title")],
-                      [
-                        "hotel_id",
-                        "Hotel scope",
-                        "text",
+              has("roles.assign") && assignableRoles.length > 0 && (
+                <Button
+                  icon="plus"
+                  onClick={() =>
+                    open(
+                      "Assign role",
+                      "Select a user, role and hotel scope.",
+                      fields(
                         [
-                          { value: "ALL", label: "All hotels" },
-                          ...opts(hotels),
+                          "user_id",
+                          "Member",
+                          "text",
+                          opts(members.filter((m) => m.active !== false)),
                         ],
-                        false,
-                      ],
-                    ),
-                    {},
-                    "assignment",
-                    "Assign role",
-                  )
-                }
-              >
-                Assign role
-              </Button>
+                        ["role_id", "Role", "text", opts(assignableRoles, "title")],
+                        [
+                          "hotel_id",
+                          "Hotel scope",
+                          "text",
+                          [
+                            { value: "ALL", label: "All hotels" },
+                            ...opts(hotels),
+                          ],
+                          false,
+                        ],
+                      ),
+                      {},
+                      "assignment",
+                      "Assign role",
+                    )
+                  }
+                >
+                  Assign role
+                </Button>
+              )
             }
           >
             <Table
@@ -299,24 +503,26 @@ export function Settings({ config, open, action, ask, session }) {
                 ["Scope", "hotel"],
                 [
                   "Action",
-                  (r) => (
-                    <button
-                      className="text-btn"
-                      onClick={async () => {
-                        const ok = ask
-                          ? await ask(
-                              "Revoke assignment",
-                              "Revoke this assignment? Protected owner roles cannot be revoked.",
-                            )
-                          : window.confirm(
-                              "Revoke this assignment? Protected owner roles cannot be revoked.",
-                            );
-                        if (ok) action("revoke", { id: r.id });
-                      }}
-                    >
-                      Revoke
-                    </button>
-                  ),
+                  (r) =>
+                    has("roles.revoke") &&
+                    (!r.system_role || (managesOwners && isOwnerRole(r))) && (
+                      <button
+                        className="text-btn"
+                        onClick={async () => {
+                          const ok = ask
+                            ? await ask(
+                                "Revoke assignment",
+                                `Revoke ${r.role} for ${r.member} at ${r.hotel}?`,
+                              )
+                            : window.confirm(
+                                `Revoke ${r.role} for ${r.member} at ${r.hotel}?`,
+                              );
+                          if (ok) action("revoke", { id: r.id });
+                        }}
+                      >
+                        Revoke
+                      </button>
+                    ),
                 ],
               ]}
             />
@@ -328,21 +534,23 @@ export function Settings({ config, open, action, ask, session }) {
           title="Hotel properties"
           subtitle="Each hotel maintains its own rooms, reservations and business date."
           action={
-            <Button
-              icon="plus"
-              onClick={() =>
-                open(
-                  "Add hotel",
-                  "Create a new property within the tenant.",
-                  fields(["name", "Hotel name"], ["code", "Hotel code"]),
-                  {},
-                  "hotel",
-                  "Create hotel",
-                )
-              }
-            >
-              Add hotel
-            </Button>
+            (has("hotels.create") || has("admin.manage")) && (
+              <Button
+                icon="plus"
+                onClick={() =>
+                  open(
+                    "Add hotel",
+                    "Create a new property within the tenant.",
+                    fields(["name", "Hotel name"], ["code", "Hotel code"]),
+                    {},
+                    "hotel",
+                    "Create hotel",
+                  )
+                }
+              >
+                Add hotel
+              </Button>
+            )
           }
         >
           <Table
@@ -359,21 +567,57 @@ export function Settings({ config, open, action, ask, session }) {
               [
                 "Action",
                 (r) => (
-                  <Button
-                    kind="secondary"
-                    onClick={() =>
-                      open(
-                        "Hotel tax rate",
-                        `VAT / tax percentage for ${r.name}.`,
-                        fields(["tax_rate", "Tax rate %", "number"]),
-                        { id: r.id, tax_rate: r.tax_rate ?? 15 },
-                        "hotel",
-                        "Save tax rate",
-                      )
-                    }
-                  >
-                    Edit tax
-                  </Button>
+                  <div className="row-actions">
+                    {(!managedHotel || managedHotel === r.id) && (has("hotels.update") || has("admin.manage")) && (
+                      <Button
+                        kind="secondary"
+                        onClick={() =>
+                          open(
+                            "Edit hotel",
+                            `Update display name for ${r.code}. Hotel code stays fixed.`,
+                            fields(
+                              ["name", "Hotel name"],
+                              ["tax_rate", "Tax rate %", "number"],
+                            ),
+                            {
+                              id: r.id,
+                              name: r.name,
+                              tax_rate: r.tax_rate ?? 15,
+                            },
+                            "hotel",
+                            "Save hotel",
+                          )
+                        }
+                      >
+                        Edit
+                      </Button>
+                    )}
+                    {(!managedHotel || managedHotel === r.id) && (has("hotels.deactivate") || has("admin.manage")) && (
+                      <Button
+                        kind="secondary"
+                        onClick={async () => {
+                          const next = !r.active;
+                          const ok = ask
+                            ? await ask(
+                                next
+                                  ? "Reactivate hotel"
+                                  : "Deactivate hotel",
+                                next
+                                  ? `Reactivate ${r.name}?`
+                                  : `Deactivate ${r.name}? Active stays or future bookings will block this.`,
+                              )
+                            : window.confirm(
+                                next
+                                  ? `Reactivate ${r.name}?`
+                                  : `Deactivate ${r.name}?`,
+                              );
+                          if (ok) action("hotel", { id: r.id, active: next });
+                        }}
+                      >
+                        {r.active ? "Deactivate" : "Reactivate"}
+                      </Button>
+                    )}
+                  </div>
                 ),
               ],
             ]}
