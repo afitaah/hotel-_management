@@ -4,6 +4,7 @@ import { BrandLogo } from "./branding/BrandLogo";
 import { branding } from "./branding/config";
 
 const icons = {
+  reports: "M4 3v18h17 M8 16v-4 M13 16V5 M18 16V9",
   dashboard: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   front: "M3 20V7l9-4 9 4v13 M3 20h18 M9 20v-6h6v6",
   bed: "M3 18V7 M21 18v-7 M3 15h18 M3 10h6v5 M9 9h9a3 3 0 0 1 3 3v3",
@@ -151,7 +152,12 @@ export function Form({
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const update = (k, v) => setData((d) => ({ ...d, [k]: v }));
+  const update = (k, v) => setData((d) => ({
+    ...d, [k]: v,
+    ...(["rate","type_id","effective_from","effective_to","stay_date"].includes(k) && d.approve_zero
+      ? { approve_zero: false } : {}),
+    ...(k === "amount" && d.generated_reference ? { received: false, _block_submit: true } : {}),
+  }));
   const blocked = !!data._block_submit;
   return (
     <form
@@ -159,7 +165,7 @@ export function Form({
       onSubmit={async (e) => {
         e.preventDefault();
         if (blocked) {
-          setError("Finish guest selection before confirming the reservation.");
+          setError("Complete the required steps before submitting.");
           return;
         }
         setBusy(true);
@@ -189,7 +195,7 @@ export function Form({
           </Button>
         )}
         <Button type="submit" disabled={busy || blocked}>
-          {busy ? "Saving…" : submit}
+          {busy ? "Saving..." : typeof submit === "function" ? submit(data) : submit}
         </Button>
       </div>
     </form>
@@ -267,6 +273,7 @@ export function Panel({ title, subtitle, action, children }) {
   );
 }
 export function Table({
+  compact = false,
   columns,
   rows,
   empty = "No records yet.",
@@ -283,7 +290,7 @@ export function Table({
     );
   }
   return (
-    <div className={"table-wrap" + (loading ? " is-loading" : "")}>
+    <div className={"table-wrap" + (compact ? " compact-table" : "") + (loading ? " is-loading" : "")}>
       <table>
         <thead>
           <tr>
@@ -296,7 +303,7 @@ export function Table({
           {rows.map((r, i) => (
             <tr key={r.id || i}>
               {columns.map((c) => (
-                <td key={c[0]}>
+                <td key={c[0]} data-label={c[0]}>
                   {typeof c[1] === "function" ? c[1](r) : (r[c[1]] ?? "—")}
                 </td>
               ))}

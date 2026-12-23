@@ -34,7 +34,7 @@ export function Housekeeping({ list, has, action, open, loading }) {
         title="Cleaning tasks"
         subtitle="Assign a staff member, start cleaning, then mark the room clean."
       >
-        <Table
+        <Table compact
           loading={loading}
           rows={list("housekeeping")}
           columns={[
@@ -53,7 +53,7 @@ export function Housekeeping({ list, has, action, open, loading }) {
                         open(
                           "Assign cleaner",
                           `Room ${r.room}`,
-                          fields([
+                          fields(
                             [
                               "assignee",
                               "Assignee",
@@ -66,7 +66,7 @@ export function Housekeeping({ list, has, action, open, loading }) {
                                 : undefined,
                               true,
                             ],
-                          ]),
+                          ),
                           {
                             id: r.id,
                             status: r.status,

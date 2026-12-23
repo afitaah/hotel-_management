@@ -2,6 +2,9 @@ package billing
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -15,13 +18,17 @@ import (
 func GetFolios(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
 	t := s.Tenant
 	h := s.Hotel
-	return database.List(c, x, sqlGetFoliosSelect, t, h)
+	return database.List(c, x, sqlGetFoliosSelect, t, h, b.Offset())
 }
 
 func GetFolioEntries(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
 	t := s.Tenant
 	h := s.Hotel
-	return database.List(c, x, sqlGetFolioEntriesSelect, t, h)
+	var folio any
+	if id := b.S("folio_id"); id != "" {
+		folio = id
+	}
+	return database.List(c, x, sqlGetFolioEntriesSelect, t, h, folio)
 }
 
 func PostCharge(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
@@ -34,17 +41,26 @@ func PostCharge(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 	kind := "CHARGE"
 	if op == "payment" {
 		kind = "PAYMENT"
+		switch b.S("category") {
+		case "CASH", "BANK", "MOBILE_MANUAL":
+		default:
+			return nil, httpx.Bad("Choose cash, bank or manual mobile payment.")
+		}
+		if b.S("reference") == "" {
+			var id [16]byte
+			if _, err := rand.Read(id[:]); err != nil {
+				return nil, err
+			}
+			b["reference"], _ = json.Marshal(b.S("category") + "-" + hex.EncodeToString(id[:]))
+		}
 	}
 	if b.S("reference") == "" || (strings.HasPrefix(b.S("reference"), "NIGHT-") || strings.HasPrefix(b.S("reference"), "REV-")) || b.S("description") == "" {
 		return nil, httpx.Bad("Description and unique non-reserved reference required.")
 	}
-	if kind == "PAYMENT" && b.S("category") != "CASH" && b.S("category") != "BANK" && b.S("category") != "MOBILE_MANUAL" {
-		return nil, httpx.Bad("Select a supported manual payment method.")
-	}
 	amount := b.N("amount")
 	var positive bool
-	if e := x.QueryRow(c, `SELECT $1::numeric > 0`, amount).Scan(&positive); e != nil || !positive {
-		return nil, httpx.Bad("Amount must be greater than zero.")
+	if e := x.QueryRow(c, `SELECT $1::numeric > 0 AND $1::numeric < 1000000000000 AND round($1::numeric,2)=$1::numeric`, amount).Scan(&positive); e != nil || !positive {
+		return nil, httpx.Bad("Enter a positive amount with at most two decimal places.")
 	}
 	if kind == "PAYMENT" {
 		var allowed bool
@@ -62,7 +78,7 @@ func PostCharge(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 	}
 	if kind == "CHARGE" && b.B("apply_tax") {
 		taxRef := b.S("reference") + "-TAX"
-		_, taxErr := x.Exec(c, sqlPostTaxInsert, t, h, b.S("id"), amount, taxRef, u)
+		_, taxErr := database.Exec(c, x, sqlPostTaxInsert, t, h, b.S("id"), amount, taxRef, u)
 		if taxErr != nil {
 			return nil, taxErr
 		}

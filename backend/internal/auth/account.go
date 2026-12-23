@@ -91,6 +91,9 @@ func (a *Service) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		if before.MustChangePassword && password == b.S("current_password") {
+			return httpx.Bad("Choose a different password.")
+		}
 		var id string
 		err = tx.QueryRow(c, sqlChangePassword, u.ID, password, b.S("current_password")).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {

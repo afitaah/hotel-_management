@@ -1,6 +1,54 @@
 # HotelHub developer guide
 
-Run the PowerShell commands from the **hotel-platform** folder containing `compose.yaml`. Start with Docker for the whole app. Add Vite for live React updates. Use the native setup if you want to debug Go or work without Docker.
+## Platform setup
+
+Open `/platform` as an administrator. Registration shows the local currency and time zone automatically. Enter the hotel's tax percentage, using zero where appropriate. Existing prices and tax settings are preserved. For managed platforms the Super Admin default overrides the currency shown in the startup configuration table below. Amounts use two decimal places.
+
+### Private Super Admin
+
+After setting up both local sites, use `./start-super-admin.cmd` and open http://127.0.0.1:8090. The launcher backs up the database before initial setup, creates a restricted login for the control service and saves the initial `super@local.test` password in the ignored `.local/super-admin-password.txt` file. Keep this file private. The portal binds only to localhost. Sessions expire after 30 minutes and the browser keeps the token in memory. Sign out before sharing a screen.
+
+- **Change currency** sets one default for future businesses in that platform. There is no conversion. Existing bookings and businesses keep their currency. Staff must refresh an outdated registration before saving. Local admins cannot change the default.
+- **Add administrator** creates a full local platform administrator with a temporary password. Provide it privately. A new administrator must replace it at first login. Disabling an administrator revokes sessions. The last active administrator stays enabled.
+- **New platform** registers a country, time zone and supported currency. The current ledger stores two decimals. The portal excludes currencies that require more. For an additional platform run the command displayed in the card, such as `./start-platform.cmd KE`, in the project folder. This runs database setup outside the portal, using an isolated schema and login in the same database. Refresh Super Admin, add the first local administrator and use the displayed web port. Repeat the launch command after a reboot. The configured status indicates a provisioned schema, not a live health check.
+- **Recent changes** shows the latest 30 changes. The portal API does not provide hotel, guest, payment or workspace access. Anyone controlling administrator creation is highly privileged. Restrict the Windows account and database-owner credentials accordingly.
+
+The control process uses a separate PostgreSQL role. Each local API reads a single local view for registration defaults. The operator portal is a local development setup. Before hosting it externally, arrange private network access, TLS, individual operator credentials, MFA, secret rotation and audited provisioning. Never expose the local launcher or its owner credentials as an HTTP endpoint.
+
+### Two local sites in one PostgreSQL database
+
+Use Git Bash from the repository root. Start Ethiopia with `./start-local.cmd` and Somalia with `./start-somalia.cmd`. Both use the existing local `hms` database on port 55432. Each site uses a separate schema, restricted PostgreSQL login and browser origin. Neither application has a country selector.
+
+| Local setting | Ethiopia | Somalia |
+| --- | --- | --- |
+| Platform | http://127.0.0.1:5173/platform | http://127.0.0.1:5174/platform |
+| API port | 8080 | 8081 |
+| Schema | public | somalia |
+| Database role | hms_app | hms_so |
+| Local administrator | platform@demo.local | platform.so@demo.local |
+| HMS_COUNTRY | ET | SO |
+| HMS_CURRENCY | ETB | USD |
+| HMS_TIMEZONE | Africa/Addis_Ababa | Africa/Mogadishu |
+
+The first Somalia startup backs up the database and runs `db/local-somalia.sql` in one transaction. It creates an empty site with a single administrator using the initial local demo password. Change this password separately in Account. Keep the ignored `.local/somalia-db.key` private. This launcher leaves the Somalia API and Vite running in the background. Their process IDs are recorded in `.local/so-api.pid` and `.local/so-web.pid`. Verify the processes before stopping them. Keep PostgreSQL running while either site is in use.
+
+In DBeaver refresh the Schemas node. The database owner can see both schemas and a full database backup contains both. Apply future migrations to each schema separately with the appropriate search path and role grants. Run `python tests/native.py shared-db` to verify two APIs against one temporary database.
+
+For databases predating the country column, back up first and apply `db/24-countries.sql` once with the database owner connection. Use `psql -X -v ON_ERROR_STOP=1 --single-transaction -v legacy_country=ET -f db/24-countries.sql` only after verifying all businesses are Ethiopian. New installations use the schema directly. Keep demo seeds out of production.
+
+For a future independent launch, migrate only the intended schema and its grants to a clean database. Set DATABASE_URL and the three HMS variables in that API environment. Provision separate hosting, database, administrators, backups, document storage and mail delivery. Keep billing rules, receipt templates, numbering and any payment provider credentials local to that installation. Verify taxes and payment processes before going live. Current payments are manually recorded. Dedicated document storage and automated payment providers are future work.
+
+Test local registration and startup mismatch rejection with `python tests/native.py countries`. Test the same API with a temporary Somali configuration using `python tests/native.py somalia`. Both use disposable clusters.
+
+**Register Business** creates a company, its first property and the owner in one transaction. Verify the currency and time zone before submitting. Monitoring is the default. With access delegation authority, you can approve additional tasks for the first property. They are stored as a separate Property management role. Existing owners keep their assignments.
+
+Use **Continue setup → Initial setup → Enter hotel** to configure rooms and rates. The checklist reads saved room types, active rooms and an active member's booking role. It does not certify readiness for production. Verify tax, services, staff permissions and business date before taking bookings. **Exit hotel** closes the audited two-hour session.
+
+**Services** shows global capabilities. **Business services** controls which services the company can enable. **Settings → Modules** controls activation across the business. **Activity history** shows up to 100 recent platform events for that company. Global registry changes are logged separately on the server.
+
+Codes beginning with `SMOKE_` identify test businesses. They are excluded from overview totals and listed in **Developer tools**. This filter does not isolate databases. Use the disposable native test runner for automated testing.
+
+Run commands from **hotel-platform**. For an existing native Windows setup, run `./start-local.cmd` in Git Bash or `.\start-local.cmd` in PowerShell. Open http://127.0.0.1:5173 and leave the terminal open. See section 4 for first-time setup and the [Somali hotel setup guide](docs/HOTEL_SETUP_SO.md) for staff workflows.
 
 | Workflow | Browser | API destination | PostgreSQL on the host |
 | --- | --- | --- | --- |
@@ -147,9 +195,13 @@ Pop-Location
 python .\tests\smoke.py --url http://127.0.0.1:8088
 ```
 
-The production build writes `frontend/dist`. There is no frontend unit-test script. Check the changed screen in a browser. The smoke test only checks API and database connectivity. For native Go, use port 8080.
+The production build writes `frontend/dist`. Use `npm.cmd test` in `frontend` to check calendar and reservation rendering. Check the changed screen in a browser. The smoke test only checks API and database connectivity. For native Go, use port 8080.
 
-**Regression tests modify data.** Run these only in a disposable Compose project. Some tests run SQL through `docker compose exec db` in the current project. Confirm the URL and Compose project point to the same disposable database. Changing the URL alone does not redirect those SQL commands.
+**Without Docker**, run `python tests/native.py all` from the repo root, or use `python tests/native.py long-stay` for a focused check. This builds a temporary Go API, initializes a disposable PostgreSQL database on a separate port, seeds fictional records and shuts down both services afterward. Put PostgreSQL tools and Go on PATH. Your existing hotel database is not used.
+
+For browser testing, install the frontend dependencies with `npm --prefix frontend ci`. The optional browser suite also needs Microsoft Edge and `playwright-core` available to Node. Install the test dependency locally with `npm --prefix frontend install --no-save --package-lock=false playwright-core` if unavailable. Run `python tests/native.py browser` separately from the API suite. It uses isolated credentials, PostgreSQL, Go and Vite. It registers a business, checks both owner profiles, creates a room and guest, books a stay, and follows a separate seeded stay through check-in, manual payment, checkout and cleaning. It opens the permitted menus and checks for page overflow at 390, 700 and 1366 pixels.
+
+**Compose regression tests modify data.** Run these only in a disposable Compose project. Some tests run SQL through `docker compose exec db` in the current project. Confirm the URL and Compose project point to the same disposable database. Changing the URL alone does not redirect those SQL commands.
 
 ```powershell
 . .\scripts\local-environment.ps1
@@ -161,7 +213,28 @@ try {
 }
 ```
 
-Replace `all` with `access`, `management`, `stays`, `modules`, `tariffs` or `laundry` for a focused run.
+Replace `all` with `access`, `management`, `stays`, `modules`, `tariffs`, `laundry`, `extensions`, `long-stay`, `checkout-review` or `ledger` for a focused run.
+
+### Stay extensions and occupancy
+
+Apply [migration 22](db/22-phase10-stays.sql) and then [migration 23](db/23-stay-management.sql) to a backed-up existing database before starting the updated API. A fresh database initialized with the current schema already includes it. Restart the API after a backend change. The launcher reuses a running server.
+
+- **New reservation** reads the hotel calendar date from the server each time the form opens. Arrival starts today or on the first open business date if later. Departure starts one night later. Moving arrival preserves the number of nights. Book up to 366 nights at a time. A clean, active, vacant room of adequate capacity can check in on hotel-local today even while accounting is behind. Check-in is also available on the open business date for historical reconciliation. Future dates remain blocked.
+- The first room night is posted on arrival using the locked rate. While arrival is ahead of the open business date, guest payments, charges and checkout use hotel-local today. For stays already in the accounting cycle, those actions use the open business date. Review the displayed checkout date. Missing room nights must be posted before release. Closing an old day cannot duplicate a posted night.
+- **Tariffs** offers month and year views. Current base rates and dated overrides are shown separately. Editing starts at the later of today and the open business date. Base prices and CSV imports require positive rates. A complimentary override requires the relevant tariff write permission, `reservations.rate_override`, explicit approval and a reason. It applies to one date for the whole room type. The browser builds an editable CSV with blank rates and a separate worked example for users with `rates.import`. The room type ID takes precedence over the name. Keep both together when copying rows. Other pricing staff can download a fictional practice file. Preview records a batch, and only confirmation changes prices. Use `python tests/native.py operational-dates` and `python tests/native.py tariffs` for isolated checks.
+- Financial reports default to the open accounting date. Select **Today** for postings made on the hotel calendar date.
+- Changing dates or guest count clears the room selection. Confirm the room total again after refreshing availability. If a rate change affects the total during booking, the server rolls back the reservation.
+- In Reservations enter the total number of occupants. Older reservations default to one because the earlier system did not collect the headcount.
+- Select **Fixed departure** by default. For an uncertain stay, agree on the first departure with the guest and choose **Flexible**. Every occupied room remains unavailable for new bookings until staff check the guest out.
+- Open **Stay Management** at `/stays` alongside Reservations. Its menu inherits Reservations visibility. View current guests, due or overdue departures, blocked rooms and previous stays. Room and billing information require the corresponding view permissions. **Blocked** lists unavailable rooms and rooms awaiting cleaning. **In house** includes all checked-in guests.
+- **Stay history** shows original and revised departures, staff, ledger activity and actual checkout when recorded. Unrecorded historical departures remain unknown. Active nights count elapsed calendar nights in the hotel timezone. Posted charges follow the business date and may differ.
+- Authorized staff with `stays.extend` can change the type before or after check-in. A legacy daily reminder never enables automatic billing. Check out guests who have left before closing the day. Night audit renews a flexible stay due on the business date by one night at the applicable rate. A conflict stops the transaction. Fixed departures require explicit extension or checkout. No background timer runs.
+- Run `python tests/native.py flexible` to exercise renewals and conflict handling in an isolated database.
+- With `stays.extend`, open **Reservations > Extend stay**. Choose one night, seven nights or a later date. Check the additional cost and the amount due now before confirming. Existing bookings are preserved. If dates conflict, the desk must arrange any room transfer separately.
+- **Due Today** shows checked-in guests whose departure is due or overdue. Early checkout requires a reason and a settled bill. Closing a business date is allowed after midnight in the hotel's configured time zone.
+- At checkout, staff with folio, collection and checkout access may select **Record payment at checkout** and choose Cash, Bank or Mobile. Verify the money in hand, bank account or wallet before confirming. The payment reference is optional. Leave it blank to generate a unique reference, then confirm receipt. All three methods are manual. Changing the method requires confirmation again. See the [future eBirr plan](docs/implementation/ebirr-payment-plan.md). The payment and checkout commit together. For partial payments or credits, open the guest account instead.
+- If the business date is behind, verify when the guest actually departed. Close active dates individually in Night audit. A separate confirmation can close up to 90 consecutive empty dates starting from the current business date. The server rechecks the range and records each close. No dates advance automatically.
+- **Guest accounts > Details** fetches the selected folio by ID. Printing is disabled until the entry amounts agree with the totals.
 
 ## 7. Troubleshooting
 
@@ -173,3 +246,13 @@ Replace `all` with `access`, `management`, `stays`, `modules`, `tariffs` or `lau
 | Missing table or column after an update | Check which upgrade scripts apply to the existing database. Preserve the volume and back up its data first. |
 | Port 5173 is busy | Stop the previous Vite process or run `npm.cmd run dev -- --port 5174`. |
 | A screen is missing or returns 403 | Check the selected hotel, active modules, menu visibility and effective permissions in `GET /api/hms/context`. |
+
+## Hotel reports
+
+Install frontend packages with `npm.cmd ci` in `frontend` after pulling dependency changes. The dashboard and report APIs need the updated Go server. No additional reporting migration is required after migration 23.
+
+- Open `/dashboard` for hotel-local operations and business-date financial totals. Dashboard-only access excludes financial amounts.
+- Open `/reports` to choose a report and period. Use the date inside a calendar week, month or year or enter a custom range. Ranges are inclusive and limited to 366 days. Weeks start on Monday.
+- `GET /api/hms/reports?type=finance&from=2026-12-01&to=2026-12-31` checks `dashboard.view` and the corresponding permission in the scoped hotel. Finance, payments and balances require `folios.view`. Occupancy requires `rooms.view`, stays require `reservations.view`, housekeeping requires `housekeeping.view` and staff activity requires `audit.view`.
+- Revenue excludes separately posted tax. Net collections include signed reversals. Outstanding balances include earlier debt carried into the period and exclude guest credits. Historical occupancy is an estimate using current active capacity. Housekeeping groups tasks by creation date and current assignee. Staff activity uses the hotel time zone.
+- Excel and PDF downloads are generated in the browser from the displayed report. Treat files containing guest or financial information as confidential.

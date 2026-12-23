@@ -22,7 +22,7 @@ LEFT JOIN tenant_modules a ON a.module_code=m.module_code AND a.tenant_id=$1
 LEFT JOIN tenant_menus tm ON tm.tenant_id=$1 AND tm.menu_code=m.code
 ORDER BY sort_order,m.code`
 
-const sqlGetContextSelect2 = `SELECT h.id::text hotel_id,h.name hotel,h.active hotel_active,h.business_date,h.tax_rate,t.name tenant,t.currency,
+const sqlGetContextSelect2 = `SELECT h.id::text hotel_id,h.name hotel,h.active hotel_active,h.business_date,(now() AT TIME ZONE t.timezone)::date hotel_today,t.timezone,h.tax_rate,t.name tenant,t.currency,
 EXISTS(SELECT 1 FROM tenant_modules tm JOIN modules m ON m.code=tm.module_code
 WHERE tm.tenant_id=h.tenant_id AND tm.module_code='HOUSEKEEPING' AND tm.enabled AND tm.entitled AND m.ready) housekeeping_enabled
 FROM hotels h JOIN tenants t ON t.id=h.tenant_id WHERE h.tenant_id=$1 AND h.id=$2`

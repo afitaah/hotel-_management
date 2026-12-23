@@ -3,6 +3,7 @@ package rooms
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -23,6 +24,12 @@ func GetRoomTypes(c context.Context, x pgx.Tx, s access.Scope, op string, b requ
 func PostRoomTypes(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
 	t, h := s.Tenant, s.Hotel
 	id := b.S("id")
+	if id == "" || b.N("rate") != "" {
+		var valid bool
+		if err := x.QueryRow(c, `SELECT $1::numeric > 0 AND $1::numeric < 1000000000000 AND round($1::numeric,2)=$1::numeric`, b.N("rate")).Scan(&valid); err != nil || !valid {
+			return nil, httpx.Bad("Enter a positive base rate with up to two decimal places. Use Tariffs for complimentary nights.")
+		}
+	}
 	if id != "" {
 		if _, ok := b["active"]; ok {
 			if !access.Has(s, "room_types.deactivate") {
@@ -158,7 +165,7 @@ func PostRooms(c context.Context, x pgx.Tx, s access.Scope, op string, b request
 	if !access.Has(s, "rooms.create") {
 		return nil, httpx.Denied()
 	}
-	if b.S("number") == "" {
+	if b.S("number") == "" && b.S("numbers") == "" {
 		return nil, httpx.Bad("Room number is required.")
 	}
 	if e := database.LockHotel(c, x, t, h); e != nil {
@@ -173,6 +180,32 @@ func PostRooms(c context.Context, x pgx.Tx, s access.Scope, op string, b request
 		if !typeOK {
 			return nil, httpx.Conflict("Cannot create a room on a retired room type.")
 		}
+	}
+	if bulk := b.S("numbers"); bulk != "" {
+		parts := strings.Split(bulk, ",")
+		if len(parts) > 100 || typeID == "" || b.S("number") != "" {
+			return nil, httpx.Bad("Choose a room type and enter up to 100 room numbers.")
+		}
+		seen := map[string]bool{}
+		for i, raw := range parts {
+			number := strings.TrimSpace(raw)
+			if number == "" || seen[number] {
+				return nil, httpx.Bad("Remove blank or repeated room numbers.")
+			}
+			seen[number] = true
+			parts[i] = number
+		}
+		tag, err := x.Exec(c, `INSERT INTO rooms(tenant_id,hotel_id,type_id,number,floor)
+         SELECT $1,$2,rt.id,n,$5 FROM room_types rt CROSS JOIN unnest($4::text[]) AS n
+         WHERE rt.tenant_id=$1 AND rt.hotel_id=$2 AND rt.id=$3::uuid AND rt.active
+         ON CONFLICT DO NOTHING`, t, h, typeID, parts, b.S("floor"))
+		if err != nil {
+			return nil, err
+		}
+		if tag.RowsAffected() != int64(len(parts)) {
+			return nil, httpx.Conflict("Check the room type and existing room numbers. No rooms were added.")
+		}
+		return map[string]any{"ok": true, "after": map[string]any{"numbers": parts, "type_id": typeID, "floor": b.S("floor")}}, nil
 	}
 	return database.Exec(c, x, sqlPostRoomsInsert, t, h, typeID, b.S("number"), b.S("floor"))
 }

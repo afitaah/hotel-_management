@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HotelHub · Super Admin</title><link rel="stylesheet" href="/portal.css"><script src="/portal.js" defer></script></head>
+<body>
+<header><div><strong>HotelHub</strong><span>Super Admin</span><button id="logout" hidden>Sign out</button></div></header>
+<main>
+<form id="login" class="card">
+<small>PRIVATE ACCESS</small><h1>Sign in to Super Admin</h1>
+<p>Manage platform settings and local administrators.</p>
+<label>Email address<input type="email" required name="email" autocomplete="username"></label>
+<label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+<button>Sign in</button>
+</form>
+<div id="alert" role="alert"></div>
+<section id="home" hidden>
+<div class="bar"><div><small>INSTALLATIONS</small><h1>Platforms</h1></div>
+<div class="actions"><button class="quiet" id="refresh">Refresh</button><button id="create">+ New platform</button></div></div>
+<p>Each platform has one billing default for new businesses. Existing businesses keep their currency.</p>
+<div id="sites"></div>
+<details class="card"><summary>Recent changes</summary><div id="events"></div></details>
+</section>
+</main>
+<dialog><form id="edit"><h2></h2><div id="fields"></div><p id="error" role="alert"></p>
+<div class="actions"><button type="button" class="quiet" id="cancel">Cancel</button><button id="save">Save</button></div></form></dialog>
+</body></html>

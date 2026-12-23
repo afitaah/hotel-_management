@@ -1,8 +1,10 @@
 import React from "react";
 import { useData } from "../shared/useData";
+import { Reports } from "../features/dashboard/Reports";
 import { Dashboard } from "../features/dashboard/Dashboard";
 import { Rooms } from "../features/rooms/Rooms";
 import { Rates } from "../features/rates/Rates";
+import { StayManagement } from "../features/reservations/StayManagement";
 import { Reservations } from "../features/reservations/Reservations";
 import { Guests } from "../features/guests/Guests";
 import { Folios } from "../features/billing/Folios";
@@ -16,17 +18,21 @@ const routes = {
   "/dashboard": {
     Screen: Dashboard,
     ops: ["dashboard"],
-    optional: ["rooms", "reservations"],
   },
+  "/reports": { Screen: Reports, ops: [] },
   "/rooms": {
     Screen: Rooms,
     ops: ["rooms", "room-types", "rates"],
-    optional: ["reservations"],
   },
   "/rates": {
     Screen: Rates,
     ops: ["rates", "room-types"],
     optional: ["rate-history", "rate-imports"],
+  },
+  "/stays": {
+    Screen: StayManagement,
+    ops: ["reservations"],
+    optional: ["rooms", "folios"],
   },
   "/reservations": {
     Screen: Reservations,
@@ -34,14 +40,14 @@ const routes = {
     optional: ["rooms", "guests", "rates"],
   },
   "/guests": { Screen: Guests, ops: ["guests"] },
-  "/folios": { Screen: Folios, ops: ["folios", "folio-entries"] },
+  "/folios": { Screen: Folios, ops: ["folios"] },
   "/housekeeping": {
     Screen: Housekeeping,
     ops: ["housekeeping"],
     optional: ["staff"],
   },
   "/laundry": { Screen: Laundry, ops: ["laundry-services"] },
-  "/night-audit": { Screen: NightAudit, ops: ["night-audit"] },
+  "/night-audit": { Screen: NightAudit, ops: ["night-audit"], optional: ["reservations", "empty-days"] },
   "/settings": { Screen: Settings, ops: ["settings"] },
   "/audit": { Screen: Audit, ops: ["audit"] },
 };
@@ -58,7 +64,19 @@ export function Workspace({
   permitted,
   go,
   session,
+  dismissForm,
 }) {
+  const [targetFolio, setTargetFolio] = React.useState("");
+  React.useEffect(() => {
+    if (page !== "/folios") setTargetFolio("");
+  }, [page]);
+  const canOpenFolios = [...(context.menus || []), ...(context.management_index || [])]
+    .some(menu => menu.route === "/folios");
+  const showFolio = canOpenFolios ? id => {
+    setTargetFolio(id);
+    dismissForm();
+    go("/folios");
+  } : null;
   const route = Object.hasOwn(routes, page) ? routes[page] : undefined;
   const canLoad = (op) => {
     if (permitted(op + ".view")) return true;
@@ -81,6 +99,7 @@ export function Workspace({
     if (op === "guests") return permitted("guests.view");
     if (op === "rooms") return permitted("rooms.view");
     if (op === "reservations") return permitted("reservations.view");
+    if (op === "empty-days") return permitted("night_audit.close");
     if (op === "night-audit")
       return (
         permitted("night_audit.view") || permitted("night_audit.close")
@@ -116,6 +135,7 @@ export function Workspace({
             context,
             open,
             action,
+            dismissForm,
             mutate,
             ask,
             api,
@@ -123,10 +143,12 @@ export function Workspace({
             loading,
             session,
           }}
+          showFolio={showFolio}
+          targetFolio={targetFolio}
           config={data.settings}
           has={permitted}
           c={currency}
-          date={business_date}
+          date={["/rooms", "/rates"].includes(page) ? context.info.hotel_today || business_date : business_date}
           version={version}
         />
       ) : (

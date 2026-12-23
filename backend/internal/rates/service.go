@@ -24,7 +24,15 @@ func GetRates(c context.Context, x pgx.Tx, s access.Scope, op string, b request.
 		}
 		from = day.Format(dateFormat)
 	}
-	return database.List(c, x, sqlGetRatesSelect, s.Tenant, s.Hotel, from)
+	days := 30
+	if raw := b.S("days"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 366 {
+			return nil, httpx.Bad("Choose a calendar range of 1 to 366 days.")
+		}
+		days = n
+	}
+	return database.List(c, x, sqlGetRatesSelect, s.Tenant, s.Hotel, from, days)
 }
 
 func GetRateHistory(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
@@ -50,6 +58,14 @@ func PostRates(c context.Context, x pgx.Tx, s access.Scope, op string, b request
 	if err != nil {
 		return nil, httpx.Bad(err.Error())
 	}
+	if rate == "0.00" {
+		if !access.Has(s, "reservations.rate_override") {
+			return nil, httpx.Denied()
+		}
+		if !b.B("approve_zero") || len(dates) != 1 {
+			return nil, httpx.Bad("Confirm a complimentary rate for one night only.")
+		}
+	}
 	reason := b.S("reason")
 	if !validReason(reason) {
 		return nil, httpx.Bad(reasonMessage)
@@ -58,8 +74,8 @@ func PostRates(c context.Context, x pgx.Tx, s access.Scope, op string, b request
 	if err != nil {
 		return nil, err
 	}
-	if window.From < hotel.businessDate {
-		return nil, httpx.Conflict("Rates cannot be changed before the hotel business date (" + hotel.businessDate + ").")
+	if window.From < hotel.pricingDate {
+		return nil, httpx.Conflict("Rates cannot be changed before the first editable hotel date (" + hotel.pricingDate + ").")
 	}
 	roomType, err := lookupType(c, x, s, sqlActiveTypeByID, typeID)
 	if err != nil {
@@ -128,8 +144,8 @@ func PostRatesRetire(c context.Context, x pgx.Tx, s access.Scope, op string, b r
 	if err != nil {
 		return nil, err
 	}
-	if window.From <= hotel.businessDate {
-		return nil, httpx.Conflict("Only rates after the hotel business date can be retired.")
+	if window.From <= hotel.pricingDate {
+		return nil, httpx.Conflict("Only rates after the first editable hotel date can be retired.")
 	}
 	roomType, err := lookupType(c, x, s, sqlRateTypeByID, typeID)
 	if err != nil {
@@ -173,10 +189,10 @@ type typeInfo struct {
 }
 
 type pricingHotel struct {
-	code         string
-	businessDate string
-	currency     string
-	active       bool
+	code        string
+	pricingDate string
+	currency    string
+	active      bool
 }
 
 type calendarRate struct {
@@ -195,7 +211,7 @@ func canonicalID(raw string) string {
 
 func hotelContext(c context.Context, x pgx.Tx, s access.Scope) (pricingHotel, error) {
 	var h pricingHotel
-	err := x.QueryRow(c, sqlHotelContext, s.Tenant, s.Hotel).Scan(&h.code, &h.businessDate, &h.currency, &h.active)
+	err := x.QueryRow(c, sqlHotelContext, s.Tenant, s.Hotel).Scan(&h.code, &h.pricingDate, &h.currency, &h.active)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pricingHotel{}, httpx.Bad("Hotel was not found.")
 	}

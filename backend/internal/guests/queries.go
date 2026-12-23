@@ -5,7 +5,7 @@ package guests
 // Tenant-wide guest directory (requires business-wide guests.view).
 const sqlGetGuestsSelectWide = `SELECT id,name,phone,email,nationality,id_type,id_number,hotel_id
 FROM guests WHERE tenant_id=$1
-ORDER BY created_at DESC LIMIT 500`
+ORDER BY created_at DESC,id LIMIT 500 OFFSET $2`
 
 const guestAtHotel = `(g.hotel_id=$2::uuid OR EXISTS (
   SELECT 1 FROM reservations r
@@ -16,7 +16,7 @@ const guestAtHotel = `(g.hotel_id=$2::uuid OR EXISTS (
 const sqlGetGuestsSelectHotel = `SELECT g.id,g.name,g.phone,g.email,g.nationality,g.id_type,g.id_number,g.hotel_id
 FROM guests g
 WHERE g.tenant_id=$1 AND ` + guestAtHotel + `
-ORDER BY g.created_at DESC LIMIT 500`
+ORDER BY g.created_at DESC,g.id LIMIT 500 OFFSET $3`
 
 const sqlGuestAvailableForReservation = `SELECT EXISTS (
   SELECT 1 FROM guests g

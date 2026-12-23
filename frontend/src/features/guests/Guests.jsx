@@ -87,7 +87,7 @@ export function Guests({ list, has, open, loading }) {
         title="Guest directory"
         subtitle="Shared guest registry with ID document checks."
       >
-        <Table
+        <Table compact
           loading={loading}
           rows={searchRows(list("guests"))}
           columns={[

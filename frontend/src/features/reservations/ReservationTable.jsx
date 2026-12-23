@@ -1,14 +1,14 @@
 import React from "react";
 import { Button, Pill, Table } from "../../shared/ui";
 
-export function ReservationTable({ rows, action, ask, has, loading = false }) {
+export function ReservationTable({ rows, action, ask, has, date, extend, checkout, checkIn, changeType, loading = false }) {
   const doConfirm = async (op, id, title, msg) => {
     if (ask ? await ask(title, msg) : window.confirm(msg)) {
       action(op, { id });
     }
   };
   return (
-    <Table
+    <Table compact
       rows={rows}
       loading={loading}
       columns={[
@@ -17,7 +17,10 @@ export function ReservationTable({ rows, action, ask, has, loading = false }) {
           (r) => (
             <div className="cell-stack">
               <b>{r.reference}</b>
-              <small>{r.guest}</small>
+              <small>{r.guest} &middot; {r.occupants} {r.occupants === 1 ? "guest" : "guests"}</small>
+              {r.flexible && <small>Flexible stay</small>}
+              {r.status === "CHECKED_IN" && (r.departure <= date || r.daily_review) &&
+                <small>{r.departure < date ? "Overdue - awaiting checkout" : r.departure === date ? "Due today - awaiting checkout" : "Daily review"}</small>}
             </div>
           ),
         ],
@@ -31,18 +34,12 @@ export function ReservationTable({ rows, action, ask, has, loading = false }) {
                 "Actions",
                 (r) => (
                   <div className="row-actions">
+                    {r.status === "CONFIRMED" && changeType && has("stays.extend") &&
+                      <button className="text-btn" onClick={() => changeType(r)}>
+                        Switch to {r.flexible ? "fixed" : "flexible"}
+                      </button>}
                     {r.status === "CONFIRMED" && has("stays.check_in") && (
-                      <Button
-                        kind="secondary"
-                        onClick={() =>
-                          doConfirm(
-                            "check-in",
-                            r.id,
-                            "Check in guest",
-                            "Assign the room and start the stay for this reservation?",
-                          )
-                        }
-                      >
+                      <Button kind="secondary" disabled={loading} onClick={() => checkIn(r)}>
                         Check in
                       </Button>
                     )}
@@ -55,7 +52,7 @@ export function ReservationTable({ rows, action, ask, has, loading = false }) {
                               "cancel",
                               r.id,
                               "Cancel reservation",
-                              "Cancel this reservation? The room will become available again.",
+                              "Cancel this reservation? Any current occupant will keep the room until checkout.",
                             )
                           }
                         >
@@ -76,17 +73,13 @@ export function ReservationTable({ rows, action, ask, has, loading = false }) {
                         </button>
                       </>
                     )}
+                    {r.status === "CHECKED_IN" && extend && has("stays.extend") && (
+                      <Button kind="secondary" onClick={() => extend(r)}>Extend stay</Button>
+                    )}
                     {r.status === "CHECKED_IN" && has("stays.check_out") && (
                       <Button
                         kind="secondary"
-                        onClick={() =>
-                          doConfirm(
-                            "check-out",
-                            r.id,
-                            "Check out guest",
-                            "Check out this guest? The folio must already be settled.",
-                          )
-                        }
+                        onClick={() => checkout(r)}
                       >
                         Check out
                       </Button>

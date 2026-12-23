@@ -11,6 +11,7 @@ import (
 )
 
 type Config struct {
+	Deployment  Deployment
 	DatabaseURL string
 	Address     string
 }
@@ -21,6 +22,11 @@ func Load() (Config, error) {
 
 func load(localEnvPath string) (Config, error) {
 	c := Config{DatabaseURL: os.Getenv("DATABASE_URL"), Address: os.Getenv("HTTP_ADDR")}
+	var err error
+	c.Deployment, err = deployment()
+	if err != nil {
+		return c, err
+	}
 	defaultAddress := ":8080"
 	if c.DatabaseURL == "" {
 		password, err := localDBPassword(localEnvPath)

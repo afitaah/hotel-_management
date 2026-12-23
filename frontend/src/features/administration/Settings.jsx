@@ -7,10 +7,10 @@ import {
   Pill,
   Table,
   fields,
-  opts,
 } from "../../shared/ui";
 import { request } from "../../shared/api";
-import { UserAccess, isOwnerRole } from "./UserAccess";
+import { PermissionEditor, RoleSummary } from "./RoleTools";
+import { UserAccess } from "./UserAccess";
 
 function MenuTranslations({ entries, onChange }) {
   const change = (index, key, value) =>
@@ -22,7 +22,7 @@ function MenuTranslations({ entries, onChange }) {
         <React.Fragment key={index}>
           <label className="field">
             <span>Language tag</span>
-            <input required placeholder="am or so" value={entry.locale} onChange={(e) => change(index, "locale", e.target.value)} />
+            <input required placeholder="Language code" value={entry.locale} onChange={(e) => change(index, "locale", e.target.value)} />
           </label>
           <label className="field">
             <span>Translated title</span>
@@ -44,6 +44,19 @@ function MenuTranslations({ entries, onChange }) {
   );
 }
 
+export function settingsTabs(has) {
+  const sections = {
+    Team: ["members.view", "members.create", "roles.assign", "roles.revoke"],
+    Roles: ["roles.view", "roles.create", "roles.update"],
+    Hotels: ["hotels.view", "hotels.create", "hotels.update"],
+    Modules: ["modules.view", "modules.manage"],
+    Menus: ["menus.view", "menus.manage"],
+    Security: [],
+  };
+  return Object.keys(sections).filter(name =>
+    name === "Security" || has("admin.manage") || sections[name].some(code => has(code)));
+}
+
 export function Settings({
   config,
   open,
@@ -55,7 +68,10 @@ export function Settings({
   context,
   version,
 }) {
-  const [tab, setTab] = useState("Modules");
+  const tabs = settingsTabs(has);
+  const [roleSearch, setRoleSearch] = useState("");
+  const [selectedTab, setTab] = useState("");
+  const tab = tabs.includes(selectedTab) ? selectedTab : tabs[0];
   const [account, setAccount] = useState(null);
   const [secMsg, setSecMsg] = useState("");
   const [secErr, setSecErr] = useState("");
@@ -65,73 +81,43 @@ export function Settings({
     hotels = d.hotels || [],
     members = d.members || [],
     permissions = d.permissions || [];
-  const managesOwners = context?.mode === "platform_management" && has("roles.assign");
   const managedHotel = context?.mode === "platform_management" ? context.info?.hotel_id : null;
-  const assignableRoles = roles.filter(
-    (role) => !role.system_role || (managesOwners && isOwnerRole(role)),
-  );
   useEffect(() => {
     if (!session || tab !== "Security") return;
+    let current = true;
     request("account", session)
-      .then(setAccount)
-      .catch((e) => setSecErr(e.message));
+      .then(result => { if (current) setAccount(result); })
+      .catch(e => { if (current) setSecErr(e.message); });
+    return () => { current = false; };
   }, [session, tab]);
   const editRole = (r) =>
     open(
       r ? "Edit role" : "Create role",
-      "Choose what this role can view and change in the hotel workspace.",
+      r ? "Changes affect everyone assigned this role. Review the selected permissions before saving." : "Name the role and select at least one permission. Assign it from Team.",
       fields(["title", "Role title"]),
       {
         id: r?.id || "",
         title: r?.title || "",
         permissions: r?.permissions || [],
+        _block_submit: !r?.permissions?.length,
       },
       "role",
       "Save role",
       false,
-      (data, update) => (
-        <div className="wide permission-grid">
-          {permissions.map((p) => (
-            <label key={p.code}>
-              <input
-                type="checkbox"
-                checked={(data.permissions || []).includes(p.code)}
-                onChange={(e) =>
-                  update(
-                    "permissions",
-                    e.target.checked
-                      ? [...(data.permissions || []), p.code]
-                      : (data.permissions || []).filter((x) => x !== p.code),
-                  )
-                }
-              />
-              <span>
-                <b>{p.title}</b>
-              </span>
-            </label>
-          ))}
-        </div>
-      ),
+      (data, update) => <PermissionEditor {...{data, update, permissions}} modules={d.modules || []} />,
     );
   return (
     <>
       <PageHead
         eyebrow="ADMINISTRATION"
-        title="Workspace settings"
-        description="Configure modules, navigation, roles and hotel-level access."
+        title="Settings"
+        description={context.info.hotel}
       />
       <div className="tabs settings-tabs">
-        {[
-          "Modules",
-          "Menus",
-          "Roles",
-          "User access",
-          "Team & access",
-          "Hotels",
-          "Security",
-        ].map((t) => (
+        {tabs.map((t) => (
           <button
             key={t}
+            aria-pressed={tab === t}
             onClick={() => setTab(t)}
             className={tab === t ? "active" : ""}
           >
@@ -139,8 +125,10 @@ export function Settings({
           </button>
         ))}
       </div>
-      {tab === "User access" && (
+      {tab === "Team" && (
         <UserAccess
+          key={context.info.hotel_id}
+          hotelName={context.info.hotel}
           members={members}
           roles={roles}
           hotels={hotels}
@@ -158,37 +146,23 @@ export function Settings({
       {tab === "Modules" && (
         <Panel
           title="Modules & Services"
-          subtitle="Ready, entitled and enabled are independent. Entitlement is allocated by platform staff; activation only works for entitled ready modules."
+          subtitle="To turn on a service, check that it is ready, included in your plan and has its required services enabled."
         >
-          <Table
+          <Table compact
             rows={d.modules || []}
             columns={[
               ["Module", (r) => <b>{r.title}</b>],
-              ["Code", "code"],
-              ["Ready", (r) => (r.ready ? "Yes" : "No")],
-              ["Entitled", (r) => (r.entitled || r.core ? "Yes" : "No")],
-              ["Enabled", (r) => (r.enabled ? "Yes" : "No")],
-              [
-                "Depends on",
-                (r) =>
-                  Array.isArray(r.dependencies) && r.dependencies.length
-                    ? r.dependencies.join(", ")
-                    : "—",
-              ],
+              ["Status", r => r.core ? "Always on" : !r.ready ? "Planned" : !r.entitled ? "Outside plan" : r.enabled ? "Enabled" : "Disabled"],
+              ["Requires", r => r.dependencies?.map(code => d.modules.find(m => m.code === code)?.title || code).join(", ") || "None"],
               [
                 "Action",
                 (r) =>
-                  r.core ? (
-                    "Core"
-                  ) : !r.ready ? (
-                    "Planned"
-                  ) : !(r.entitled || r.core) ? (
-                    "Not entitled"
-                  ) : (
+                  !r.core && r.ready && r.entitled && (
                     d.can_manage_modules && (
                       <label className="toggle">
                         <input
                           type="checkbox"
+                          aria-label={"Enable " + r.title}
                           checked={!!r.enabled}
                           onChange={(e) =>
                             action("module", {
@@ -209,9 +183,9 @@ export function Settings({
       {tab === "Menus" && (
         <Panel
           title="Menu management"
-          subtitle="Rename, reorder or hide pages. Hiding a menu does not revoke API permissions. Routes stay on the platform registry."
+          subtitle="Change sidebar labels, order and visibility. Use Roles to change what staff can do."
         >
-          <Table
+          <Table compact
             rows={[...(d.menus || [])].sort(
               (a, b) =>
                 (a.sort_order || 0) - (b.sort_order || 0) ||
@@ -331,7 +305,7 @@ export function Settings({
       {tab === "Roles" && (
         <Panel
           title="Role definitions"
-          subtitle="Reusable staff roles for this hotel company."
+          subtitle="A role groups permissions for a job. Choose a person in Team to assign one."
           action={
             has("roles.create") && (
               <Button icon="plus" onClick={() => editRole(null)}>
@@ -340,11 +314,15 @@ export function Settings({
             )
           }
         >
-          <Table
-            rows={roles}
+          <div className="team-tools">
+            <input type="search" aria-label="Search roles" placeholder="Search roles" value={roleSearch}
+              onChange={e=>setRoleSearch(e.target.value)} />
+          </div>
+          <Table compact
+            rows={roles.filter(r=>r.title.toLowerCase().includes(roleSearch.trim().toLowerCase()))}
             columns={[
               ["Role", (r) => <b>{r.title}</b>],
-              ["Permissions", (r) => r.permissions.length],
+              ["Permissions", (r) => <RoleSummary role={r} permissions={permissions} />],
               ["Type", (r) => (r.system_role ? "Protected" : "Custom")],
               [
                 "Action",
@@ -363,176 +341,10 @@ export function Settings({
           />
         </Panel>
       )}
-      {tab === "Team & access" && (
-        <>
-          <Panel
-            title="Team members"
-            subtitle="Create an account before assigning access."
-            action={
-              (has("members.create") || has("admin.manage")) && (
-                <Button
-                  icon="plus"
-                  onClick={() =>
-                    open(
-                      "New member",
-                      "Register a new user identity for this tenant.",
-                      fields(
-                        ["name", "Full name"],
-                        ["email", "Email", "email"],
-                        ["password", "Temporary password", "password"],
-                      ),
-                      {},
-                      "member",
-                      "Create member",
-                    )
-                  }
-                >
-                  Add member
-                </Button>
-              )
-            }
-          >
-            <Table
-              rows={members}
-              columns={[
-                ["Name", "name"],
-                ["Email", "email"],
-                [
-                  "Status",
-                  (r) => <Pill value={r.active ? "ACTIVE" : "INACTIVE"} />,
-                ],
-                [
-                  "Action",
-                  (r) => (
-                    <div className="row-actions">
-                      {has("members.update") && r.active && (
-                        <Button
-                          kind="secondary"
-                          onClick={() =>
-                            open(
-                              "Edit member",
-                              "Update the display name for this user.",
-                              fields(["name", "Full name"]),
-                              { id: r.id, name: r.name },
-                              "member",
-                              "Save member",
-                            )
-                          }
-                        >
-                          Edit
-                        </Button>
-                      )}
-                      {r.can_change_status && (
-                        <Button
-                          kind="secondary"
-                          onClick={async () => {
-                            const next = !r.active;
-                            const ok = ask
-                              ? await ask(
-                                  next
-                                    ? "Reactivate member"
-                                    : "Deactivate member",
-                                  next
-                                    ? `Reactivate ${r.name} for this business?`
-                                    : `Deactivate ${r.name} for this business? Assignments remain but access stops.`,
-                                )
-                              : window.confirm(
-                                  next
-                                    ? `Reactivate ${r.name}?`
-                                    : `Deactivate ${r.name}?`,
-                                );
-                            if (ok)
-                              action("member", { id: r.id, active: next });
-                          }}
-                        >
-                          {r.active ? "Deactivate" : "Reactivate"}
-                        </Button>
-                      )}
-                    </div>
-                  ),
-                ],
-              ]}
-            />
-          </Panel>
-          <Panel
-            title="Role assignments"
-            subtitle="Leave hotel blank to grant access across every hotel in the company."
-            action={
-              has("roles.assign") && assignableRoles.length > 0 && (
-                <Button
-                  icon="plus"
-                  onClick={() =>
-                    open(
-                      "Assign role",
-                      "Select a user, role and hotel scope.",
-                      fields(
-                        [
-                          "user_id",
-                          "Member",
-                          "text",
-                          opts(members.filter((m) => m.active !== false)),
-                        ],
-                        ["role_id", "Role", "text", opts(assignableRoles, "title")],
-                        [
-                          "hotel_id",
-                          "Hotel scope",
-                          "text",
-                          [
-                            { value: "ALL", label: "All hotels" },
-                            ...opts(hotels),
-                          ],
-                          false,
-                        ],
-                      ),
-                      {},
-                      "assignment",
-                      "Assign role",
-                    )
-                  }
-                >
-                  Assign role
-                </Button>
-              )
-            }
-          >
-            <Table
-              rows={d.assignments || []}
-              columns={[
-                ["Member", "member"],
-                ["Role", "role"],
-                ["Scope", "hotel"],
-                [
-                  "Action",
-                  (r) =>
-                    has("roles.revoke") &&
-                    (!r.system_role || (managesOwners && isOwnerRole(r))) && (
-                      <button
-                        className="text-btn"
-                        onClick={async () => {
-                          const ok = ask
-                            ? await ask(
-                                "Revoke assignment",
-                                `Revoke ${r.role} for ${r.member} at ${r.hotel}?`,
-                              )
-                            : window.confirm(
-                                `Revoke ${r.role} for ${r.member} at ${r.hotel}?`,
-                              );
-                          if (ok) action("revoke", { id: r.id });
-                        }}
-                      >
-                        Revoke
-                      </button>
-                    ),
-                ],
-              ]}
-            />
-          </Panel>
-        </>
-      )}
       {tab === "Hotels" && (
         <Panel
           title="Hotel properties"
-          subtitle="Each hotel maintains its own rooms, reservations and business date."
+          subtitle={`${context.info.currency} / ${context.info.timezone}. Each hotel has its own rooms, reservations, tax rate and business date.`}
           action={
             (has("hotels.create") || has("admin.manage")) && (
               <Button
@@ -540,8 +352,9 @@ export function Settings({
                 onClick={() =>
                   open(
                     "Add hotel",
-                    "Create a new property within the tenant.",
-                    fields(["name", "Hotel name"], ["code", "Hotel code"]),
+                    `Billing currency ${context.info.currency} / Local time ${context.info.timezone}. Its code cannot be changed later.`,
+                    fields(["name", "Hotel name"], ["code", "Hotel code"],
+                      ["tax_rate","Tax rate %","number",undefined,true,{min:0,max:100,step:0.01,placeholder:"Enter 0 if no tax applies"}]),
                     {},
                     "hotel",
                     "Create hotel",
@@ -553,7 +366,7 @@ export function Settings({
             )
           }
         >
-          <Table
+          <Table compact
             rows={hotels}
             columns={[
               ["Hotel", "name"],
@@ -577,12 +390,12 @@ export function Settings({
                             `Update display name for ${r.code}. Hotel code stays fixed.`,
                             fields(
                               ["name", "Hotel name"],
-                              ["tax_rate", "Tax rate %", "number"],
+                              ["tax_rate", "Tax rate %", "number", undefined, true, {min:0, max:100, step:0.01}],
                             ),
                             {
                               id: r.id,
                               name: r.name,
-                              tax_rate: r.tax_rate ?? 15,
+                              tax_rate: r.tax_rate ?? 0,
                             },
                             "hotel",
                             "Save hotel",
@@ -654,14 +467,15 @@ export function Settings({
               <h3>Change password</h3>
               <label className="field">
                 Current password
-                <input name="current_password" type="password" required />
+                <input name="current_password" autoComplete="current-password" type="password" required />
               </label>
               <label className="field">
-                New password
+                New password (at least 12 characters)
                 <input
                   name="password"
                   type="password"
                   required
+                  autoComplete="new-password"
                   minLength={12}
                 />
               </label>

@@ -1,16 +1,16 @@
 package rates
 
-const sqlHotelContext = `SELECT h.code, h.business_date::text, t.currency, h.active
+const sqlHotelContext = `SELECT h.code, greatest(h.business_date,(now() AT TIME ZONE t.timezone)::date)::text, t.currency, h.active
 FROM hotels h JOIN tenants t ON t.id=h.tenant_id
 WHERE h.tenant_id=$1 AND h.id=$2`
 
 const sqlGetRatesSelect = `SELECT rc.type_id, rt.name type_name, rc.stay_date::text stay_date, rc.rate, rc.version
 FROM rate_calendar rc
 JOIN room_types rt ON rt.tenant_id=rc.tenant_id AND rt.hotel_id=rc.hotel_id AND rt.id=rc.type_id
-JOIN hotels h ON h.tenant_id=rc.tenant_id AND h.id=rc.hotel_id
+JOIN tenants t ON t.id=rc.tenant_id
 WHERE rc.tenant_id=$1 AND rc.hotel_id=$2 AND rc.retired_at IS NULL
-  AND rc.stay_date >= coalesce(nullif($3,'')::date, h.business_date)
-  AND rc.stay_date < coalesce(nullif($3,'')::date, h.business_date) + 30
+  AND rc.stay_date >= coalesce(nullif($3,'')::date, (now() AT TIME ZONE t.timezone)::date)
+  AND rc.stay_date < coalesce(nullif($3,'')::date, (now() AT TIME ZONE t.timezone)::date) + $4::int
 ORDER BY rc.stay_date, rt.name, rc.type_id`
 
 const sqlActiveTypeByID = `SELECT id::text, name, rate::text

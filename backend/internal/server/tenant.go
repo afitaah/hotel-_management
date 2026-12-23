@@ -63,8 +63,8 @@ func (a *Server) tenant(w http.ResponseWriter, r *http.Request) {
 	}
 	v, e := dispatch(ctx, tx, s, r.Method, op, b)
 	result, _ := v.(map[string]any)
-	importRetry := op == "rates-import-commit" && result["idempotent"] == true
-	if e == nil && r.Method == "POST" && !importRetry {
+	idempotentRetry := (op == "rates-import-commit" || op == "extend-stay") && result["idempotent"] == true
+	if e == nil && r.Method == "POST" && !idempotentRetry {
 		event.Hotel = auditSubjectHotel(s.Hotel, op, v)
 		event.Target = auditTarget(ctx, tx, s.Tenant, event.Hotel, op, b, v)
 		if s.Mode == access.ModePlatformManagement {

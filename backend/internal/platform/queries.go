@@ -1,10 +1,30 @@
 package platform
 
 // SQL statements for this domain. Parameters are bound through pgx.
-const sqlHandleSelect = `SELECT id,code,name,active,currency,created_at,smoke_test,
-  (SELECT count(*)::int FROM hotels h WHERE h.tenant_id=tenants.id AND h.active) AS hotel_count,
-  (SELECT count(*)::int FROM memberships m WHERE m.tenant_id=tenants.id AND m.active) AS user_count
-FROM tenants ORDER BY created_at DESC`
+const sqlHandleSelect = `WITH properties AS (
+ SELECT h.id,h.code,h.name,h.active,h.business_date,
+   CASE WHEN $2 THEN (SELECT string_agg(DISTINCT u.name,', ') FROM assignments a JOIN roles r ON r.id=a.role_id
+     JOIN users u ON u.id=a.user_id JOIN memberships m ON m.tenant_id=a.tenant_id AND m.user_id=a.user_id
+     WHERE a.tenant_id=$1 AND a.hotel_id=h.id AND r.system_role AND r.code='HOTEL_OWNER' AND m.active AND u.active) END AS owners,
+   (SELECT count(*) FROM room_types rt WHERE rt.tenant_id=$1 AND rt.hotel_id=h.id AND rt.active) AS types,
+   (SELECT count(*) FROM rooms r JOIN room_types rt ON rt.id=r.type_id AND rt.active
+    WHERE r.tenant_id=$1 AND r.hotel_id=h.id AND r.active) AS rooms,
+   EXISTS(SELECT 1 FROM assignments a JOIN memberships m ON m.user_id=a.user_id AND m.tenant_id=a.tenant_id
+     JOIN users u ON u.id=m.user_id JOIN role_permissions rp ON rp.role_id=a.role_id AND rp.tenant_id=a.tenant_id
+     WHERE a.tenant_id=$1 AND (a.hotel_id=h.id OR a.hotel_id IS NULL) AND m.active AND u.active
+     AND rp.permission_code='reservations.create') AS booking_staff
+ FROM hotels h WHERE h.tenant_id=$1
+)
+SELECT to_jsonb(summary) FROM (
+ SELECT id,code,name,active,currency,timezone,created_at,smoke_test,
+  (SELECT count(*) FROM properties WHERE active) AS hotel_count,
+  (SELECT count(*) FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=$1 AND m.active AND u.active) AS user_count,
+  (SELECT coalesce(jsonb_agg(p ORDER BY p.name,p.id),'[]') FROM properties p) hotels,
+  CASE WHEN $2 THEN (SELECT string_agg(DISTINCT u.name,', ') FROM assignments a JOIN roles r ON r.id=a.role_id
+     JOIN users u ON u.id=a.user_id JOIN memberships m ON m.tenant_id=a.tenant_id AND m.user_id=a.user_id
+     WHERE a.tenant_id=$1 AND a.hotel_id IS NULL AND r.system_role AND r.code='HOTEL_OWNER' AND m.active AND u.active) END AS owners
+ FROM tenants WHERE id=$1
+) summary`
 
 const sqlBusinessSelect = `SELECT id,code,name,active,currency,created_at,smoke_test FROM tenants WHERE id=$1`
 
@@ -58,13 +78,13 @@ const sqlManagementRevoke = `UPDATE management_sessions SET revoked_at=now()
 WHERE token_hash=$1 AND user_id=$2::uuid AND login_session_hash=$3 AND revoked_at IS NULL
 RETURNING id::text, tenant_id::text, hotel_id::text, reason`
 
-const sqlHandleInsert = `INSERT INTO tenants(code,name,smoke_test) VALUES($1,$2,$3) RETURNING id::text`
+const sqlHandleInsert = `INSERT INTO tenants(code,name,smoke_test,currency,timezone,country) VALUES($1,$2,$3,$4,$5,$6) RETURNING id::text`
 
 const sqlHandleInsert2 = `INSERT INTO users(email,name,password_hash) VALUES($1,$2,crypt($3,gen_salt('bf',12))) RETURNING id::text`
 
 const sqlHandleInsert3 = `INSERT INTO memberships(tenant_id,user_id) VALUES($1,$2)`
 
-const sqlHandleInsert4 = `INSERT INTO hotels(tenant_id,code,name,business_date) SELECT id,'MAIN',$2,(now() AT TIME ZONE timezone)::date FROM tenants WHERE id=$1 RETURNING id::text`
+const sqlHandleInsert4 = `INSERT INTO hotels(tenant_id,code,name,tax_rate,business_date) SELECT id,'MAIN',$2,$3::numeric,(now() AT TIME ZONE timezone)::date FROM tenants WHERE id=$1 RETURNING id::text`
 
 const sqlHandleInsert6 = `INSERT INTO roles(tenant_id,title,system_role,code,template_code) VALUES($1,'Owner',true,'HOTEL_OWNER','HOTEL_OWNER') RETURNING id::text`
 
@@ -96,6 +116,7 @@ JOIN (VALUES
   ('HOTEL_MANAGER', 'reservations.create'),
   ('HOTEL_MANAGER', 'reservations.cancel'),
   ('HOTEL_MANAGER', 'stays.check_in'),
+  ('HOTEL_MANAGER', 'stays.extend'),
   ('HOTEL_MANAGER', 'stays.check_out'),
   ('HOTEL_MANAGER', 'folios.view'),
   ('HOTEL_MANAGER', 'payments.collect'),

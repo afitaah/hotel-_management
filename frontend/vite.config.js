@@ -1,5 +1,6 @@
 import {defineConfig} from 'vite';
 export default defineConfig({
+  optimizeDeps: { include: ['fflate', 'jspdf', 'jspdf-autotable'] },
   server: {
     host: '127.0.0.1',
     port: 5173,

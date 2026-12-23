@@ -4,7 +4,7 @@ package access
 const sqlMemberCanEnterHotel = `SELECT EXISTS (
   SELECT 1 FROM memberships m
   JOIN users u ON u.id=m.user_id AND u.active
-  JOIN tenants t ON t.id=m.tenant_id AND t.active
+  JOIN tenants t ON t.id=m.tenant_id AND t.active AND (u.platform_country IS NULL OR u.platform_country=t.country)
   JOIN hotels h ON h.tenant_id=t.id AND h.active
   WHERE m.tenant_id=$1 AND m.user_id=$2 AND m.active AND h.id=$3
     AND EXISTS (

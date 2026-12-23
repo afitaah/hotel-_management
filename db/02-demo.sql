@@ -11,9 +11,9 @@ FROM (VALUES
   ('access.delegate'),
   ('audit.view')
 ) AS c(capability);
-INSERT INTO tenants(id,code,name) VALUES ('10000000-0000-4000-8000-000000000001','ROYAL','Royal Hotel Group');
+INSERT INTO tenants(id,code,name,country,currency,timezone) VALUES ('10000000-0000-4000-8000-000000000001','ROYAL','Royal Hotel Group','ET','ETB','Africa/Addis_Ababa');
 INSERT INTO memberships VALUES ('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002',true),('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000003',true);
-INSERT INTO hotels(id,tenant_id,code,name) VALUES ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','JIG','Royal Hotel Jigjiga'),('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','ADD','Royal Hotel Addis Ababa');
+INSERT INTO hotels(id,tenant_id,code,name,tax_rate) VALUES ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','JIG','Royal Hotel Jigjiga',15),('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','ADD','Royal Hotel Addis Ababa',15);
 INSERT INTO tenant_modules(tenant_id,module_code,enabled,entitled)
 SELECT '10000000-0000-4000-8000-000000000001',code,
   ready AND (core OR code='HOUSEKEEPING'),ready AND (core OR code='HOUSEKEEPING')
@@ -26,7 +26,7 @@ INSERT INTO roles(id,tenant_id,title,system_role,code,template_code) VALUES
  ('30000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000001','Housekeeping',false,'HOUSEKEEPING','HOUSEKEEPING'),
  ('30000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000001','Night Auditor',false,'NIGHT_AUDITOR','NIGHT_AUDITOR');
 INSERT INTO role_permissions SELECT '10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001',code FROM permissions WHERE module_code <> 'LAUNDRY';
-INSERT INTO role_permissions SELECT '10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002',code FROM permissions WHERE code IN ('dashboard.view','rooms.view','room_types.view','rates.view','guests.view','guests.create','reservations.view','reservations.create','reservations.cancel','stays.check_in','stays.check_out','folios.view','payments.collect');
+INSERT INTO role_permissions SELECT '10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002',code FROM permissions WHERE code IN ('dashboard.view','rooms.view','room_types.view','rates.view','guests.view','guests.create','reservations.view','reservations.create','reservations.cancel','stays.check_in','stays.extend','stays.check_out','folios.view','payments.collect');
 INSERT INTO role_permissions SELECT '10000000-0000-4000-8000-000000000001', r.id, p.code
 FROM roles r
 JOIN (VALUES
@@ -40,6 +40,7 @@ JOIN (VALUES
   ('HOTEL_MANAGER', 'reservations.create'),
   ('HOTEL_MANAGER', 'reservations.cancel'),
   ('HOTEL_MANAGER', 'stays.check_in'),
+  ('HOTEL_MANAGER', 'stays.extend'),
   ('HOTEL_MANAGER', 'stays.check_out'),
   ('HOTEL_MANAGER', 'folios.view'),
   ('HOTEL_MANAGER', 'payments.collect'),

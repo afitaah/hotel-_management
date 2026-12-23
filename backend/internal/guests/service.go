@@ -16,9 +16,9 @@ import (
 func GetGuests(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
 	t, h := s.Tenant, s.Hotel
 	if canViewBusinessGuests(s) {
-		return database.List(c, x, sqlGetGuestsSelectWide, t)
+		return database.List(c, x, sqlGetGuestsSelectWide, t, b.Offset())
 	}
-	return database.List(c, x, sqlGetGuestsSelectHotel, t, h)
+	return database.List(c, x, sqlGetGuestsSelectHotel, t, h, b.Offset())
 }
 
 func canViewBusinessGuests(s access.Scope) bool {

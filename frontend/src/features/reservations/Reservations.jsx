@@ -1,64 +1,17 @@
+import { SearchPicker } from "../../shared/SearchPicker";
 import React, { useEffect, useRef, useState } from "react";
-import { Button, Field, PageHead, Panel, fields, opts } from "../../shared/ui";
-import { money, pretty, nextDate } from "../../shared/format";
+import { Button, Field, PageHead, Panel } from "../../shared/ui";
+import { pretty } from "../../shared/format";
 import { useSearch } from "../../shared/useSearch";
+import { openCheckout } from "./Checkout";
+import { openExtension } from "./Extension";
 import { ReservationTable } from "./ReservationTable";
 import { AvailabilityCalendar } from "../availability/AvailabilityCalendar";
+import { changeStayType, stayStatus } from "./StayManagement";
+import { Booking } from "./Booking";
 
-function RoomPicker({ data, update, api, c }) {
-  const [options, setOptions] = useState([]);
-  const [loadingRooms, setLoadingRooms] = useState(false);
-  const arrival = data.arrival;
-  const departure = data.departure;
-  useEffect(() => {
-    let alive = true;
-    if (!arrival || !departure || departure <= arrival) {
-      setOptions([]);
-      return undefined;
-    }
-    setLoadingRooms(true);
-    api(
-      `available-rooms?arrival=${encodeURIComponent(arrival)}&departure=${encodeURIComponent(departure)}`,
-    )
-      .then((rows) => {
-        if (!alive) return;
-        setOptions(
-          (rows || []).map((r) => ({
-            value: r.id,
-            label: `${r.number} · ${r.type} · ${money(r.stay_rate ?? r.rate, c)}`,
-          })),
-        );
-      })
-      .catch(() => {
-        if (!alive) return;
-        setOptions([]);
-      })
-      .finally(() => {
-        if (alive) setLoadingRooms(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [arrival, departure, api, c]);
-  const optionKey = options.map((o) => o.value).join(",");
-  useEffect(() => {
-    if (data.room_id && !optionKey.split(",").includes(data.room_id)) {
-      update("room_id", "");
-    }
-  }, [data.room_id, optionKey, update]);
-  return (
-    <Field
-      label={loadingRooms ? "Room (checking availability…)" : "Room"}
-      name="room_id"
-      required
-      options={options}
-      value={data.room_id}
-      onChange={update}
-    />
-  );
-}
-
-function GuestPicker({ data, update, guests, setGuests, api, canCreate }) {
+function GuestPicker({ data, update, initial, api, canCreate }) {
+  const [guests, setGuests] = useState(initial);
   const [mode, setMode] = useState("select");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -82,12 +35,10 @@ function GuestPicker({ data, update, guests, setGuests, api, canCreate }) {
   const enterCreate = () => {
     beginDraft();
     update("guest_id", "");
-    update("_block_submit", true);
     setMode("create");
   };
   const leaveCreate = () => {
     beginDraft();
-    update("_block_submit", !data.guest_id);
     setMode("select");
   };
   if (mode === "create" && canCreate) {
@@ -213,14 +164,13 @@ function GuestPicker({ data, update, guests, setGuests, api, canCreate }) {
               };
               try {
                 const next = await api("guests");
-                setGuests(next);
+                setGuests(mergeGuest([...next, ...guests.filter(g => !next.some(row => row.id === g.id))]));
               } catch {
                 setGuests(mergeGuest(guests));
               }
               // Stale attempt: keep the guest in the list, but do not touch this draft.
               if (!isCurrentDraft()) return;
               update("guest_id", guest.id);
-              update("_block_submit", false);
               clearDupApproval();
               update("new_guest_name", "");
               update("new_guest_phone", "");
@@ -249,16 +199,16 @@ function GuestPicker({ data, update, guests, setGuests, api, canCreate }) {
   }
   return (
     <div className="guest-picker wide">
-      <Field
+      <SearchPicker
         label="Guest"
+        placeholder="Search name, phone or email"
         name="guest_id"
-        required
-        options={opts(guests)}
+        options={guests.map(g => ({
+          value: g.id, keywords: [g.phone, g.email].filter(Boolean).join(" "),
+          label: g.name + (g.phone ? " - " + g.phone : g.email ? " - " + g.email : ""),
+        }))}
         value={data.guest_id}
-        onChange={(name, value) => {
-          update(name, value);
-          update("_block_submit", !value);
-        }}
+        onChange={update}
       />
       {canCreate && (
         <button type="button" className="text-btn" onClick={enterCreate}>
@@ -269,10 +219,44 @@ function GuestPicker({ data, update, guests, setGuests, api, canCreate }) {
   );
 }
 
+export function openCheckIn(row, { context, open, go, dismissForm, reservations = [] }) {
+  const { business_date: date, hotel_today: today } = context.info;
+  const future = row.arrival > today;
+  const late = row.arrival < date;
+  const behind = row.arrival > date && row.arrival < today;
+  const review = reservations.filter(r => r.status === "CHECKED_IN" && r.departure < row.arrival);
+  const canAudit = [...context.menus, ...(context.management_index || [])].some(m => m.route === "/night-audit");
+  open("Check in guest", row.guest + " - Room " + row.room + " - " + row.reference, [],
+    { id: row.id, _block_submit: future || late || behind }, "check-in", "Confirm check-in", false,
+    () => <div className="wide check-in-review">
+      <p>Arrival <b>{row.arrival}</b> / Departure <b>{row.departure}</b></p>
+      {future ? <p role="status">Check-in opens on {row.arrival}. Today is {today} at the hotel.</p> :
+        late ? <p role="status">Arrival is before the open business date {date}. Review this booking with reception.</p> :
+        behind ? <>
+          <p role="status">The hotel business date is {date}. Close the previous business dates through the day before {row.arrival} to check in this guest.</p>
+          {review.length > 0 && <div>
+            <strong>Verify these stays before closing dates</strong>
+            <ul>{review.map(r => <li key={r.id}>Room {r.room} was due {r.departure} and is still checked in.</li>)}</ul>
+            <p>Confirm when each guest left or extend their stay. Closing dates can post room charges.</p>
+          </div>}
+          {canAudit ? <Button type="button" kind="secondary" onClick={() => {
+            dismissForm();
+            go("/night-audit");
+          }}>Open night audit</Button> : <p>Ask the night auditor to review the open dates.</p>}
+        </> : <p>Assign room {row.room} and post the first night for {row.arrival}?</p>}
+      {!future && !late && row.arrival === today && today > date &&
+        <small>Accounting is open on {date}. This arrival posts on {today} without closing earlier dates.</small>}
+    </div>);
+}
+
 export function Reservations({
   list,
   has,
   open,
+  showFolio,
+  go,
+  dismissForm,
+  context,
   action,
   ask,
   api,
@@ -283,36 +267,19 @@ export function Reservations({
   const { searchRows, searchBox } = useSearch();
   const [filter, setFilter] = useState("All");
   const booking = () => {
-    let guests = list("guests");
-    const setGuests = (next) => {
-      guests = next;
-    };
     open(
       "New reservation",
-      "Choose a free room and guest. Nightly rate is locked at booking.",
-      fields(
-        ["arrival", "Arrival", "date"],
-        ["departure", "Departure", "date"],
-      ),
-      { arrival: date, departure: nextDate(date) },
+      "Choose dates, an available room and a guest. Rates are locked when you confirm.",
+      [],
+      { occupants: 1, _block_submit: true },
       "reservations",
       "Confirm reservation",
       false,
       (data, update) => (
-        <>
-          <GuestPicker
-            data={data}
-            update={update}
-            guests={guests}
-            setGuests={(next) => {
-              setGuests(next);
-              update("_guests_rev", String(Date.now()));
-            }}
-            api={api}
-            canCreate={has("guests.create")}
-          />
-          <RoomPicker data={data} update={update} api={api} c={c} />
-        </>
+        <Booking data={data} update={update} api={api} currency={c}>
+          <GuestPicker data={data} update={update} initial={list("guests")}
+            api={api} canCreate={has("guests.create")} />
+        </Booking>
       ),
     );
   };
@@ -327,7 +294,7 @@ export function Reservations({
           has("reservations.create") &&
           has("rooms.view") &&
           has("guests.view") && (
-            <Button icon="plus" onClick={booking}>
+            <Button icon="plus" disabled={loading} onClick={booking}>
               New reservation
             </Button>
           )
@@ -338,6 +305,10 @@ export function Reservations({
         <div className="tabs">
           {[
             "All",
+            "DUE_TODAY",
+            "OVERDUE",
+            "FLEXIBLE",
+            ...(list("reservations").some(r => r.daily_review && r.status === "CHECKED_IN") ? ["DAILY_REVIEW"] : []),
             "CONFIRMED",
             "CHECKED_IN",
             "CHECKED_OUT",
@@ -360,8 +331,17 @@ export function Reservations({
       >
         <ReservationTable
           rows={searchRows(list("reservations")).filter(
-            (r) => filter === "All" || r.status === filter,
+            (r) => filter === "All" || r.status === filter ||
+              (filter === "FLEXIBLE" && r.flexible && ["CHECKED_IN","CONFIRMED"].includes(r.status)) ||
+              (filter === "DAILY_REVIEW" && r.status === "CHECKED_IN" && r.daily_review) ||
+              (r.status === "CHECKED_IN" && ["DUE_TODAY","OVERDUE"].includes(filter) &&
+                stayStatus(r, context.info.hotel_today || date) === (filter === "OVERDUE" ? "Overdue" : "Due today")),
           )}
+          date={context.info.hotel_today || date}
+          checkIn={row => openCheckIn(row, { context, open, go, dismissForm, reservations: list("reservations") })}
+          changeType={row => changeStayType(row, ask, action)}
+          checkout={row => openCheckout(row, { date, today: context.info.hotel_today, open, api, currency: c, has, showFolio })}
+          extend={row => openExtension(open, row, api, c)}
           action={action}
           ask={ask}
           has={has}
@@ -370,8 +350,7 @@ export function Reservations({
       </Panel>
       <AvailabilityCalendar
         rooms={list("rooms")}
-        reservations={list("reservations")}
-        date={date}
+        date={context.info.hotel_today || date}
         rates={list("rates")}
       />
     </>

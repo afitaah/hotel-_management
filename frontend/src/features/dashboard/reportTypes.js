@@ -1,0 +1,50 @@
+import { money, pretty } from "../../shared/format";
+
+export const reportTypes = [
+  ["finance","Revenue & collections","folios.view","Business dates with postings. Revenue excludes separately posted tax. Charges include tax. Collections include reversals.",
+    "day:Business date,revenue:Revenue,tax:Tax,charges:Charges,collected:Collected","revenue tax charges collected"],
+  ["payments","Payment methods","folios.view","Net payments recorded on each business date, including reversals and refunds.",
+    "day:Business date,cash:Cash,bank:Bank,mobile:Mobile,other:Other,collected:Total","cash bank mobile other collected"],
+  ["balances","Outstanding balances","folios.view","Accounts still owing at the end of the period. Change includes charges less payments during the period. Credits are excluded.",
+    "room:Room,guest:Guest,reference:Reservation,opening:Opening,movement:Change,balance:Amount due","opening movement balance"],
+  ["occupancy","Room occupancy","rooms.view","Estimated from recorded stays and current active capacity. Checkout day is excluded. Stays missing a checkout date after checkout are excluded.",
+    "day:Hotel date,occupied:Occupied,capacity:Active rooms,occupancy:Estimated %",""],
+  ["stays","Guest stays","reservations.view","Stays overlapping this period. Nights cover the entire stay through checkout or today. Missing checkout records are included by arrival date only.",
+    "room:Room,guest:Guest,reference:Reservation,arrival:Arrival,planned:Planned exit,checkout:Checkout,nights:Nights,status:Status",""],
+  ["housekeeping","Housekeeping","housekeeping.view","Current status of cleaning tasks created during this period, grouped by assigned staff name.",
+    "staff:Assigned to,tasks:Tasks,pending:Pending,in_progress:In progress,done:Completed","tasks pending in_progress done"],
+  ["staff","Staff activity","audit.view","Successful recorded actions by hotel date. View the audit trail for details.",
+    "day:Hotel date,staff:Staff member,action:Action,actions:Count","actions"],
+].map(([id,title,permission,description,spec,sums]) => ({
+  id,title,permission,description,financial:permission === "folios.view",
+  columns:spec.split(",").map(pair => pair.split(":")), sums:sums ? sums.split(" ") : [],
+}));
+
+export function periodRange(period, anchor) {
+  const end = new Date(anchor + "T00:00:00Z");
+  const start = new Date(end);
+  if (period === "Week") {
+    start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
+    end.setTime(start.getTime() + 6 * 86400000);
+  } else if (period === "Month") {
+    start.setUTCDate(1);
+    end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  } else if (period === "Year") {
+    start.setUTCMonth(0,1);
+    end.setUTCMonth(11,31);
+  }
+  return [start,end].map(d => d.toISOString().slice(0,10));
+}
+
+export function totals(report, rows) {
+  return Object.fromEntries(report.sums.map(k => [k,
+    rows.reduce((n,r) => n + Math.round(Number(r[k]) * 100),0) / 100]));
+}
+
+export function reportValue(report, key, value, currency, raw = false) {
+  if (value == null) return "—";
+  if (key === "status" || key === "action") return pretty(value);
+  if (raw) return value;
+  if (key === "occupancy") return value + "%";
+  return report.financial && report.sums.includes(key) ? money(value, currency) : value;
+}

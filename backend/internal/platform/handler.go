@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"hms.local/backend/internal/access"
 	"hms.local/backend/internal/audit"
 	"hms.local/backend/internal/auth"
+	"hms.local/backend/internal/config"
 	"hms.local/backend/internal/database"
 	"hms.local/backend/internal/httpx"
 	"hms.local/backend/internal/modules"
@@ -20,8 +22,9 @@ import (
 )
 
 type Service struct {
-	DB   *pgxpool.Pool
-	Auth *auth.Service
+	Deployment config.Deployment
+	DB         *pgxpool.Pool
+	Auth       *auth.Service
 }
 
 func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
@@ -53,16 +56,58 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 	}
 	defer x.Rollback(c)
 	var v any
-	switch r.Method + ":" + op {
-	case "GET:tenants":
-		v, e = database.List(c, x, sqlHandleSelect)
+	action := r.Method + ":" + op
+	var limit string
+	if e = x.QueryRow(c, "SELECT coalesce(platform_country,'') FROM users WHERE id=$1 AND platform_admin AND active", u.ID).Scan(&limit); e != nil {
+		httpx.Fail(w, e)
+		return
+	}
+	country := a.Deployment.Country
+	if limit != "" && limit != country {
+		httpx.Fail(w, httpx.Denied())
+		return
+	}
+	e = checkCountry(c, x, action, b, country)
+	if e != nil {
+		httpx.Fail(w, e)
+		return
+	}
+	switch action {
+	case "GET:tenants", "GET:overview":
+		local, err := a.defaults(c, x)
+		if err != nil {
+			e = err
+			break
+		}
+		v, e = overview(c, x, u.ID, local, op == "tenants")
+	case "GET:activity":
+		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
+		if err != nil {
+			e = err
+			break
+		}
+		if !caps[access.CapAuditView] {
+			e = httpx.Denied()
+			break
+		}
+		id := b.S("id")
+		if id == "" {
+			e = httpx.Bad("Choose a business.")
+			break
+		}
+		if e = database.SetTenant(c, x, id); e != nil {
+			break
+		}
+		v, e = database.List(c, x, `SELECT l.id,l.created_at,u.name actor,l.action,l.target,l.reason,l.result
+            FROM audit_logs l JOIN users u ON u.id=l.user_id WHERE l.tenant_id=$1 AND l.mode IN ('platform','platform_management')
+            ORDER BY l.created_at DESC,l.id DESC LIMIT 100`, id)
 	case "GET:module-registry", "POST:module-registry":
 		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
 		if err != nil {
 			e = err
 			break
 		}
-		canManage := caps[access.CapTenantsManage]
+		canManage := limit == "" && caps[access.CapTenantsManage]
 		if r.Method == http.MethodGet {
 			rows, err := modules.ListRegistry(c, x)
 			v, e = map[string]any{"modules": rows, "can_manage": canManage}, err
@@ -227,7 +272,42 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		var t, id, role, hotelID string
 		code := strings.ToUpper(b.S("code"))
 		smoke := strings.HasPrefix(code, "SMOKE_")
-		e = x.QueryRow(c, sqlHandleInsert, code, b.S("tenant_name"), smoke).Scan(&t)
+		// Keep the reviewed default stable until the new business is committed.
+		if _, e = x.Exec(c, "SELECT pg_advisory_xact_lock_shared(7241, hashtext($1))", country); e != nil {
+			break
+		}
+		local, err := a.defaults(c, x)
+		if err != nil {
+			e = err
+			break
+		}
+		currency, zone := local.Currency, local.Zone
+		if local.Revision > 0 && b.N("defaults_revision") != strconv.Itoa(local.Revision) {
+			e = httpx.Conflict("Billing settings changed. Close registration, refresh and review the new default.")
+			break
+		}
+		if (b.S("currency") != "" && b.S("currency") != currency) || (b.S("timezone") != "" && b.S("timezone") != zone) {
+			e = httpx.Bad("Use the configured currency and time zone.")
+			break
+		}
+		tax := b.N("tax_rate")
+		if !request.ValidTaxRate(tax) {
+			e = httpx.Bad("Enter a tax percentage from 0 to 100 with up to two decimals.")
+			break
+		}
+		// Serialize first registration if two servers were pointed at an empty database.
+		if _, e = x.Exec(c, "LOCK TABLE tenants IN SHARE ROW EXCLUSIVE MODE"); e != nil {
+			break
+		}
+		var mismatch bool
+		if e = x.QueryRow(c, "SELECT EXISTS(SELECT 1 FROM tenants WHERE country<>$1)", country).Scan(&mismatch); e != nil {
+			break
+		}
+		if mismatch {
+			e = httpx.Denied()
+			break
+		}
+		e = x.QueryRow(c, sqlHandleInsert, code, b.S("tenant_name"), smoke, currency, zone, country).Scan(&t)
 		if e != nil {
 			break
 		}
@@ -242,7 +322,7 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		if e != nil {
 			break
 		}
-		e = x.QueryRow(c, sqlHandleInsert4, t, b.S("hotel_name")).Scan(&hotelID)
+		e = x.QueryRow(c, sqlHandleInsert4, t, b.S("hotel_name"), tax).Scan(&hotelID)
 		if e != nil {
 			break
 		}
@@ -275,10 +355,16 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		}
 		v, e = database.Exec(c, x, sqlHandleInsert8, t, id, role)
 		if e == nil {
+			e = addOwnerTasks(c, x, caps, b, t, hotelID, id)
+		}
+		if e == nil {
+			v = map[string]any{"ok": true, "id": t, "hotel_id": hotelID}
+		}
+		if e == nil {
 			event.Tenant, event.Hotel = t, hotelID
 			event.Action, event.Target = "tenant.create", b.S("tenant_name")
 			event.Detail = map[string]any{
-				"after": map[string]any{"name": b.S("tenant_name"), "code": code, "owner_id": id, "hotel_id": hotelID, "active": true},
+				"after": map[string]any{"name": b.S("tenant_name"), "code": code, "owner_id": id, "owner_tasks": b.A("owner_tasks"), "country": country, "tax_rate": tax, "currency": currency, "timezone": zone, "hotel_id": hotelID, "active": true},
 			}
 		}
 	case "POST:status":

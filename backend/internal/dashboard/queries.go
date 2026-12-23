@@ -1,4 +1,38 @@
 package dashboard
 
-// SQL statements for this domain. Parameters are bound through pgx.
-const sqlGetDashboardSelect = `SELECT (SELECT count(*) FROM rooms WHERE tenant_id=$1 AND hotel_id=$2 AND active) rooms,(SELECT count(*) FROM reservations WHERE tenant_id=$1 AND hotel_id=$2 AND status='CHECKED_IN') occupied,(SELECT count(*) FROM rooms WHERE tenant_id=$1 AND hotel_id=$2 AND active AND housekeeping='CLEAN' AND NOT EXISTS(SELECT 1 FROM reservations r WHERE r.room_id=rooms.id AND (r.status='CHECKED_IN' OR (r.status='CONFIRMED' AND r.arrival<=h.business_date AND r.departure>h.business_date)))) clean,(SELECT count(*) FROM reservations WHERE tenant_id=$1 AND hotel_id=$2 AND status='CONFIRMED' AND arrival<=h.business_date) arrivals,(SELECT count(*) FROM reservations WHERE tenant_id=$1 AND hotel_id=$2 AND status='CHECKED_IN' AND departure<=h.business_date) departures,(SELECT coalesce(sum(amount),0) FROM folio_entries WHERE tenant_id=$1 AND hotel_id=$2 AND business_date=h.business_date AND kind='CHARGE') revenue,(SELECT coalesce(sum(amount),0) FROM folio_entries WHERE tenant_id=$1 AND hotel_id=$2 AND business_date=h.business_date AND kind='PAYMENT') collections FROM hotels h WHERE h.tenant_id=$1 AND h.id=$2`
+// Operational counts follow hotel-local today. Ledger activity follows the open business date.
+const sqlGetDashboardSelect = `WITH dates AS (
+ SELECT h.business_date,(now() AT TIME ZONE t.timezone)::date today
+ FROM hotels h JOIN tenants t ON t.id=h.tenant_id WHERE h.tenant_id=$1 AND h.id=$2
+), inventory AS (
+ SELECT CASE
+ WHEN EXISTS (SELECT FROM reservations b WHERE b.room_id=r.id AND b.status='CHECKED_IN') THEN 'occupied'
+ WHEN EXISTS (SELECT FROM reservations b WHERE b.room_id=r.id AND b.status='CONFIRMED'
+              AND b.arrival<=d.today AND b.departure>d.today) THEN 'reserved'
+ WHEN r.housekeeping='CLEAN' AND rt.active THEN 'ready' ELSE 'blocked' END state
+ FROM rooms r JOIN room_types rt ON rt.id=r.type_id CROSS JOIN dates d
+ WHERE r.tenant_id=$1 AND r.hotel_id=$2 AND r.active
+), balances AS (
+ SELECT e.folio_id,sum(CASE WHEN e.kind='CHARGE' THEN e.amount ELSE -e.amount END) amount
+ FROM folio_entries e JOIN folios f ON f.id=e.folio_id
+ WHERE $3::boolean AND e.tenant_id=$1 AND e.hotel_id=$2 AND NOT f.closed GROUP BY e.folio_id
+)
+SELECT d.business_date,d.today,inventory.*,desk.*,
+ CASE WHEN $3 THEN ledger.charges END revenue,
+ CASE WHEN $3 THEN ledger.paid END collections,
+ CASE WHEN $3 THEN (SELECT coalesce(sum(greatest(amount,0)),0) FROM balances) END outstanding
+FROM dates d CROSS JOIN (
+ SELECT count(*) rooms,count(*) FILTER(WHERE state='occupied') occupied,
+ count(*) FILTER(WHERE state='reserved') reserved,count(*) FILTER(WHERE state='ready') clean,
+ count(*) FILTER(WHERE state='blocked') blocked FROM inventory
+) inventory CROSS JOIN LATERAL (
+ SELECT count(*) FILTER(WHERE status='CONFIRMED' AND arrival=d.today) arrivals,
+ count(*) FILTER(WHERE status='CONFIRMED' AND arrival<d.today) late_arrivals,
+ count(*) FILTER(WHERE status='CHECKED_IN' AND departure=d.today) departures,
+ count(*) FILTER(WHERE status='CHECKED_IN' AND departure<d.today) overdue
+ FROM reservations WHERE tenant_id=$1 AND hotel_id=$2
+) desk CROSS JOIN LATERAL (
+ SELECT coalesce(sum(amount) FILTER(WHERE kind='CHARGE'),0) charges,
+ coalesce(sum(amount) FILTER(WHERE kind='PAYMENT'),0) paid
+ FROM folio_entries WHERE $3 AND tenant_id=$1 AND hotel_id=$2 AND business_date=d.business_date
+) ledger`

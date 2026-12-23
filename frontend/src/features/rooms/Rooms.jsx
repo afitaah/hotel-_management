@@ -34,6 +34,7 @@ export function Rooms({
     if (!r.active) return false;
     return r.occupancy === filter || r.housekeeping === filter;
   });
+  const todayRates = new Map(list("rates").filter(r => r.stay_date === date).map(r => [r.type_id,r.rate]));
   const canEditRoom = has("rooms.update");
   const canRetireRoom = has("rooms.deactivate");
   const canEditType = has("room_types.update");
@@ -56,11 +57,11 @@ export function Rooms({
                   onClick={() =>
                     open(
                       "New room type",
-                      "Set a room category and base nightly rate.",
+                      context.info.hotel + " - Set a room category and base nightly rate.",
                       fields(
                         ["name", "Type name"],
-                        ["rate", "Nightly rate", "number"],
-                        ["capacity", "Guest capacity", "number"],
+                        ["rate", "Nightly rate", "number", undefined, true, { min: 0.01, step: 0.01 }],
+                        ["capacity", "Guest capacity", "number", undefined, true, { min: 1, step: 1 }],
                       ),
                       { capacity: 2 },
                       "room-types",
@@ -73,11 +74,12 @@ export function Rooms({
               )}
               {has("rooms.create") && (
                 <Button
+                  disabled={loading || !activeTypes.length}
                   icon="plus"
                   onClick={() =>
                     open(
                       "New room",
-                      "Register a room under this hotel.",
+                      "Add a room to " + context.info.hotel + ".",
                       fields(
                         ["number", "Room number"],
                         ["type_id", "Room type", "text", opts(activeTypes)],
@@ -92,7 +94,13 @@ export function Rooms({
                   Add room
                 </Button>
               )}
-              {canSetDateRate && (
+              {has("rooms.create") && activeTypes.length > 0 &&
+                <Button kind="secondary" disabled={loading} onClick={()=>open("Add multiple rooms",
+                  context.info.hotel + " - Enter up to 100 room numbers separated by commas. All rooms will use the same type and floor.",
+                  fields(["numbers","Room numbers","text",undefined,true,{placeholder:"101, 102, 103"}],
+                    ["type_id","Room type","text",opts(activeTypes)],["floor","Floor","text",undefined,false]),
+                  {},"rooms","Create rooms")}>Add multiple rooms</Button>}
+              {canSetDateRate && activeTypes.length > 0 && (
                 <Button
                   kind="secondary"
                   onClick={() =>
@@ -101,8 +109,8 @@ export function Rooms({
                       "Override the nightly rate for one room type and date.",
                       fields(
                         ["type_id", "Room type", "text", opts(activeTypes)],
-                        ["stay_date", "Stay date", "date"],
-                        ["rate", "Nightly rate", "number"],
+                        ["stay_date", "Stay date", "date", undefined, true, { min: date }],
+                        ["rate", "Nightly rate", "number", undefined, true, { min: 0.01, step: 0.01 }],
                         ["reason", "Reason", "text"],
                       ),
                       { stay_date: date },
@@ -118,6 +126,13 @@ export function Rooms({
           )
         }
       />
+      {!loading && !list("rooms").length && <div className="notice" role="status">
+        {!activeTypes.length
+          ? has("room_types.create") ? "Start with Room type. Enter the nightly price and maximum guests per room, then add room numbers."
+            : "No room types yet. Ask the hotel administrator to set up room types and rooms."
+          : has("rooms.create") ? "Select Add room to assign a room number to a room type."
+            : "No rooms yet. Ask the hotel administrator to add rooms."}
+      </div>}
       <div className="filters">
         {searchBox}
         <div className="tabs">
@@ -152,8 +167,9 @@ export function Rooms({
             </p>
             <div className="room-foot">
               <Pill value={r.housekeeping} />
-              <b>{money(r.rate, c)}</b>
+              <b>{money(todayRates.get(r.type_id) ?? r.rate, c)}</b>
             </div>
+            <small>{todayRates.has(r.type_id) ? "Special rate today" : "Base rate"}</small>
             <div className="row-actions">
               {canEditRoom && r.active !== false && (
                 <Button
@@ -226,18 +242,17 @@ export function Rooms({
           <div className="skeleton-line short" />
         </div>
       ) : (
-        !rs.length && (
+        list("rooms").length > 0 && !rs.length && (
           <div className="empty">No rooms match the selected filter.</div>
         )
       )}
       <AvailabilityCalendar
         rooms={list("rooms").filter((r) => r.active !== false)}
-        reservations={list("reservations")}
         date={date}
         rates={list("rates")}
       />
       <Panel title="Room types" subtitle="Configured base rates">
-        <Table
+        <Table compact
           loading={loading}
           rows={roomTypes}
           columns={[
@@ -261,8 +276,8 @@ export function Rooms({
                           "Update name, capacity or base nightly rate.",
                           fields(
                             ["name", "Type name"],
-                            ["rate", "Nightly rate", "number"],
-                            ["capacity", "Guest capacity", "number"],
+                            ["rate", "Nightly rate", "number", undefined, true, { min: 0.01, step: 0.01 }],
+                            ["capacity", "Guest capacity", "number", undefined, true, { min: 1, step: 1 }],
                           ),
                           {
                             id: r.id,

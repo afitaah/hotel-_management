@@ -55,7 +55,7 @@ func GetRatesTemplate(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 	return map[string]any{
 		"filename":     "tariff-import-template.csv",
 		"content_type": "text/csv; charset=utf-8",
-		"csv":          templateCSV(hotel.code, hotel.currency, hotel.businessDate, types),
+		"csv":          templateCSV(hotel.code, hotel.currency, hotel.pricingDate, types),
 		"hotel_code":   hotel.code,
 		"currency":     hotel.currency,
 	}, nil
@@ -250,12 +250,15 @@ func validateTariffRow(input csvRate, hotel pricingHotel, byID map[string]typeIn
 	if err != nil {
 		return invalid("rate", err.Error())
 	}
+	if rate == "0.00" {
+		return invalid("rate", "Use Schedule rates to approve a complimentary night individually.")
+	}
 	window, days, field, err := tariffRange(input.from, input.until)
 	if err != nil {
 		return invalid(field, err.Error())
 	}
-	if window.From < hotel.businessDate {
-		return invalid("effective_from", "Rate starts before the hotel business date ("+hotel.businessDate+").")
+	if window.From < hotel.pricingDate {
+		return invalid("effective_from", "Rate starts before the first editable hotel date ("+hotel.pricingDate+").")
 	}
 	return importPreview{
 		dateRange: window, Row: input.line, TypeID: roomType.id, RoomType: roomType.name,
@@ -317,7 +320,7 @@ func PostRatesImportCommit(c context.Context, x pgx.Tx, s access.Scope, op strin
 	applied := 0
 	for _, row := range plan.Rows {
 		window, days, _, err := tariffRange(row.From, row.Until)
-		if err != nil || window.From < hotel.businessDate {
+		if err != nil || window.From < hotel.pricingDate || row.Rate == "0.00" {
 			return nil, stale
 		}
 		roomType, cached := types[row.TypeID]

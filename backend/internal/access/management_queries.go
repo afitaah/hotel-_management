@@ -15,6 +15,7 @@ SELECT id::text, tenant_id::text, hotel_id::text
 FROM management_sessions
 WHERE token_hash=$1
   AND user_id=$2::uuid
+  AND EXISTS (SELECT 1 FROM users u JOIN tenants t ON t.id=management_sessions.tenant_id WHERE u.id=$2 AND (u.platform_country IS NULL OR u.platform_country=t.country))
   AND login_session_hash=$3
   AND revoked_at IS NULL
   AND expires_at > now()`

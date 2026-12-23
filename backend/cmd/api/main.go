@@ -22,7 +22,10 @@ func main() {
 		log.Fatal(e)
 	}
 	defer db.Close()
-	a := server.New(db)
+	if e = cfg.Deployment.Check(ctx, db); e != nil {
+		log.Fatal(e)
+	}
+	a := server.New(db, cfg.Deployment)
 	srv := &http.Server{Addr: cfg.Address, Handler: a.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
 	log.Printf("HMS API listening on %s", cfg.Address)
 	log.Fatal(srv.ListenAndServe())

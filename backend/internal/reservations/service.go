@@ -2,7 +2,11 @@ package reservations
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -17,7 +21,7 @@ import (
 func GetReservations(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
 	t := s.Tenant
 	h := s.Hotel
-	return database.List(c, x, sqlGetReservationsSelect, t, h)
+	return database.List(c, x, sqlGetReservationsSelect, t, h, b.Offset())
 }
 
 func PostReservations(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
@@ -55,10 +59,28 @@ func PostReservations(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 	roomID := b.S("room_id")
 	arrival := b.S("arrival")
 	departure := b.S("departure")
+	if roomID == "" {
+		return nil, httpx.Bad("Choose an available room.")
+	}
+	start, errStart := time.Parse(time.DateOnly, arrival)
+	end, errEnd := time.Parse(time.DateOnly, departure)
+	if errStart != nil || errEnd != nil || start.Year() == 0 || !end.After(start) {
+		return nil, httpx.Bad("Choose valid dates with departure after arrival.")
+	}
+	if end.After(start.AddDate(0, 0, 366)) {
+		return nil, httpx.Bad("Book up to 366 nights, then extend the stay if needed.")
+	}
+	occupants := 1
+	if _, ok := b["occupants"]; ok {
+		occupants, err = strconv.Atoi(b.N("occupants"))
+		if err != nil || occupants < 1 || occupants > 2147483647 {
+			return nil, httpx.Bad("Enter a positive whole number of guests.")
+		}
+	}
 	var id, reference string
-	e := x.QueryRow(c, sqlPostReservationsInsert, t, h, roomID, guestID, arrival, departure, rateOverride).Scan(&id, &reference)
+	e := x.QueryRow(c, sqlPostReservationsInsert, t, h, roomID, guestID, arrival, departure, rateOverride, occupants, b.B("daily_review"), b.B("flexible")).Scan(&id, &reference)
 	if errors.Is(e, pgx.ErrNoRows) {
-		return nil, httpx.Conflict("Room is unavailable, its type is retired, or this hotel is inactive.")
+		return nil, httpx.Conflict("Room unavailable. Check occupancy, capacity and hotel status.")
 	}
 	if e != nil {
 		return nil, e
@@ -68,6 +90,15 @@ func PostReservations(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 	}
 	if _, e = database.Exec(c, x, sqlPostReservationNightRates, t, h, id, rateOverride, roomID, arrival, departure); e != nil {
 		return nil, e
+	}
+	if _, supplied := b["expected_total"]; supplied {
+		var matches bool
+		if e = x.QueryRow(c, sqlCheckReservationTotal, t, h, id, b.N("expected_total")).Scan(&matches); e != nil {
+			return nil, e
+		}
+		if !matches {
+			return nil, httpx.Conflict("The room price changed. Refresh rooms and review the new total before confirming.")
+		}
 	}
 	return map[string]any{"ok": true, "id": id, "reference": reference}, nil
 }
@@ -97,12 +128,23 @@ func PostCheckIn(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 	if e := database.LockHotel(c, x, t, h); e != nil {
 		return nil, e
 	}
-	var id string
-	e := x.QueryRow(c, sqlPostCheckInUpdate, t, h, b.S("id")).Scan(&id)
+	id := b.S("id")
+	var problem, arrival string
+	var claimed bool
+	e := x.QueryRow(c, sqlPostCheckInUpdate, t, h, id, u).Scan(&problem, &claimed, &arrival)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return nil, httpx.Conflict("Reservation not found at this hotel. Refresh the booking register.")
+	}
 	if e != nil {
 		return nil, e
 	}
-	return billing.PostNight(c, x, t, h, u, id)
+	if problem != "" {
+		return nil, httpx.Conflict(problem)
+	}
+	if !claimed {
+		return nil, httpx.Conflict("Reservation changed. Refresh the booking register.")
+	}
+	return billing.PostArrival(c, x, t, h, u, id, arrival)
 }
 
 func PostCheckOut(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
@@ -111,16 +153,53 @@ func PostCheckOut(c context.Context, x pgx.Tx, s access.Scope, op string, b requ
 	if e := database.LockHotel(c, x, t, h); e != nil {
 		return nil, e
 	}
-	var settled bool
-	var room string
-	e := x.QueryRow(c, sqlPostCheckOutSelect, t, h, b.S("id")).Scan(&settled, &room)
-	if e != nil {
-		return nil, e
+	var settled, missingNights bool
+	var room, departure, day, folio string
+	readStay := func() error {
+		return x.QueryRow(c, sqlPostCheckOutSelect, t, h, b.S("id")).Scan(&settled, &room, &departure, &day, &folio, &missingNights)
+	}
+	if err := readStay(); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, httpx.Conflict("This stay is no longer open. Refresh reservations.")
+		}
+		return nil, err
+	}
+	if missingNights {
+		return nil, httpx.Conflict("Review the departure and post outstanding nights in Night audit before checkout.")
+	}
+	pay := b.B("collect_payment")
+	if (pay || b.S("expected_date") != "") && b.S("expected_date") != day ||
+		(pay || b.S("expected_departure") != "") && b.S("expected_departure") != departure {
+		return nil, httpx.Conflict("The hotel date or stay changed. Reopen checkout before proceeding.")
+	}
+	if day < departure && (b.S("expected_departure") != departure || strings.TrimSpace(b.S("reason")) == "") {
+		return nil, httpx.Conflict("Early checkout requires review of the scheduled departure and a reason. Refresh reservations.")
+	}
+	after := map[string]any{"reservation_id": b.S("id"), "scheduled_departure": departure, "checkout_date": day, "early": day < departure}
+	if pay {
+		if !access.Has(s, "payments.collect") || !access.Has(s, "folios.view") {
+			return nil, httpx.Denied()
+		}
+		if settled || !b.B("received") || b.S("folio_id") != folio {
+			return nil, httpx.Conflict("Verify this account and confirm receipt of the full payment.")
+		}
+		// The folio belongs to the locked stay. Reuse normal payment checks and
+		// roll the whole transaction back if the balance changed or checkout fails.
+		payment := request.Input{"id": b["folio_id"], "amount": b["amount"], "category": b["category"],
+			"reference": b["reference"], "description": json.RawMessage(`"Payment at checkout"`)}
+		if _, err := billing.PostCharge(c, x, s, "payment", payment); err != nil {
+			return nil, err
+		}
+		if err := readStay(); err != nil {
+			return nil, err
+		}
+		after["payment"] = map[string]any{"amount": b.N("amount"), "category": b.S("category"), "reference": payment.S("reference"), "folio_id": folio}
 	}
 	if !settled {
-		return nil, httpx.Conflict("Settle the guest folio before checkout.")
+		return nil, httpx.Conflict("The account is not settled. Refresh the balance. No checkout payment was saved.")
 	}
-	_, e = x.Exec(c, sqlPostCheckOutUpdate, t, h, b.S("id"))
+	var e error
+	_, e = x.Exec(c, sqlPostCheckOutUpdate, t, h, b.S("id"), day, s.User.ID)
 	if e != nil {
 		return nil, e
 	}
@@ -133,5 +212,5 @@ func PostCheckOut(c context.Context, x pgx.Tx, s access.Scope, op string, b requ
 		return nil, e
 	}
 	_, e = x.Exec(c, sqlPostCheckOutInsert, t, h, room)
-	return map[string]bool{"ok": true}, e
+	return map[string]any{"ok": true, "after": after}, e
 }

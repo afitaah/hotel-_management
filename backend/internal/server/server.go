@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hms.local/backend/internal/auth"
+	"hms.local/backend/internal/config"
 	"hms.local/backend/internal/httpx"
 	"hms.local/backend/internal/platform"
 	"hms.local/backend/internal/request"
@@ -17,9 +18,9 @@ type Server struct {
 	Platform *platform.Service
 }
 
-func New(db *pgxpool.Pool) *Server {
+func New(db *pgxpool.Pool, deployment config.Deployment) *Server {
 	a := &auth.Service{DB: db}
-	return &Server{DB: db, Auth: a, Platform: &platform.Service{DB: db, Auth: a}}
+	return &Server{DB: db, Auth: a, Platform: &platform.Service{DB: db, Auth: a, Deployment: deployment}}
 }
 func (a *Server) Handler() http.Handler {
 	mux := http.NewServeMux()

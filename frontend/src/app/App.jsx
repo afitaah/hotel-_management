@@ -1,3 +1,4 @@
+import { reportTypes } from "../features/dashboard/reportTypes";
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import { request } from "../shared/api";
 import {
@@ -17,6 +18,7 @@ import {
 } from "../shared/nav";
 import { Brand, Button, Form, Icon, Modal, branding } from "../shared/ui";
 import { Login } from "../features/auth/Login";
+import { ManagementBar } from "../features/platform/HotelAccess";
 import { Platform } from "../features/platform/Platform";
 import { Workspace } from "./Workspace";
 
@@ -35,6 +37,7 @@ export function App() {
   const [contextVersion, setContextVersion] = useState(0);
   const [mobile, setMobile] = useState(false);
   const [modal, setModal] = useState(null);
+  const [platformHome, resetPlatform] = useState(0);
   const [platformView, setPlatformView] = useState(() =>
     isPlatformPath(normalizePath()) && !!loadSession()?.platform,
   );
@@ -273,15 +276,20 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [mobile]);
 
+  const managementReads = useRef(new Set());
   const api = useCallback(
     async (op, b) => {
+      const pending = request("hms/" + op, session, scope, b);
+      if (scope?.managementToken && b === undefined) managementReads.current.add(pending);
       try {
-        return await request("hms/" + op, session, scope, b);
+        return await pending;
       } catch (error) {
         if (error.status === 403 && op !== "context") {
           setContextVersion((version) => version + 1);
         }
         throw error;
+      } finally {
+        managementReads.current.delete(pending);
       }
     },
     [session, scope],
@@ -292,6 +300,27 @@ export function App() {
   );
   const refresh = () => setVersion((v) => v + 1);
 
+  // Re-read authoritative server dates when an open desk crosses hotel midnight.
+  // The clock check is local so an idle tab does not keep a session alive.
+  useEffect(() => {
+    if (!context?.info?.timezone || !session || platformView) return;
+    const clock = new Intl.DateTimeFormat("en-GB", { timeZone: context.info.timezone });
+    let last = clock.format(new Date());
+    const onChange = () => {
+      const current = clock.format(new Date());
+      if (current !== last && !document.hidden) {
+        last = current;
+        setVersion(v => v + 1);
+      }
+    };
+    const timer = window.setInterval(onChange, 30000);
+    document.addEventListener("visibilitychange", onChange);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onChange);
+    };
+  }, [context?.info?.timezone, session, platformView]);
+
   useEffect(() => {
     if (!scope || !session || platformView) {
       if (platformView) setSwitching(false);
@@ -301,6 +330,16 @@ export function App() {
     api("context")
       .then((c) => {
         if (!alive) return;
+        const withRelatedPages = items => items.flatMap(item => {
+          if (item.route === "/reservations" && c.permissions?.["reservations.view"])
+            return [item, { ...item, code: "STAY_MANAGEMENT", route: "/stays", title: "Stay Management", icon: "bed" }];
+          if (item.route === "/dashboard" && c.permissions?.["dashboard.view"] &&
+              reportTypes.some(r => c.permissions[r.permission]))
+            return [item, { ...item, code: "REPORTS", route: "/reports", title: "Reports", icon: "reports" }];
+          return [item];
+        });
+        c.menus = withRelatedPages(c.menus);
+        c.management_index = withRelatedPages(c.management_index || []);
         setContext(c);
         setSwitching(false);
         const destinations = [...c.menus, ...(c.management_index || [])];
@@ -330,7 +369,21 @@ export function App() {
   }, [toast]);
 
   const mutate = async (op, b, platform = false) => {
-    if (op === "assignment" && b.hotel_id === "ALL") b = { ...b, hotel_id: "" };
+    if (op === "reservations") {
+      // Guest registration is separate. Never send abandoned identity drafts with a booking.
+      const { guest_id, room_id, arrival, departure, occupants, flexible, expected_total } = b;
+      b = { guest_id, room_id, arrival, departure, occupants, flexible, expected_total };
+    }
+    if (op === "payment" || (op === "check-out" && b.collect_payment)) {
+      // Keep the same internal reference if the cashier retries this form.
+      const { generated_reference, ...payment } = b;
+      b = { ...payment, reference: payment.reference?.trim() || generated_reference };
+    }
+    if (op === "assignment" && !b.hotel_id) throw new Error("Select a hotel or explicitly choose All hotels.");
+    if (op === "assignment") {
+      if (b.hotel_id === "ALL" && !b.confirmAll) throw new Error("Confirm access to all hotels.");
+      b = { user_id: b.user_id, role_id: b.role_id, hotel_id: b.hotel_id === "ALL" ? "" : b.hotel_id };
+    }
     await (platform ? platformApi : api)(op, b);
     setModal(null);
     setToast("Changes saved successfully.");
@@ -354,8 +407,10 @@ export function App() {
     submit,
     platform = false,
     children,
+    onSaved,
   ) =>
     setModal({
+      onSaved,
       kind: "form",
       title,
       subtitle,
@@ -410,10 +465,18 @@ export function App() {
     if (!session.platform) return;
     if (scope?.managementToken) {
       try {
+        // Allow reads already issued by this workspace to finish before revoking its token.
+        await Promise.race([Promise.allSettled([...managementReads.current]),
+          new Promise(resolve => setTimeout(resolve, 2000))]);
         await platformApi("exit-workspace", {
           management_token: scope.managementToken,
         });
-      } catch {}
+      } catch (err) {
+        if (err.status !== 403) {
+          setError("Unable to end management access. Check the connection and retry Exit hotel.");
+          return;
+        }
+      }
       const cleared = null;
       saveScope(cleared);
       setScope(cleared);
@@ -429,7 +492,7 @@ export function App() {
     setMobile(false);
     if (!page || isPlatformPath(page)) setPage("/dashboard");
   };
-  const enterManageBusiness = async ({ tenant_id, hotel_id, reason }) => {
+  const enterManageBusiness = async ({ tenant_id, hotel_id, reason, destination }) => {
     const result = await platformApi("enter-workspace", {
       tenant_id,
       hotel_id,
@@ -452,7 +515,7 @@ export function App() {
     saveScope(next);
     setScope(next);
     setPlatformView(false);
-    setPage("/dashboard");
+    setPage(destination==="Initial setup" ? "/rooms" : destination==="Staff management" || destination==="Reactivate hotel" ? "/settings" : "/dashboard");
     setMobile(false);
     setToast(`Managing ${result.tenant_name} · ${result.hotel_name}`);
     setVersion((v) => v + 1);
@@ -548,7 +611,7 @@ export function App() {
         <div className="nav-label">WORKSPACE</div>
         <nav>
           {platformView ? (
-            <button className="nav-item selected" type="button">
+            <button className="nav-item selected" type="button" onClick={()=>{resetPlatform(n=>n+1);setMobile(false);}}>
               <Icon name="hotel" /> Hotel Businesses
             </button>
           ) : (
@@ -682,7 +745,7 @@ export function App() {
             </button>
             <b className="topbar-title">
               {platformView
-                ? "Tenants"
+                ? "Businesses"
                 : nav.find((n) => n.route === page)?.title || "Workspace"}
             </b>
             <span>
@@ -690,13 +753,13 @@ export function App() {
               <Icon name="arrow" size={14} />{" "}
               <b>
                 {platformView
-                  ? "Tenants"
+                  ? "Businesses"
                   : nav.find((n) => n.route === page)?.title || "Workspace"}
               </b>
             </span>
           </div>
           <div className="top-actions">
-            {!platformView &&
+            {!platformView && !managementMode &&
               work?.tenants.filter((t) => t.hotels.length).length > 1 && (
                 <select
                   aria-label="Tenant"
@@ -715,7 +778,7 @@ export function App() {
                     ))}
                 </select>
               )}
-            {!platformView && tenant && (
+            {!platformView && !managementMode && tenant && (
               <select
                 aria-label="Hotel"
                 value={scope.hotel}
@@ -745,6 +808,8 @@ export function App() {
           </div>
         </header>
         <div className="content">
+          {managementMode && !platformView && <ManagementBar scope={scope} exit={openPlatform}
+            go={go} context={contextReady ? context : null} />}
           {((switching && !contextReady) ||
             (!context && !platformView && !!scope)) && (
             <div className="loading-line" aria-live="polite" />
@@ -762,12 +827,13 @@ export function App() {
             </div>
           )}
           {platformView ? (
-            <Platform
+            <Platform key={platformHome}
               api={platformApi}
               version={version}
               open={open}
               action={action}
               ask={ask}
+              refresh={refresh}
               onManageBusiness={enterManageBusiness}
             />
           ) : !scope ? (
@@ -798,6 +864,7 @@ export function App() {
           ) : (
             <Workspace
               key={scope.tenant + ":" + scope.hotel}
+              dismissForm={() => setModal(null)}
               {...{
                 api,
                 version,
@@ -848,7 +915,10 @@ export function App() {
               initial={modal.initial}
               submit={modal.submit}
               onCancel={() => closeModal(false)}
-              onSubmit={(b) => mutate(modal.op, b, modal.platform)}
+              onSubmit={async (b) => {
+                await mutate(modal.op, b, modal.platform);
+                modal.onSaved?.(b);
+              }}
               children={modal.children}
             />
           )}

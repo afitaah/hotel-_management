@@ -101,7 +101,7 @@ class Demo:
             "platform/tenants",
             self.platform,
             payload={
-                "tenant_name": name,
+                "tenant_name": name, "country":"ET", "tax_rate":"15", "currency":"ETB", "timezone":"Africa/Addis_Ababa",
                 "code": f"SMOKE_{self.tag.upper()}",
                 "hotel_name": "Test hotel",
                 "name": "Test owner",
@@ -170,7 +170,34 @@ class Demo:
 
 
 def check_monitoring_owner(demo):
+    overview = demo.call("platform/overview?country=ET",demo.platform)
+    royal = find_row(overview["businesses"],"code","ROYAL")
+    properties = demo.call("platform/business-detail", demo.platform, payload={"id":royal["id"]})["hotels"]
+    assert royal["hotel_count"] == sum(h["active"] for h in properties) >= 2
+    assert {r["id"] for r in royal["hotels"]} == {h["id"] for h in properties}
+    assert find_row(royal["hotels"],"code","JIG")["rooms"] == 12
+    assert royal["owners"] and not find_row(royal["hotels"],"code","JIG")["owners"]
+    demo.call("platform/overview",demo.desk,expected=403)
+    demo.call("platform/activity?id="+demo.jigjiga[0],demo.desk,expected=403)
     call = demo.call
+    form = dict(code="SMOKE_SETUP_"+demo.tag.upper(), tenant_name="Test setup", hotel_name="First property",
+                name="Setup owner", email=f"setup-{demo.tag}@demo.local", password=demo.fixture_password,
+                owner_tasks=["rooms","reception","payments","team"],tax_rate="0")
+    call("platform/tenants",demo.platform,payload=form,expected=400)
+    created = call("platform/tenants",demo.platform,payload=dict(form,confirm_owner_access=True))
+    setup_scope = (created["id"],created["hotel_id"])
+    token = demo.login(form["email"],demo.fixture_password)
+    cfg = call("hms/context",token,setup_scope)
+    assert cfg["info"]["currency"] == "ETB" and cfg["permissions"]["rooms.create"]
+    assert cfg["permissions"]["reservations.create"] and not cfg["permissions"].get("admin.manage")
+    test = find_row(call("platform/overview",demo.platform)["businesses"],"id",created["id"])
+    assert test["smoke_test"] and test["hotel_count"] == 1 and test["hotels"][0]["booking_staff"]
+    assert call("platform/activity?id="+created["id"],demo.platform)[0]["action"] == "tenant.create"
+    call("hms/room-types",token,setup_scope,dict(name="Suite",capacity=2,rate="3500"))
+    rt=call("hms/room-types",token,setup_scope)[0]["id"]
+    call("hms/rooms",token,setup_scope,dict(numbers="101, 102",type_id=rt))
+    call("hms/rooms",token,setup_scope,dict(numbers="103,102",type_id=rt),expected=409)
+    assert {r["number"] for r in call("hms/rooms",token,setup_scope)} == {"101","102"}
     call("hms/rooms", expected=401)
     call("hms/settings", demo.desk, demo.jigjiga, expected=403)
     call("hms/rooms", demo.desk, demo.hotels["ADD"], expected=403)
@@ -208,7 +235,14 @@ def check_hotel_scope(demo):
     property_admin, email = demo.member("property", "Property admin")
     local_settings = demo.role("Hotel settings", "hotels.view", "hotels.update", "dashboard.view")
     demo.assign(property_admin, local_settings, scope[1])
+    staff = call("hms/staff", demo.owner, scope)
+    assert "email" not in find_row(staff, "id", property_admin)
+    assert all(row["id"] != property_admin for row in call("hms/staff", demo.owner, addis))
     token = demo.login(email, demo.fixture_password)
+    limited = call("hms/dashboard", token, scope)
+    assert all(limited[k] is None for k in ("collections","outstanding","revenue"))
+    for kind in ("finance","payments","balances","occupancy","stays","staff","housekeeping"):
+        call(f"hms/reports?type={kind}&from=2026-01-01&to=2026-01-31", token, scope, expected=403)
     hotels = call("hms/settings", token, scope)["hotels"]
     assert [hotel["id"] for hotel in hotels] == [scope[1]]
     current_tax = str(hotels[0]["tax_rate"])
@@ -702,6 +736,19 @@ def check_restricted_platform_audit(demo, scope):
     demo.call("platform/exit-workspace", token, payload={"management_token": auditor})
 
 
+def historical_property(demo, days=3):
+    # Use a new property for date-closing tests. Never change a pre-existing hotel's date.
+    code = "H" + uuid4().hex[:8].upper()
+    demo.call("hms/hotel", demo.owner, demo.jigjiga, {"name": "Audit " + code, "code": code, "tax_rate":"15"})
+    tenants = demo.call("workspaces", demo.owner)["tenants"]
+    hotel = find_row(find_row(tenants, "id", demo.jigjiga[0])["hotels"], "code", code)
+    scope = (demo.jigjiga[0], hotel["id"])
+    current = demo.call("hms/context", demo.owner, scope)["info"]["business_date"]
+    demo.call("hms/night-audit", demo.owner, scope, {"date": current}, expected=409)
+    demo.sql(f"UPDATE hotels SET business_date=business_date-{int(days)} WHERE id='{scope[1]}'::uuid AND code='{code}'")
+    return scope
+
+
 def stays(demo):
     call = demo.call
     owner, scope = demo.owner, demo.jigjiga
@@ -727,6 +774,7 @@ def stays(demo):
     assert all(row["id"] != room for row in call(availability, owner, scope))
     folio = find_row(call("hms/reservations", owner, scope), "id", reservation)["folio_id"]
     check_settlement(demo, reservation, folio)
+    assert any(row["id"] == room for row in call(availability, owner, scope))
 
     tasks = call("hms/housekeeping", owner, scope)
     task = find_row(tasks, "room", room_number)["id"]
@@ -748,7 +796,7 @@ def stays(demo):
     assert cancelled_folio["closed"] and cancelled_folio["status"] == "CANCELLED"
     # Jigjiga has a seeded arrival today. Addis has no seeded stays.
     call("hms/night-audit", owner, scope, {"date": arrival}, expected=409)
-    addis = demo.hotels["ADD"]
+    addis = historical_property(demo)
     audit_date = call("hms/context", owner, addis)["info"]["business_date"]
     call("hms/night-audit", owner, addis, {"date": audit_date})
     call("hms/night-audit", owner, addis, {"date": audit_date}, expected=409)
@@ -766,7 +814,18 @@ def check_settlement(demo, reservation, folio):
     call("hms/payment", owner, scope, {
         **base, "description": "Deposit attempt", "amount": "10.00", "reference": f"DEP-{demo.tag}",
     }, expected=409)
+    current = find_row(call("hms/reservations", owner, scope), "id", reservation)
+    room = find_row(call("hms/rooms", owner, scope), "number", current["room"])
+    assert current["arrival"] in room["reserved_dates"]
     call("hms/check-in", owner, scope, {"id": reservation})
+    future = current["departure"]
+    until = (date.fromisoformat(future) + timedelta(days=1)).isoformat()
+    assert all(r["id"] != room["id"] for r in call(
+        f"hms/available-rooms?arrival={future}&departure={until}", owner, scope))
+    guest_id = find_row(call("hms/guests", owner, scope), "name", current["guest"])["id"]
+    call("hms/reservations", owner, scope, {
+        "guest_id": guest_id, "room_id": room["id"], "arrival": future, "departure": until
+    }, expected=409)
     call("hms/check-out", owner, scope, {"id": reservation}, expected=409)
     call("hms/payment", owner, scope, {
         **base, "description": "Overpay", "amount": "99999.00", "reference": f"OVER-{demo.tag}",
@@ -789,7 +848,8 @@ def check_settlement(demo, reservation, folio):
     call("hms/refund-credit", demo.desk, scope, {"id": folio, "description": "Blocked refund"}, expected=403)
     call("hms/refund-credit", owner, scope, {"id": folio, "description": "Refund snack overpayment"})
     assert balance() == 0
-    call("hms/check-out", owner, scope, {"id": reservation})
+    call("hms/check-out", owner, scope, {"id": reservation}, expected=409)
+    call("hms/check-out", owner, scope, {"id": reservation, "expected_departure": current["departure"], "reason": "Guest leaving early"})
 
 
 def _complete_open_housekeeping(demo):
@@ -859,7 +919,7 @@ def modules(demo):
             "id": folio, "category": "CASH", "description": "Clear stay", "amount": amount,
             "reference": f"HK-{demo.tag}",
         })
-        call("hms/check-out", owner, scope, {"id": reservation})
+        call("hms/check-out", owner, scope, {"id": reservation, "expected_departure": departure, "reason": "Guest departing early"})
         open_tasks = [task for task in call("hms/housekeeping", owner, scope) if task.get("status") != "DONE"]
     assert open_tasks, "expected open housekeeping tasks before shutdown checks"
     call("hms/module", owner, scope, {**status, "enabled": False}, expected=400)
@@ -1084,6 +1144,15 @@ def tariffs(demo):
     creator = demo.login(creator_email, demo.fixture_password)
     updater = demo.login(updater_email, demo.fixture_password)
     importer = demo.login(importer_email, demo.fixture_password)
+    rate(60, creator, rate="0", approve_zero=True, expected=403)
+    rate(60, rate="0", expected=400)
+    rate(60, rate="0", approve_zero=True, effective_to=day(62), expected=400)
+    rate(60, rate="0", approve_zero=True)
+    assert recorded(from_offset=60)[day(60)]["rate"] == 0
+    assert any(r["stay_date"] == day(60) for r in call(f"hms/rates?from={day(0)}&days=366", owner, scope))
+    call("hms/rates?days=367", owner, scope, expected=400)
+    assert upload(tariff_csv(("JIG", standard, "0", "ETB", day(61), "")))["errors"]
+    call("hms/room-types", owner, scope, dict(name="Zero base", rate="0", capacity=2), expected=400)
     rate(3, creator, effective_to=day(5), expected=200)
     rate(2, creator, rate="2900", expected=403)
     rate(1, updater, rate="2900")
@@ -1140,7 +1209,7 @@ def tariffs(demo):
 
 def check_booked_tariff_snapshots(demo):
     call = demo.call
-    owner, scope = demo.owner, demo.hotels["ADD"]
+    owner, scope = demo.owner, historical_property(demo)
     arrival = call("hms/context", owner, scope)["info"]["business_date"]
     next_night = (date.fromisoformat(arrival) + timedelta(days=1)).isoformat()
     departure = (date.fromisoformat(arrival) + timedelta(days=2)).isoformat()
@@ -1153,10 +1222,12 @@ def check_booked_tariff_snapshots(demo):
     rooms = call("hms/rooms", owner, scope)
     guest_id = call("hms/guests", owner, scope, {"name": "Tariff snapshot guest"})["id"]
 
-    def write_rate(day, value):
-        call("hms/rates", owner, scope, {
-            "type_id": type_id, "stay_date": day, "rate": value, "reason": "Snapshot regression rate",
-        })
+    # Seed prices that already existed on the historical nights. New writes must reject past dates.
+    demo.sql(f"""INSERT INTO rate_calendar(tenant_id,hotel_id,type_id,stay_date,rate) VALUES
+        ('{scope[0]}','{scope[1]}','{type_id}','{arrival}',2600),
+        ('{scope[0]}','{scope[1]}','{type_id}','{next_night}',2700)""")
+    call("hms/rates", owner, scope, {"type_id":type_id,"stay_date":arrival,"rate":"2900",
+         "reason":"No retroactive repricing"}, expected=409)
 
     def book(number, start):
         booking = call("hms/reservations", owner, scope, {
@@ -1165,17 +1236,10 @@ def check_booked_tariff_snapshots(demo):
         })
         return find_row(call("hms/reservations", owner, scope), "id", booking["id"])
 
-    write_rate(arrival, "2600")
-    write_rate(next_night, "2700")
     booked = book(room_numbers[0], arrival)
     call("hms/check-in", owner, scope, {"id": booked["id"]})
-    write_rate(arrival, "2800")
-    future = next(row for row in call("hms/rates", owner, scope)
-                  if row["type_id"] == type_id and row["stay_date"] == next_night)
-    call("hms/rates-retire", owner, scope, {
-        "type_id": type_id, "stay_date": next_night, "expected_version": future["version"],
-        "reason": "Restore base for new bookings",
-    })
+    # Simulate a changed source calendar while keeping locked guest snapshots.
+    demo.sql(f"""UPDATE rate_calendar SET retired_at=now() WHERE hotel_id='{scope[1]}' AND type_id='{type_id}'""")
     new_booking = book(room_numbers[1], next_night)
     assert new_booking["nightly_rate"] == 2500
     call("hms/cancel", owner, scope, {"id": new_booking["id"]})
@@ -1295,13 +1359,346 @@ def laundry(demo):
         call("platform/exit-workspace", platform, payload={"management_token": token})
 
 
+def extensions(demo):
+    call, owner, scope = demo.call, demo.owner, historical_property(demo, days=2)
+    day = date.fromisoformat(call("hms/context", owner, scope)["info"]["business_date"])
+    def when(n):
+        return (day + timedelta(days=n)).isoformat()
+    def post(op, body, status=200):
+        return call("hms/" + op, owner, scope, body, expected=status)
+    name = "Extension " + demo.tag
+    post("room-types", {"name": name, "rate": "2000", "capacity": 2})
+    tid = find_row(call("hms/room-types", owner, scope), "name", name)["id"]
+    post("rooms", {"type_id": tid, "number": demo.tag})
+    room = find_row(call("hms/rooms", owner, scope), "number", demo.tag)["id"]
+    guest = post("guests", {"name": name})["id"]
+    booking = dict(room_id=room, guest_id=guest, arrival=when(0), departure=when(1))
+    post("reservations", dict(booking, occupants=3), 409)
+    post("reservations", dict(booking, occupants=0), 400)
+    for change in (dict(occupants=1.5), dict(room_id=""), dict(arrival="invalid"),
+                   dict(departure=when(0)), dict(departure=when(367))):
+        post("reservations", dict(booking, **change), 400)
+    post("reservations", dict(booking, expected_total="1999.99"), 409)
+    rid = post("reservations", dict(booking, occupants=2, daily_review=True, expected_total="2000.00"))["id"]
+    other = post("reservations", dict(booking, arrival=when(3), departure=when(4)))["id"]
+    post("check-in", {"id": rid})
+    row = find_row(call("hms/reservations", owner, scope), "id", rid)
+    assert row["occupants"] == 2 and row["daily_review"]
+    def quote(n, status=200):
+        return call(f"hms/extension-quote?id={rid}&previous_departure={when(1)}&departure={when(n)}",
+                    owner, scope, expected=status)
+    quote(4, 409)
+    quote(1, 400)
+    stale = quote(3)
+    assert Decimal(stale["due_now"]) == 0
+    post("rates", {"type_id": tid, "stay_date": when(2), "rate": "2400", "reason": "Weekend"})
+    body = dict(id=rid, previous_departure=when(1), departure=when(3), request_id=str(uuid4()), quote=stale)
+    post("extend-stay", body, 409)
+    post("night-audit", {"date": when(0)})
+    body["quote"] = quote(3)
+    assert Decimal(body["quote"]["total"]) == 4400 and Decimal(body["quote"]["due_now"]) == 2000
+    post("extend-stay", body)
+    assert post("extend-stay", body)["idempotent"]
+    post("extend-stay", dict(body, request_id=str(uuid4())), 409)
+    updated = find_row(call("hms/reservations", owner, scope), "id", rid)
+    assert updated["departure"] == when(3) and updated["folio_id"] == row["folio_id"]
+    entries = call("hms/folio-entries", owner, scope)
+    assert sorted(e["amount"] for e in entries if e["folio_id"] == row["folio_id"]) == [2000, 2000]
+    assert find_row(call("hms/reservations", owner, scope), "id", other)["status"] == "CONFIRMED"
+
+
+def operational_dates(demo):
+    scope = historical_property(demo, days=14)
+    def hotel(op, body=None, status=200):
+        return demo.call("hms/" + op, demo.owner, scope, body, expected=status)
+    info = hotel("context")["info"]
+    today = date.fromisoformat(info["hotel_today"])
+    def day(offset):
+        return (today + timedelta(days=offset)).isoformat()
+    hotel("room-types", dict(name="Standard", rate="2500", capacity=2))
+    tid = hotel("room-types")[0]["id"]
+    hotel("rooms", dict(type_id=tid, number="101"))
+    room = hotel("rooms")[0]
+    assert room["calendar_start"] == day(0)
+    hotel("rates",dict(type_id=tid,stay_date=day(-1),rate="2000",reason="Past price"),409)
+    hotel("rates",dict(type_id=tid,stay_date=day(20),rate="2750",reason="Calendar test"))
+    assert hotel("rates")[0]["stay_date"] == day(20)
+    guest = hotel("guests", dict(name="Test arrival"))["id"]
+    base = dict(room_id=room["id"], guest_id=guest)
+    rid = hotel("reservations", dict(base, arrival=day(0), departure=day(1)))["id"]
+    future = hotel("reservations", dict(base, arrival=day(1), departure=day(2)))["id"]
+    assert hotel("rooms")[0]["occupancy"] == "RESERVED"
+    hotel("check-in", dict(id=future), 409)
+    hotel("check-in", dict(id=rid))
+    hotel("check-in", dict(id=rid), 409)
+    assert hotel("context")["info"]["business_date"] == day(-14)
+    assert hotel("rooms")[0]["occupancy"] == "OCCUPIED"
+    entries = hotel("folio-entries")
+    assert len(entries) == 1 and entries[0]["business_date"] == day(0) and entries[0]["amount"] == 2500
+    assert hotel("empty-days")["count"] == 14
+    fid = entries[0]["folio_id"]
+    hotel("charge", dict(id=fid, category="FOOD", amount="100", description="Meal", reference="MEAL", apply_tax=True))
+    hotel("reverse", dict(id=find_row(hotel("folio-entries"),"reference","MEAL")["id"], description="Cancelled meal"))
+    assert all(e["business_date"] == day(0) for e in hotel("folio-entries"))
+    amount = find_row(hotel("folios"),"id",fid)["balance"]
+    hotel("check-out", dict(id=rid,expected_departure=day(1),expected_date=day(0),reason="Early exit",
+        collect_payment=True,received=True,folio_id=fid,amount=str(amount),category="CASH"))
+    assert find_row(hotel("reservations"),"id",rid)["checkout_on"] == day(0)
+    assert all(e["business_date"] == day(0) for e in hotel("folio-entries"))
+    assert hotel("dashboard")["collections"] == 0
+    empty = hotel("empty-days")
+    hotel("close-empty-days", dict(empty, confirm=True))
+    assert hotel("dashboard")["collections"] == amount
+    assert len([e for e in hotel("folio-entries") if e["category"]=="ROOM"]) == 1
+    for status in ["IN_PROGRESS","DONE"]:
+        hotel("housekeeping", dict(id=hotel("housekeeping")[0]["id"],status=status))
+
+
+def flexible_stays(demo):
+    scope = historical_property(demo, days=7)
+    def hotel(op, body=None, status=200):
+        return demo.call("hms/" + op, demo.owner, scope, body, expected=status)
+    start = date.fromisoformat(hotel("context")["info"]["business_date"])
+    def day(n):
+        return (start + timedelta(days=n)).isoformat()
+    hotel("room-types", dict(name="Double", rate="900", capacity=2))
+    hotel("rooms", dict(type_id=hotel("room-types")[0]["id"], number="203"))
+    guest = hotel("guests", dict(name="Flexible guest"))["id"]
+    base = dict(guest_id=guest, room_id=hotel("rooms")[0]["id"])
+    rid = hotel("reservations", dict(base, arrival=day(0), departure=day(1), flexible=True))["id"]
+    other = hotel("reservations", dict(base, arrival=day(2), departure=day(4)))["id"]
+    assert "business date" in hotel("check-in", dict(id=other), 409)["error"]
+    assert not hotel("folio-entries")
+    hotel("check-in", dict(id=rid))
+    assert "confirmed" in hotel("check-in", dict(id=rid), 409)["error"]
+    def current():
+        return find_row(hotel("reservations"), "id", rid)
+    assert current()["flexible"] and current()["checked_in_by"]
+    def report(kind, first=0, last=3, status=200):
+        return hotel(f"reports?type={kind}&from={day(first)}&to={day(last)}", status=status)
+    d = hotel("dashboard")
+    assert d["rooms"] == d["occupied"] == d["overdue"] == 1
+    assert d["clean"] == d["departures"] == 0
+    assert d["revenue"] == d["outstanding"] == 900 and d["collections"] == 0
+    report("finance", 2, 0, 400)
+    report("finance", 0, 366, 400)
+    report("unknown", status=400)
+    assert report("balances")[0]["balance"] == 900
+    assert report("stays")[0]["guest"] == "Flexible guest"
+    assert hotel("empty-days")["charges"] == []  # Arrival already posted.
+    hotel("night-audit", dict(date=day(0)))
+    assert hotel("empty-days")["charges"] == [dict(room="203", renewal=True, amount=900)]
+    hotel("night-audit", dict(date=day(1)))
+    hotel("night-audit", dict(date=day(1)), 409)
+    assert current()["departure"] == day(2)
+    history = hotel("stay-history?id=" + rid)
+    assert len(history) == 1 and history[0]["automatic"] and history[0]["actor"]
+    assert not demo.call("hms/stay-history?id=" + rid, demo.owner, demo.jigjiga)
+    hotel("night-audit", dict(date=day(2)), 409)
+    assert current()["departure"] == day(2) and len(hotel("folio-entries")) == 2
+    hotel("cancel", dict(id=other))
+    hotel("stay-type", dict(id=rid, departure=day(1), flexible=False), 409)
+    hotel("stay-type", dict(id=rid, departure=day(2), flexible=False))
+    hotel("night-audit", dict(date=day(2)), 409)
+    hotel("stay-type", dict(id=rid, departure=day(2), flexible=True))
+    hotel("night-audit", dict(date=day(2)))
+    assert len(hotel("folio-entries")) == 3
+    hotel("payment", dict(id=current()["folio_id"], category="CASH", amount="2700", description="Paid"))
+    hotel("check-out", dict(id=rid))
+    assert current()["checkout_on"] == day(3) and current()["checked_out_by"]
+    assert report("payments")[0]["cash"] == 2700
+    assert sum(row["charges"] for row in report("finance")) == 2700
+    assert report("balances", 1, 2)[0]["opening"] == 900
+    assert not report("balances")
+    assert report("stays")[0]["nights"] == 3
+    assert [r["occupied"] for r in report("occupancy")] == [0,1,1,1]
+    assert report("housekeeping", 0, 7)[0]["pending"] == 1
+    assert any(r["action"]=="check-out" for r in report("staff",0,7))
+    assert hotel("dashboard")["blocked"] == 1
+    hotel("stay-type", dict(id=rid, departure=day(3), flexible=False), 409)
+    assert all(e["actor"] for e in hotel("folio-entries"))
+    task = hotel("housekeeping")[0]["id"]
+    for status in ["IN_PROGRESS", "DONE"]:
+        hotel("housekeeping", dict(id=task, status=status))
+
+
+def long_stay(demo):
+    scope = historical_property(demo, days=35)
+    def hotel(op, body=None, status=200):
+        return demo.call("hms/" + op, demo.owner, scope, body, expected=status)
+    start = date.fromisoformat(hotel("context")["info"]["business_date"])
+    def day(n):
+        return (start + timedelta(days=n)).isoformat()
+    hotel("room-types", {"name": "Monthly", "rate": "1200", "capacity": 2})
+    hotel("rooms", {"type_id": hotel("room-types")[0]["id"], "number": "201"})
+    room = hotel("rooms")[0]["id"]
+    guest = hotel("guests", {"name": "Monthly guest"})["id"]
+    rid = hotel("reservations", dict(guest_id=guest, room_id=room, arrival=day(0),
+                                      departure=day(1), daily_review=True))["id"]
+    hotel("check-in", {"id": rid})
+    fid = hotel("folios")[0]["id"]
+    for n in range(31):
+        if n:
+            hotel("night-audit", {"date": day(n)}, 409)
+            assert not hotel(f"available-rooms?arrival={day(n)}&departure={day(n+1)}")
+            quote = hotel(f"extension-quote?id={rid}&previous_departure={day(n)}&departure={day(n+1)}")
+            payload = dict(id=rid, previous_departure=day(n), departure=day(n+1),
+                           quote=quote, request_id=str(uuid4()))
+            hotel("extend-stay", payload)
+            assert hotel("extend-stay", payload)["idempotent"]
+        hotel("payment", dict(id=fid, amount="1200", category="CASH",
+              description="Daily settlement", reference=f"PAY-{n}"))
+        hotel("night-audit", {"date": day(n)})
+    entries = hotel("folio-entries?folio_id=" + fid)
+    assert sorted(e["business_date"] for e in entries if e["category"] == "ROOM") == [day(i) for i in range(31)]
+    assert len(entries) == 62 and hotel("folios")[0]["balance"] == 0
+    hotel("check-out", {"id": rid})
+    assert hotel("rooms")[0]["housekeeping"] == "DIRTY"
+    assert hotel(f"available-rooms?arrival={day(31)}&departure={day(32)}")[0]["id"] == room
+
+
+def ledger(demo):
+    call, owner, scope = demo.call, demo.owner, historical_property(demo)
+    def post(op, body, status=200):
+        return call("hms/" + op, owner, scope, body, expected=status)
+    post("hotel", {"id": scope[1], "tax_rate": "10"})
+    post("room-types", {"name": "Standard", "rate": "100", "capacity": 2})
+    tid = call("hms/room-types", owner, scope)[0]["id"]
+    post("rooms", {"type_id": tid, "number": "101"})
+    room = call("hms/rooms", owner, scope)[0]["id"]
+    guest = post("guests", {"name": "Ledger test"})["id"]
+    day = date.fromisoformat(call("hms/context", owner, scope)["info"]["business_date"])
+    rid = post("reservations", dict(room_id=room, guest_id=guest, arrival=str(day),
+        departure=str(day + timedelta(days=1))))["id"]
+    post("check-in", {"id": rid})
+    fid = call("hms/folios", owner, scope)[0]["id"]
+    charge = dict(id=fid, description="Service", category="FOOD", amount="10")
+    post("charge", dict(charge, reference="ABC-TAX"))
+    post("charge", dict(charge, reference="ABC", apply_tax=True), 409)
+    post("charge", dict(charge, reference="XYZ", apply_tax=True))
+    assert call("hms/folios", owner, scope)[0]["balance"] == 121
+    demo.sql(f"""INSERT INTO folio_entries(tenant_id,hotel_id,folio_id,kind,category,description,amount,business_date,reference,created_by)
+        SELECT tenant_id,hotel_id,folio_id,'CHARGE','FOOD','Fixture',1,business_date,'LOAD-'||n,created_by
+        FROM folio_entries CROSS JOIN generate_series(1,2001) n WHERE folio_id='{fid}' AND category='ROOM';
+        INSERT INTO guests(tenant_id,hotel_id,name)
+        SELECT '{scope[0]}','{scope[1]}','Guest '||n FROM generate_series(1,501) n""")
+    detail = call("hms/folio-entries?folio_id=" + fid, owner, scope)
+    cash = dict(id=fid, category="CASH", description="Cash payment", amount="10", reference="  ")
+    post("payment", dict(cash, category="UNSUPPORTED"), 400)
+    post("payment", cash)
+    receipt = find_row(call("hms/folio-entries?folio_id=" + fid, owner, scope), "kind", "PAYMENT")
+    assert receipt["reference"].startswith("CASH-")
+    for method in ("BANK", "MOBILE_MANUAL"):
+        post("payment", dict(cash, category=method, description="Manual payment", reference=method))
+        entry = find_row(call("hms/folio-entries?folio_id=" + fid, owner, scope), "reference", method)
+        assert entry["category"] == method
+    assert len(detail) == 2005 and sum(row["amount"] for row in detail) == 2122
+    assert call("hms/folio-entries?folio_id=" + fid, owner, demo.jigjiga) == []
+    assert len(call("hms/guests", owner, scope)) == 500
+    assert any(row["id"] == guest for row in call("hms/guests?offset=500", owner, scope))
+
+
+def checkout_review(demo):
+    for method in ("CASH", "BANK", "MOBILE_MANUAL"):
+        checkout_with_payment(demo, method)
+
+
+def checkout_with_payment(demo, method):
+    scope = historical_property(demo, days=14)
+    def hotel(op, body=None, status=200):
+        return demo.call("hms/" + op, demo.owner, scope, body, expected=status)
+    info = hotel("context")["info"]
+    start = date.fromisoformat(info["business_date"])
+    def day(n):
+        return (start + timedelta(days=n)).isoformat()
+    assert info["hotel_today"] == day(14)
+    blank = hotel("empty-days")
+    assert blank == dict(date=day(0), next=day(14), count=14)
+    hotel("room-types", {"name": "Deluxe", "rate": "3500", "capacity": 2})
+    hotel("rooms", {"type_id": hotel("room-types")[0]["id"], "number": "204"})
+    room = hotel("rooms")[0]["id"]
+    guest = hotel("guests", {"name": "Checkout test"})["id"]
+    rid = hotel("reservations", dict(guest_id=guest, room_id=room, arrival=day(0),
+                                     departure=day(3)))["id"]
+    hotel("close-empty-days", dict(blank, confirm=True), 409)
+    hotel("check-in", {"id": rid})
+    assert hotel("empty-days")["count"] == 0
+    fid = hotel("folios")[0]["id"]
+    payload = dict(id=rid, folio_id=fid, collect_payment=True, received=True, expected_date=day(0),
+                   expected_departure=day(3), reason="Leaving early", reference="TEST-204",
+                   amount="3500.00", category=method)
+    for change in [dict(received=False), dict(folio_id=str(uuid4())), dict(expected_date=day(1)),
+                   dict(reason=""), dict(amount="3400"), dict(amount="3600")]:
+        hotel("check-out", dict(payload, **change), 409)
+    assert hotel("folios")[0]["balance"] == 3500
+    assert len(hotel("folio-entries")) == 1
+    assert hotel("rooms")[0]["occupancy"] == "OCCUPIED"
+    hotel("check-out", dict(payload, category="UNSUPPORTED"), 400)
+    payload.pop("reference")
+    hotel("check-out", payload)
+    hotel("check-out", payload, 409)
+    receipt = find_row(hotel("folio-entries"), "kind", "PAYMENT")
+    assert receipt["reference"].startswith(method + "-") and receipt["category"] == method
+    bill = hotel("folios")[0]
+    assert hotel("reservations")[0]["checkout_on"] == day(0)
+    assert bill["closed"] and bill["balance"] == 0 and bill["paid"] == 3500
+    assert len(hotel("folio-entries")) == 2
+    assert hotel("rooms")[0]["housekeeping"] == "DIRTY"
+    task = hotel("housekeeping")[0]["id"]
+    for status in ["IN_PROGRESS", "DONE"]:
+        hotel("housekeeping", {"id": task, "status": status})
+    assert hotel("rooms")[0]["housekeeping"] == "CLEAN"
+    assert hotel("empty-days")["count"] == 0
+    for n in range(4):
+        hotel("night-audit", {"date": day(n)})
+    preview = hotel("empty-days")
+    assert preview["count"] == 10 and preview["next"] == day(14)
+    hotel("close-empty-days", preview, 409)
+    hotel("close-empty-days", dict(preview, confirm=True))
+    assert hotel("context")["info"]["business_date"] == day(14)
+    assert len(hotel("night-audit")) == 14 and len(hotel("folio-entries")) == 2
+    hotel("close-empty-days", dict(preview, confirm=True), 409)
+
+
+def countries(demo, country="ET"):
+    call, admin = demo.call, demo.platform
+    currency, zone, other = ("ETB", "Africa/Addis_Ababa", "SO") if country=="ET" else ("USD","Africa/Mogadishu","ET")
+    overview = call("platform/overview",admin)
+    assert overview["defaults"] == {"currency":currency, "timezone":zone}
+    assert all("country" not in row for row in overview["businesses"])
+    call("platform/countries",admin,expected=404)
+    call("platform/overview?country="+other,admin,expected=403)
+    call("platform/tenants?country="+other,admin,expected=403)
+    form=dict(tax_rate="4.50", name="Local owner",email=f"local-{demo.tag}@demo.local",password=demo.fixture_password,
+              tenant_name="Local group",hotel_name="Local property",code="SMOKE_LOCAL_"+demo.tag.upper())
+    call("platform/tenants",admin,payload=dict(form,country=other),expected=403)
+    for invalid in [dict(currency="ZZZ"),dict(timezone="Invalid"),dict(tax_rate="101")]:
+        call("platform/tenants",admin,payload={**form,**invalid},expected=400)
+    result=call("platform/tenants",admin,payload=form)
+    scope=result["id"],result["hotel_id"]
+    owner=demo.login(form["email"],demo.fixture_password)
+    info=call("hms/context",owner,scope)["info"]
+    assert info["currency"]==currency and info["timezone"]==zone and float(info["tax_rate"])==4.5
+    call("hms/context",owner,demo.jigjiga,expected=403)
+    call("hms/context",demo.owner,scope,expected=403)
+    call("platform/status",admin,payload=dict(id=scope[0],country=other,active=False),expected=403)
+    assert find_row(call("platform/overview",admin)["businesses"],"id",scope[0])["active"]
+
+
 GROUPS = {
+    "countries": countries,
+    "operational-dates": operational_dates,
+    "flexible": flexible_stays,
+    "checkout-review": checkout_review,
     "access": access,
     "management": management,
     "stays": stays,
     "modules": modules,
     "tariffs": tariffs,
     "laundry": laundry,
+    "ledger": ledger,
+    "long-stay": long_stay,
+    "extensions": extensions,
 }
 
 

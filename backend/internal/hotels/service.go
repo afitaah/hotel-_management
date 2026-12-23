@@ -14,6 +14,13 @@ import (
 )
 
 func PostHotel(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
+	tax := b.N("tax_rate")
+	if tax != "" && !request.ValidTaxRate(tax) {
+		return nil, httpx.Bad("Enter a tax percentage from 0 to 100 with up to two decimals.")
+	}
+	if tax == "" {
+		tax = "0"
+	}
 	t := s.Tenant
 	id := b.S("id")
 	if id != "" {
@@ -125,7 +132,7 @@ func PostHotel(c context.Context, x pgx.Tx, s access.Scope, op string, b request
 		return nil, httpx.Bad("Hotel name and code required.")
 	}
 	code, name := strings.ToUpper(b.S("code")), b.S("name")
-	if err := x.QueryRow(c, sqlPostHotelInsert, t, code, name).Scan(&id); err != nil {
+	if err := x.QueryRow(c, sqlPostHotelInsert, t, code, name, tax).Scan(&id); err != nil {
 		return nil, err
 	}
 	return map[string]any{"ok": true, "id": id, "after": map[string]any{"code": code, "name": name, "active": true}}, nil

@@ -9,6 +9,8 @@ import {
   fields,
 } from "../../shared/ui";
 import { money, pretty, ref } from "../../shared/format";
+import { ManualPayment, paymentType } from "./ManualPayment";
+import { useData } from "../../shared/useData";
 import { useSearch } from "../../shared/useSearch";
 
 const activeFolios = (rows) =>
@@ -20,12 +22,30 @@ const activeFolios = (rows) =>
       ),
   );
 
-export function Folios({ list, has, open, c, loading, context }) {
+export function openPayment(open, r, c) {
+  const balance = Number(r.balance);
+  open("Record payment",
+    `${r.guest} - Room ${r.room} - Outstanding ${money(balance, c)}`,
+    fields(["amount", "Amount received", "number", null, true, { min: 0.01, max: balance, step: "0.01" }]),
+    { id: r.id, category: "CASH", description: "Manual payment", amount: balance,
+      reference: "", generated_reference: ref(), _block_submit: true },
+    "payment", "Record payment", false,
+    (data, update) => <ManualPayment data={data} update={update} currency={c} amount={data.amount} />);
+}
+
+export function Folios({ list, has, open, c, loading, context, api, version, targetFolio, go }) {
   const { searchRows, searchBox } = useSearch();
-  const [selectedFolio, setSelectedFolio] = useState("");
+  const [selectedFolio, setSelectedFolio] = useState(targetFolio || "");
+  const [focused, setFocused] = useState(!!targetFolio);
   const all = activeFolios(list("folios"));
-  const folios = searchRows(all);
+  const folios = focused ? all.filter(row => row.id === targetFolio) : searchRows(all);
   const f = all.find((r) => r.id === selectedFolio);
+  const entryKey = f ? "folio-entries?folio_id=" + encodeURIComponent(f.id) : "";
+  const detail = useData(api, entryKey ? [entryKey] : [], version);
+  const entries = detail.data[entryKey] || [];
+  const reconciled = f && ["CHARGE", "PAYMENT"].every(kind =>
+    entries.filter(e => e.kind === kind).reduce((sum, e) => sum + Math.round(Number(e.amount) * 100), 0)
+      === Math.round(Number(kind === "CHARGE" ? f.charges : f.paid) * 100));
   const taxRate = Number(context?.info?.tax_rate || 0);
   const escapeText = (value) =>
     String(value ?? "")
@@ -35,9 +55,6 @@ export function Folios({ list, has, open, c, loading, context }) {
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
   const printFolio = (folio) => {
-    const entries = list("folio-entries").filter(
-      (r) => r.folio_id === folio.id,
-    );
     const title = escapeText(`Folio ${folio.reference || ""}`);
     const guestLine = escapeText(
       `${folio.guest || ""} · Room ${folio.room || ""} · ${folio.reference || ""}`,
@@ -48,7 +65,7 @@ export function Folios({ list, has, open, c, loading, context }) {
     const rows = entries
       .map(
         (e) =>
-          `<tr><td>${escapeText(e.business_date)}</td><td>${escapeText(e.kind)}</td><td>${escapeText(e.description)}</td><td>${escapeText(money(e.amount, c))}</td></tr>`,
+          `<tr><td>${escapeText(e.business_date)}</td><td>${escapeText(paymentType(e) || e.kind)}</td><td>${escapeText(e.description)}</td><td>${escapeText(money(e.amount, c))}</td></tr>`,
       )
       .join("");
     const totals = escapeText(
@@ -116,47 +133,23 @@ export function Folios({ list, has, open, c, loading, context }) {
     setTimeout(() => document.body.removeChild(frame), 1000);
   };
   const entry = (r, isPayment) => {
-    const balance = Number(r.balance);
+    if (isPayment) {
+      openPayment(open, r, c);
+      return;
+    }
     open(
-      isPayment ? "Record manual payment" : "Post guest charge",
-      isPayment
-        ? `${r.guest} · Room ${r.room} · Outstanding ${money(balance, c)}`
-        : `${r.guest} · Room ${r.room}${taxRate ? ` · Tax ${taxRate}% available` : ""}`,
+      "Post guest charge",
+      `${r.guest} - Room ${r.room}${taxRate ? ` - Tax ${taxRate}% available` : ""}`,
       fields(
-        [
-          "category",
-          isPayment ? "Payment method" : "Charge category",
-          "text",
-          (isPayment
-            ? ["CASH", "BANK", "MOBILE_MANUAL"]
-            : ["FOOD", "LAUNDRY", "TRANSPORT", "OTHER"]
-          ).map((v) => ({ value: v, label: pretty(v) })),
-        ],
+        ["category", "Charge category", "text",
+          ["FOOD", "LAUNDRY", "TRANSPORT", "OTHER"].map(v => ({ value: v, label: pretty(v) }))],
         ["description", "Description"],
-        isPayment
-          ? [
-              "amount",
-              "Amount",
-              "number",
-              null,
-              true,
-              { min: 0.01, max: balance, step: "0.01" },
-            ]
-          : ["amount", "Amount", "number", null, true, { min: 0.01 }],
+        ["amount", "Amount", "number", null, true, { min: 0.01, step: "0.01" }],
         ["reference", "Unique reference"],
       ),
-      {
-        id: r.id,
-        reference: ref(),
-        apply_tax: false,
-        ...(isPayment ? { amount: balance } : {}),
-      },
-      isPayment ? "payment" : "charge",
-      isPayment ? "Record payment" : "Post charge",
-      false,
-      isPayment
-        ? null
-        : (data, update) =>
+      { id: r.id, reference: ref(), apply_tax: false },
+      "charge", "Post charge", false,
+      (data, update) =>
             taxRate > 0 ? (
               <label className="wide check-label">
                 <input
@@ -176,7 +169,7 @@ export function Folios({ list, has, open, c, loading, context }) {
         title="Guest accounts"
         description="Track charges, deposits, collections and outstanding balances."
       />
-      <div className="metrics three">
+      {!focused && <div className="metrics three">
         {[
           [
             "Total charges",
@@ -196,14 +189,20 @@ export function Folios({ list, has, open, c, loading, context }) {
         ].map(([t, v, i]) => (
           <Metric key={t} t={t} v={money(v, c)} i={i} sub="All listed folios" />
         ))}
-      </div>
-      <div className="filters">{searchBox}</div>
+      </div>}
+      {focused ? (
+        <div className="filters">
+          <Button kind="secondary" onClick={() => setFocused(false)}>Show all accounts</Button>
+          <Button onClick={() => go("/reservations")}>Return to reservations</Button>
+        </div>
+      ) : <div className="filters">{searchBox}</div>}
       <Panel
         title="Guest folios"
         subtitle="Payments cannot exceed the outstanding balance. Reverse a charge into credit, then use Refund credit. Cancelled bookings are hidden."
       >
-        <Table
+        <Table compact
           loading={loading}
+          empty={focused ? "This account is unavailable. Refresh reservations." : "No matching accounts."}
           rows={folios}
           columns={[
             [
@@ -231,7 +230,7 @@ export function Folios({ list, has, open, c, loading, context }) {
                   >
                     Details
                   </button>
-                  {!r.closed &&
+                  {!loading && !r.closed &&
                     Number(r.balance) > 0 &&
                     has("payments.collect") && (
                       <Button kind="secondary" onClick={() => entry(r, true)}>
@@ -276,21 +275,24 @@ export function Folios({ list, has, open, c, loading, context }) {
           subtitle={`${f.reference} · Room ${f.room}`}
           action={
             <div className="row-actions">
-              <Button kind="secondary" onClick={() => printFolio(f)}>
+              <Button kind="secondary" disabled={loading || detail.loading || !detail.data[entryKey] || !!detail.error || !reconciled} onClick={() => printFolio(f)}>
                 Print invoice
               </Button>
-              <Button kind="secondary" onClick={() => setSelectedFolio("")}>
+              <Button kind="secondary" onClick={() => { setSelectedFolio(""); setFocused(false); }}>
                 Close details
               </Button>
             </div>
           }
         >
-          <Table
-            loading={loading}
-            rows={list("folio-entries").filter((r) => r.folio_id === f.id)}
+          {detail.error && <p className="error">{detail.error}</p>}
+          {!detail.loading && !loading && detail.data[entryKey] && !reconciled &&
+            <p className="error">Entries have changed. Refresh before printing.</p>}
+          <Table compact
+            loading={loading || detail.loading}
+            rows={detail.error ? [] : entries}
             columns={[
               ["Date", "business_date"],
-              ["Type", (r) => pretty(r.kind)],
+              ["Type", (r) => paymentType(r) || pretty(r.kind)],
               ["Description", "description"],
               ["Amount", (r) => money(r.amount, c)],
               ["Reference", "reference"],

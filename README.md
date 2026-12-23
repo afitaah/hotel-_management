@@ -60,7 +60,7 @@ HotelHub is a reusable, configurable multi-tenant SaaS hotel platform. One indep
 | Billing | One folio per reservation, manual charges/payments, full non-room entry reversal | Fiscal invoices, taxes, credit notes, multiple folios, gateway verification |
 | Housekeeping | Checkout cleaning, start/finish, alternative room-ready action | Staff assignment, cleaning schedules, inspection approval |
 | Night audit | Resolve blockers, idempotent nightly room posting, close date | Cashier reconciliation, full accounting close and statutory reports |
-| Reports | Hotel dashboard and tenant audit trail | Advanced analytics, exports, consolidated reports |
+| Reports | Hotel dashboard, seven date-filtered reports, Excel and PDF downloads | Consolidated multi-hotel reports, historical inventory snapshots |
 | Restaurant/ERP | Some planned modules registered but not executable | POS, KDS, inventory, procurement, accounting, HR, events, maintenance |
 | Public services | Not implemented | Guest portal, mobile apps, external booking channels |
 
@@ -455,13 +455,13 @@ These are suggested role configurations, not additional seeded roles. Cashier sh
 
 ### 7.5 Create a role and assign a user
 
-In the hotel workspace as Owner:
+Use a workspace account with permission to manage team members and roles.
 
-1. Administration > Roles: create a title and select at least one registered permission.
-2. Administration > Team & access: create the user's name, email and password.
-3. Assign the user to the new role and a particular hotel or All hotels.
-4. Repeat for additional roles if required. Revoke obsolete custom-role assignments when duties change.
-5. Sign in as that user; verify visible menus, permitted actions, and denied direct API requests.
+1. Under **Administration → Roles**, review the existing roles. If needed, create a role, search for tasks and select the permissions it needs.
+2. Open **Team → Add member**. For an existing account, search by name or email and select **Manage access**.
+3. Choose **Assign role**. Check the person's email, the role and the selected hotel. **All hotels** requires a separate confirmation.
+4. Review **What this person can do** and **Preview menus and actions** for the current hotel.
+5. Use **Revoke** to remove an assignment. Deactivating the member stops access across the company and keeps their assignments for reactivation.
 
 A newly created member without a role assignment cannot open a hotel workspace. Changing permissions affects backend checks on subsequent requests; the browser may need a refresh to update its navigation display.
 
@@ -525,7 +525,9 @@ Use typed settings and validated values, documented defaults and explicit overri
 
 Sign in as Owner, choose a hotel, then use the room board to create a room type (name, nightly base rate, capacity) and rooms (number, floor and type). Room numbers and type names are unique per hotel. An available room is not necessarily clean; housekeeping and booking state must be interpreted separately. Current availability is derived from reservation status/date and the room record; a full date-range inventory calendar is planned.
 
-The dashboard shows current hotel statistics and business-date charges and collections. It is not a full accounting or profitability report. Do not interpret collected deposits as earned revenue. Define ADR, RevPAR and occupancy denominator consistently before adding commercial performance analytics.
+The dashboard uses the hotel calendar for arrivals, departures and room availability. Posted charges and collections follow the displayed business date. Outstanding amounts sum positive balances across open accounts.
+
+Open **Reports** for day, Monday-to-Sunday week, month, year or a custom period of up to 366 days. Excel and PDF downloads contain the selected report. Historical occupancy uses current active room capacity and excludes checked-out stays with unknown departure dates. Housekeeping shows current task status by creation date. Staff activity counts recorded successful actions. It is not a full accounting or profitability report. Do not interpret collected deposits as earned revenue. Define ADR, RevPAR and occupancy denominator consistently before adding commercial performance analytics.
 
 ### 9.2 Guests and reservations
 
@@ -539,11 +541,11 @@ Current booking is one guest and one room per reservation. Group bookings, multi
 
 ### 9.3 Check-in
 
-Check-in requires a confirmed reservation whose arrival equals the current hotel business date, an active room and `CLEAN` housekeeping state. The system changes the booking to `CHECKED_IN` and posts that business day's accommodation charge (if the rate is positive). A unique partial index prevents multiple simultaneous checked-in reservations for the same room. Early/late arrival exceptions are not implemented.
+Check-in requires a confirmed booking for hotel-local today or the open business date, a clean and vacant active room, and sufficient capacity. The first night posts on arrival, even if accounting is behind. The unique reservation and date reference prevents duplicates during later night audits. The room remains occupied until checkout.
 
 ### 9.4 Guest folio and payments
 
-A folio is a ledger linked one-to-one to a reservation. `CHARGE` entries add to the amount owed; `PAYMENT` entries reduce it. Payments are allowed only up to the outstanding balance after charges have been posted (room night charges post at check-in / night audit; service charges require an in-house guest). Confirmed reservations with a zero balance therefore cannot take a payment: **pre-arrival deposits are not supported** in this release. Collect at or after check-in against posted charges. Manual methods are `CASH`, `BANK` and `MOBILE_MANUAL`. A manually recorded mobile payment is not verified by a payment gateway.
+A folio is a ledger linked one-to-one to a reservation. `CHARGE` entries add to the amount owed; `PAYMENT` entries reduce it. Payments are allowed only up to the outstanding balance after charges have been posted (room night charges post at check-in / night audit; service charges require an in-house guest). Confirmed reservations with a zero balance therefore cannot take a payment: **pre-arrival deposits are not supported** in this release. Collect at or after check-in against posted charges. Staff can record Cash, Bank or Mobile payments manually after confirming receipt. A blank payment reference is generated automatically. See the [future eBirr plan](docs/implementation/ebirr-payment-plan.md).
 
 Example: two nights at ETB 3,500 and one service charge at ETB 500 produce ETB 7,500 in charges after both nights are posted. Collect ETB 7,500 in one or more payments that never exceed the running balance. The system posts room charges by business date, not all future room nights at booking.
 
@@ -560,7 +562,7 @@ The current checkout logic does not implement date-based early-departure charges
 
 ### 9.6 Night audit / hotel business date
 
-The hotel's business date is stored separately from wall-clock timestamps. Night audit blocks closing when confirmed arrivals are due/overdue or checked-in departures are due/overdue. Resolve these items, post the day's room charges, record the closing and advance the business date by one day in a transaction.
+The hotel's business date is stored separately from wall-clock timestamps. Night audit blocks unresolved arrivals, overdue departures and fixed departures due on the open business date. Eligible flexible stays due on that date renew by one night. Resolve these items, post the day's room charges, record the closing and advance the business date by one day in a transaction.
 
 Room-charge references contain reservation ID and business date, so reruns cannot insert the same nightly charge twice. The API requires the expected current date; repeating a closed date returns a conflict. This is a basic operational close, not a fully reconciled cashier or general ledger close. Cashier shifts, period locking, corrections and controlled reopen workflows are pending.
 
@@ -649,6 +651,7 @@ Every row below is prefixed by `/api/hms/`. **Source of truth:** `backend/intern
 | Method | Operation | Permission | POST JSON fields |
 | --- | --- | --- | --- |
 | GET | `context` | Authorized workspace | — |
+| GET | `reports` | `dashboard.view` and report permission | `type`, `from`, `to` |
 | GET | `dashboard` | `dashboard.view` | — |
 | GET | `rooms` | `rooms.view` | — |
 | GET | `room-types` | `room_types.view` / `rooms.view` / `rates.view` (anyOf) | — |
@@ -929,7 +932,7 @@ The original modular delivery preserved 78 SQL statements and the tenant operati
 | API 403 | Check selected tenant/hotel, membership, assigned role, required permission and enabled module |
 | Menu missing | Refresh context, inspect tenant override, module readiness and permission; hiding a menu does not grant/revoke access |
 | Reservation rejected | Check hotel business date, room/guest scope, overlap and active room |
-| Check-in rejected | Confirm booking arrival equals business date and room is clean |
+| Check-in rejected | Check arrival against hotel-local today or the open business date, occupancy, cleaning and capacity |
 | Checkout rejected | Folio must be settled exactly to zero |
 | Night audit blocked | Resolve due/overdue arrivals and departures, refresh current business date |
 | Schema edits not taking effect | Initialization scripts run only once; use migrations on existing volume |

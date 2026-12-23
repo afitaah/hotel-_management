@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { RoleAssignment } from "./RoleTools";
 import { Button, Panel, Pill, Table, fields, opts } from "../../shared/ui";
 
 export const isOwnerRole = (role) =>
@@ -17,8 +18,11 @@ export function UserAccess({
   ask,
   api,
   contextHotel,
+  hotelName,
   version,
 }) {
+  const [createdEmail, setCreatedEmail] = useState("");
+  const [filter, setFilter] = useState("Everyone");
   const [selected, setSelected] = useState("");
   const [detail, setDetail] = useState(null);
   const [err, setErr] = useState("");
@@ -31,30 +35,35 @@ export function UserAccess({
     has("roles.revoke") ||
     has("admin.manage");
 
+  useEffect(() => {
+    if (!createdEmail) return;
+    const member = members.find(m => m.email.toLowerCase() === createdEmail);
+    if (!member) return;
+    setFilter("Everyone");
+    setQ("");
+    setCreatedEmail("");
+    if (canView) {
+      setDetail(null);
+      setSelected(member.id);
+    }
+  }, [members,createdEmail,canView]);
+
   const memberRows = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return (members || [])
-      .filter(
-        (m) =>
-          !needle ||
-          m.name?.toLowerCase().includes(needle) ||
-          m.email?.toLowerCase().includes(needle),
-      )
-      .map((m) => {
-        const asg = (assignments || []).filter((a) => a.user_id === m.id);
-        return {
-          ...m,
-          role_labels: asg.map((a) => a.role).join(", ") || "—",
-          scope_labels: [
-            ...new Set(asg.map((a) => a.hotel || "All hotels")),
-          ].join(", ") || "—",
-        };
-      });
-  }, [members, assignments, q]);
+    const byMember = new Map();
+    for (const a of assignments) {
+      if (!byMember.has(a.user_id)) byMember.set(a.user_id, []);
+      byMember.get(a.user_id).push(a);
+    }
+    return members.map(m => ({...m, links:byMember.get(m.id) || []}))
+      .filter(m => (filter === "Everyone" || (filter === "Inactive" ? !m.active : m.active && !m.links.length)) &&
+        [m.name,m.email,...m.links.flatMap(a=>[a.role,a.hotel])].some(v=>v?.toLowerCase().includes(needle)));
+  }, [members, assignments, q, filter]);
 
   useEffect(() => {
     if (!selected || !api || !canView) return;
     let current = true;
+    setDetail(null);
     setErr("");
     api("user-access?user_id=" + encodeURIComponent(selected))
       .then((data) => {
@@ -70,14 +79,6 @@ export function UserAccess({
       current = false;
     };
   }, [api, canView, selected, version]);
-
-  if (!canView) {
-    return (
-      <Panel title="User access">
-        <div className="empty">You do not have permission to view user access.</div>
-      </Panel>
-    );
-  }
 
   const effectiveCodes = detail?.effective_codes || [];
   const effective = detail?.effective || {};
@@ -122,7 +123,7 @@ export function UserAccess({
       grantFields,
       {
         user_id: detail.member.id,
-        hotel_id: rule ? rule.hotel_id || "ALL" : contextHotel || "ALL",
+        hotel_id: rule ? rule.hotel_id || "ALL" : contextHotel || "",
         permission_code: rule?.permission_code || "",
       },
       "user-grant",
@@ -148,7 +149,7 @@ export function UserAccess({
         ]],
         ["reason", "Reason"],
       ),
-      { delegate_user_id: detail.member.id, hotel_id: contextHotel || "ALL", action: "grant" },
+      { delegate_user_id: detail.member.id, hotel_id: contextHotel || "", action: "grant" },
       "user-delegation",
       "Save delegation",
     );
@@ -179,103 +180,70 @@ export function UserAccess({
     );
   };
 
+  const add = () => open("Add team member", "Use a temporary password of 12 to 72 bytes. After saving, choose a role and hotel.",
+    fields(["name","Full name"],["email","Email","email"],["password","Temporary password","password"]),
+    {}, "member","Create member",false,undefined, data => setCreatedEmail(data.email.trim().toLowerCase()));
+  const account = members.find(m => m.id === selected);
+  const manageAccount = r => <>
+    {has("members.update") && r.active && <Button kind="secondary" onClick={() => open(
+      "Edit member",r.email,fields(["name","Full name"]),{id:r.id,name:r.name},"member","Save member")}>Edit name</Button>}
+    {r.can_change_status && <Button kind="secondary" onClick={async () => {
+      const next = !r.active;
+      const msg = next ? "Reactivate " + r.name + " and restore their existing assignments?"
+        : "Deactivate " + r.name + " across this company? Access stops but assignments remain.";
+      if (ask ? await ask(next ? "Reactivate member" : "Deactivate member",msg) : window.confirm(msg))
+        action("member",{id:r.id,active:next});
+    }}>{r.active ? "Deactivate" : "Reactivate"}</Button>}
+  </>;
+  if (!selected) return <Panel title="Team" subtitle="Choose a person to manage their roles and hotel access."
+    action={(has("members.create") || has("admin.manage")) && <Button icon="plus" onClick={add}>Add member</Button>}>
+    <div className="team-tools">
+      <input type="search" aria-label="Search team" placeholder="Search name, email, role or hotel" value={q} onChange={e=>setQ(e.target.value)} />
+      <div className="tabs">{["Everyone","No role","Inactive"].map(f =>
+        <button key={f} aria-pressed={filter===f} className={filter===f?"active":""} onClick={()=>setFilter(f)}>{f}</button>)}</div>
+    </div>
+    {!memberRows.length && <div className="empty">No team members match this view.</div>}
+    {memberRows.map(m => <article className="team-person" key={m.id}>
+      <div><b>{m.name}</b> <Pill value={m.active ? "ACTIVE" : "INACTIVE"} /><small>{m.email}</small></div>
+      <div>{m.links.length ? m.links.map(a=><span key={a.id}>{a.role} at {a.hotel || "All hotels"}</span>) :
+        <small>No visible role</small>}</div>
+      {canView ? <Button kind="secondary" onClick={()=>{setDetail(null);setSelected(m.id);}}>Manage access</Button> : manageAccount(m)}
+    </article>)}
+  </Panel>;
+  const assign = () => {
+    const scopes = [...hotelScopes.slice(1),hotelScopes[0]];
+    if (contextHotel && !scopes.some(h=>h.value===contextHotel)) scopes.unshift({value:contextHotel,label:hotelName});
+    open("Assign role",detail.member.name + " - " + detail.member.email,[],
+      {user_id:selected,hotel_id:contextHotel || "",role_id:"",_block_submit:true},
+      "assignment","Assign role",false,(data,update)=>
+        <RoleAssignment {...{data,update,permissions}} roles={assignableRoles} hotels={scopes}
+          assigned={detail.assignments || []} member={detail.member} />);
+  };
   return (
-    <div className="user-access-layout">
-      <Panel
-        title="Users"
-        subtitle="Select a member to review roles, grants and effective access."
-        action={
-          <input
-            className="search"
-            placeholder="Search name or email"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        }
-      >
-        <Table
-          rows={memberRows}
-          columns={[
-            [
-              "Member",
-              (r) => (
-                <button
-                  className="text-btn"
-                  onClick={() => {
-                    if (r.id !== selected) {
-                      setDetail(null);
-                      setSelected(r.id);
-                    }
-                  }}
-                >
-                  <b>{r.name}</b>
-                  <div>
-                    <small>{r.email}</small>
-                  </div>
-                </button>
-              ),
-            ],
-            ["Roles", "role_labels"],
-            ["Scope", "scope_labels"],
-            [
-              "Status",
-              (r) => <Pill value={r.active ? "ACTIVE" : "INACTIVE"} />,
-            ],
-          ]}
-        />
-      </Panel>
-      <Panel
-        title={detail?.member?.name || "Access detail"}
-        subtitle={
-          detail?.member
-            ? `${detail.member.email} · Effective at current hotel context`
-            : "Choose a user from the list."
-        }
-        action={
-          detail?.member && (canAssign || canManageDelegation) && (
-            <div className="row-actions">
-              {canAssign && assignableRoles.length > 0 && (
-                <Button
-                  kind="secondary"
-                  onClick={() =>
-                    open(
-                      "Assign role",
-                      `Assign a role to ${detail.member.name}.`,
-                      fields(
-                        ["role_id", "Role", "text", opts(assignableRoles, "title")],
-                        ["hotel_id", "Hotel scope", "text", hotelScopes],
-                      ),
-                      { user_id: detail.member.id, hotel_id: contextHotel || "ALL" },
-                      "assignment",
-                      "Assign role",
-                    )
-                  }
-                >
-                  Assign role
-                </Button>
-              )}
-              {canManageDelegation && (
-                <>
-                  <Button onClick={() => openGrant()}>Grant permission</Button>
-                  <Button kind="secondary" onClick={openDelegation}>Allow delegation</Button>
-                </>
-              )}
-            </div>
-          )
-        }
-      >
+    <div className="team-detail">
+      <button className="text-btn" onClick={()=>setSelected("")}>Back to team</button>
+      <Panel title={account?.name || "Member access"} subtitle={account?.email}
+        action={detail?.member.active && canAssign && assignableRoles.length > 0 &&
+          <Button icon="plus" onClick={assign}>Assign role</Button>}>
         {err && <div className="error">{err}</div>}
         {!detail?.member && !err && (
           <div className="empty">{selected ? "Loading access…" : "No member selected."}</div>
         )}
         {detail?.member && (
           <>
-            <h3 className="section-title">Role assignments</h3>
-            <Table
-              rows={detail.assignments || []}
+            <div className="team-tools">
+              <Pill value={detail.member.active ? "ACTIVE" : "INACTIVE"} />
+              {account && manageAccount(account)}
+            </div>
+            {canAssign && detail.member.active && !assignableRoles.length &&
+              <p className="team-hint">No assignable roles are available. Ask an administrator to create a role or check your access.</p>}
+            {detail.workspace_block && <p className="team-hint">{detail.workspace_block}</p>}
+            <h3 className="section-title">Assigned roles</h3>
+            <Table compact
+              empty="No roles assigned in this view." rows={detail.assignments || []}
               columns={[
                 ["Role", "role"],
-                ["Scope", "hotel"],
+                ["Hotel", "hotel"],
                 [
                   "Type",
                   (r) => (r.system_role ? "Protected" : "Custom"),
@@ -303,6 +271,12 @@ export function UserAccess({
                 ],
               ]}
             />
+            <details className="team-more">
+              <summary>Advanced permissions and delegation</summary>
+              {canManageDelegation && detail.member.active && <div className="row-actions">
+                <Button kind="secondary" onClick={()=>openGrant()}>Grant permission</Button>
+                <Button kind="secondary" onClick={openDelegation}>Allow delegation</Button>
+              </div>}
             <div className="row-actions">
               <h3 className="section-title">Additional grants</h3>
               {resetGroups.map((group) => (
@@ -315,11 +289,11 @@ export function UserAccess({
                 </Button>
               ))}
             </div>
-            <Table
+            <Table compact
               rows={grants}
               columns={[
                 ["Permission", "permission_code"],
-                ["Scope", "hotel"],
+                ["Hotel", "hotel"],
                 ["Granted by", "granted_by"],
                 ["Reason", "reason"],
                 [
@@ -348,12 +322,12 @@ export function UserAccess({
             {(canManageDelegation || delegations.length > 0) && (
               <>
                 <h3 className="section-title">Access delegation</h3>
-                <Table
+                <Table compact
                   rows={delegations}
                   columns={[
                     ["Recipient", "recipient"],
                     ["Permission", "permission_code"],
-                    ["Scope", "hotel"],
+                    ["Hotel", "hotel"],
                     ["Allowed action", "action"],
                     [
                       "Action",
@@ -383,11 +357,12 @@ export function UserAccess({
                 />
               </>
             )}
-            <h3 className="section-title">Effective access</h3>
+            </details>
+            <details className="team-more"><summary>What this person can do at {hotelName} ({effectiveCodes.length})</summary>
             {!effectiveCodes.length ? (
               <div className="empty">{detail.workspace_block || "No effective permissions at this scope."}</div>
             ) : (
-              <Table
+              <Table compact
                 rows={[...effectiveCodes].sort().map((code) => ({
                   code,
                   sources: (effective[code] || [])
@@ -395,17 +370,18 @@ export function UserAccess({
                     .join(" · "),
                 }))}
                 columns={[
-                  ["Permission", "code"],
+                  ["Permission", r=> permissions.find(p=>p.code===r.code)?.title || r.code],
                   ["Sources", "sources"],
                 ]}
               />
             )}
-            <h3 className="section-title">Preview access (read only)</h3>
+            </details>
+            <details className="team-more"><summary>Preview menus and actions</summary>
             <p className="muted">
               Navigation and operation capability for this member. Preview does
               not sign in as them and cannot run their actions.
             </p>
-            <Table
+            <Table compact
               rows={detail.preview_menus || []}
               columns={[
                 ["Menu", "title"],
@@ -414,7 +390,7 @@ export function UserAccess({
                 ["Reason", "reason"],
               ]}
             />
-            <Table
+            <Table compact
               rows={detail.preview_ops || []}
               columns={[
                 ["Operation", "operation"],
@@ -426,6 +402,7 @@ export function UserAccess({
                 ["Reason", "reason"],
               ]}
             />
+            </details>
           </>
         )}
       </Panel>

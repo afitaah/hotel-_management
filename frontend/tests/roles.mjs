@@ -1,0 +1,269 @@
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { createServer } from "vite";
+const { chromium } = createRequire(import.meta.url)("playwright-core");
+const users = JSON.parse(readFileSync(0, "utf8"));
+const server = await createServer({server:{port:5197,open:false,strictPort:false,watch:null,hmr:false}});
+await server.listen();
+const failures = [];
+let browser;
+try {
+  browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || "msedge"});
+  users.newOwner = ["new-owner@demo.local", users.manager[1]];
+  for (const role of ["platform","newOwner","owner","desk","cashier","manager","housekeeping","auditor"]) {
+    const [email,password] = users[role];
+    const page = await browser.newPage({viewport:{width:1366,height:800}});
+    page.setDefaultTimeout(5000);
+    page.on("pageerror", e => failures.push([role, e.message]));
+    page.on("response", r => {
+      if (r.status() >= 400 && r.url().includes("/api/"))
+        failures.push([role,new URL(r.url()).pathname,r.status()]);
+    });
+    try {
+      await page.goto(server.resolvedUrls.local[0]);
+      await page.getByLabel("Email address").fill(email);
+      await page.getByLabel("Password",{exact:true}).fill(password);
+      await page.getByRole("button",{name:"Sign in",exact:true}).click();
+      await page.locator("nav button").first().waitFor();
+      if (role === "owner") {
+        await page.getByLabel("Hotel",{exact:true}).selectOption({label:"Royal Hotel Jigjiga"});
+        await page.getByRole("heading",{name:"Royal Hotel Jigjiga",exact:true}).waitFor();
+      }
+      const menu = await page.locator("nav button").allTextContents();
+      if (role === "desk") menu.unshift(menu.splice(menu.indexOf("Guests"),1)[0]);
+      console.log(role, menu.join(", "));
+      const button = name => page.getByRole("button",{name,exact:true});
+      const dialog = page.getByRole("dialog");
+      const fill = (name,value) => dialog.getByLabel(name).fill(value);
+      const submit = async () => {
+        await dialog.locator("button[type=submit]").click();
+        await dialog.waitFor({state:"hidden"});
+        await page.waitForLoadState("networkidle");
+      };
+      if (!["owner","platform"].includes(role)) assert(!menu.includes("Administration"));
+      for (const title of menu) {
+        await page.locator("nav").getByRole("button",{name:title.trim(),exact:true}).first().click();
+        await page.waitForLoadState("networkidle");
+        await page.locator(".loading-line").first().waitFor({state:"hidden"});
+        const error = await page.locator(".error:visible").allTextContents();
+        if (error.length) failures.push([role,title,error]);
+        for (const width of [390, 700, 1366]) {
+          await page.setViewportSize({width,height:800});
+          const excess = await page.evaluate(()=>document.documentElement.scrollWidth - innerWidth);
+          if (excess > 2) failures.push([role,title,width,excess,await page.evaluate(()=>
+            Array.from(document.querySelectorAll("main *")).filter(e=>e.getBoundingClientRect().right>innerWidth)
+              .slice(0,4).map(e=>e.className))]);
+        }
+        const screen = new URL(page.url()).pathname;
+        if (screen === "/settings" || screen === "/reports") {
+          const tabs = page.locator(screen === "/settings" ? ".settings-tabs button" : ".report-tabs button");
+          assert(await tabs.count() > 0);
+          for (const item of await tabs.all()) {
+            await item.click();
+            await page.waitForLoadState("networkidle");
+            assert.deepEqual(await page.locator(".error:visible").allTextContents(),[]);
+          }
+        }
+        if (screen === "/settings" && role === "owner") {
+          await page.setViewportSize({width:700,height:640});
+          await button("Roles").click();
+          await button("Create role").click();
+          await fill("Role title","Lobby viewer");
+          await fill("Find permissions","dashboard");
+          await dialog.getByLabel("View dashboard").check();
+          await submit();
+          await page.getByText("Lobby viewer",{exact:true}).waitFor();
+          await button("Team").click();
+          await button("Add member").click();
+          await fill("Full name","Test employee");
+          await fill("Email","employee@demo.local");
+          await fill("Temporary password",users.manager[1]);
+          await submit();
+          await button("Assign role").waitFor();
+          await button("Back to team").click();
+          await page.getByLabel("Search team").fill("employee@demo.local");
+          await button("Manage access").click();
+          await button("Assign role").click();
+          await page.setViewportSize({width:390,height:760});
+          const pick = async (name,text) => {
+            await dialog.getByRole("combobox",{name,exact:true}).fill(text);
+            await dialog.getByRole("option",{name:text,exact:true}).click();
+          };
+          await pick("Role","Lobby viewer");
+          await pick("Hotel","All hotels");
+          assert(await dialog.locator("button[type=submit]").isDisabled());
+          await pick("Hotel","Royal Hotel Jigjiga");
+          assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+          await submit();
+          await page.locator(".team-detail tbody").getByText("Lobby viewer",{exact:true}).waitFor();
+          await button("Assign role").click();
+          await pick("Role","Lobby viewer");
+          assert(await dialog.locator("button[type=submit]").isDisabled());
+          await button("Cancel").click();
+          await page.getByText(/What this person can do/).click();
+          await page.getByText("View dashboard",{exact:true}).first().waitFor();
+          await button("Revoke").click();
+          await button("Confirm").click();
+          await page.getByText("No roles assigned in this view.").waitFor();
+          await button("Back to team").click();
+          await button("No role").click();
+          await page.getByText("Test employee",{exact:true}).waitFor();
+          await page.setViewportSize({width:1366,height:800});
+          console.log("PASS role creation, team search, hotel scope, duplicate prevention, preview and removal");
+        }
+        if (screen === "/reservations" && role === "auditor") {
+          assert.equal(await page.locator(".compact-table tbody tr").count(),2);
+          await button("Due Today").click();
+          assert.equal(await page.locator(".compact-table tbody tr").count(),0);
+          await button("Overdue").click();
+          assert.equal(await page.locator(".compact-table tbody tr").count(),0);
+        }
+        if (role === "cashier" && screen === "/reservations") assert.equal(await button("Check out").count(),0);
+        if (role === "platform") {
+          await button("Services").click();
+          await page.getByRole("heading",{name:"Billing",exact:true}).waitFor();
+          await page.setViewportSize({width:390,height:720});
+          assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+          await page.getByRole("button",{name:/Coming soon/}).click();
+          await page.getByRole("heading",{name:"Accounting",exact:true}).waitFor();
+          await button("Back to businesses").click();
+          await page.setViewportSize({width:700,height:650});
+          assert.equal(await page.getByLabel("Operating country").count(),0);
+          await button("Register Business").click();
+          await dialog.getByText(/Billing currency ETB/).waitFor();
+          assert.doesNotMatch(await dialog.innerText(),/country|Somalia|Mogadishu|SOS/i);
+          await fill("First hotel tax","0");
+          await fill("Company name","Browser Hotel Group");
+          await fill("Business code","BROWSER01");
+          await fill("First hotel name","Browser Inn");
+          await button("Continue").click();
+          await fill("Owner name","Browser Owner");
+          await fill("Owner email",users.newOwner[0]);
+          await fill("Temporary password",users.newOwner[1]);
+          await button("Continue").click();
+          await submit();
+          await page.getByText("Browser Hotel Group",{exact:true}).first().waitFor();
+          await button("Business services").click();
+          await page.getByText("Laundry",{exact:true}).first().waitFor();
+          await button("Continue setup").click();
+          assert(await button("Enter hotel").isDisabled());
+          await button("Other").click();
+          assert(await button("Enter hotel").isDisabled());
+          await button("Initial setup").click();
+          await button("Enter hotel").click();
+          await button("Exit hotel").waitFor();
+          await button("Room type").click();
+          await fill("Type name","First suite");
+          await fill("Nightly rate","2700");
+          await submit();
+          await button("Add multiple rooms").click();
+          await fill("Room numbers","401, 402, 403");
+          await dialog.locator("select").selectOption({label:"First suite"});
+          await submit();
+          await page.getByRole("heading",{name:"403",exact:true}).waitFor();
+          await button("Exit hotel").click();
+          await page.getByLabel("Search businesses").fill("BROWSER01");
+          await page.locator(".setup-needed").filter({hasText:"Assign booking access"}).waitFor();
+          await button("Activity history").click();
+          await page.getByText("management.enter",{exact:true}).waitFor();
+          await page.getByText("management.exit",{exact:true}).waitFor();
+          await page.setViewportSize({width:1366,height:800});
+          console.log("PASS platform services, guided registration, hotel selection, reason, exit and history");
+        }
+        if (screen === "/rates" && role === "owner") {
+          await button("Import CSV").click();
+          const download = async name => {
+            const pending = page.waitForEvent("download");
+            await button(name).click();
+            return readFileSync(await (await pending).path(), "utf8");
+          };
+          const template = await download("Download template");
+          assert.match(template, /Standard,,[0-9]{4}-/);
+          const sample = await download("Download demo CSV");
+          assert.match(sample, /,2800,/);
+          await dialog.locator("input[type=file]").setInputFiles({
+            name:"edited.csv", mimeType:"text/csv", buffer:Buffer.from(sample.replace(",2500,", ",2710,")),
+          });
+          await button("Validate & preview").click();
+          const reason = dialog.getByLabel(/Reason for changing/);
+          await reason.pressSequentially("Browser test");
+          await button("Review changes").click();
+          await dialog.getByText("Browser test",{exact:false}).first().waitFor();
+          await button("Confirm import").click();
+          await dialog.waitFor({state:"hidden"});
+          await page.getByText("edited.csv",{exact:true}).first().waitFor();
+        }
+        if (screen === "/rooms" && role === "newOwner") {
+          await page.getByRole("heading",{name:"403",exact:true}).waitFor();
+          assert.equal(await button("Add room").count(),0);
+        }
+        if (screen === "/rooms" && role === "owner") {
+          await button("Room type").click();
+          await fill("Type name","Browser Suite");
+          await fill("Nightly rate","4100");
+          await submit();
+          await button("Add room").click();
+          await fill("Room number","B301");
+          await dialog.locator("select").selectOption({label:"Browser Suite"});
+          await submit();
+          await page.getByText("B301",{exact:true}).first().waitFor();
+        }
+        if (screen === "/guests" && role === "desk") {
+          await button("New guest").click();
+          await fill("Full name","Browser Guest");
+          await fill("Mobile number","0912345678");
+          await submit();
+          await page.getByText("Browser Guest",{exact:true}).first().waitFor();
+        }
+        if (screen === "/reservations" && role === "desk") {
+          await button("Check in").click();
+          await submit();
+          await button("Check out").waitFor();
+          await button("New reservation").click();
+          for (const [name,query] of [["Available room","B301"],["Guest","Browser Guest"]]) {
+            await dialog.getByRole("combobox",{name,exact:true}).fill(query);
+            await dialog.getByRole("option").filter({hasText:query}).first().click();
+          }
+          await submit();
+          await page.locator("tbody").getByText("B301",{exact:true}).first().waitFor();
+        }
+        if (screen === "/folios" && role === "cashier") {
+          await button("Payment").click();
+          await dialog.getByRole("checkbox").check();
+          await submit();
+          await button("Payment").waitFor({state:"hidden"});
+          await page.locator(".loading-line").waitFor({state:"hidden"});
+          assert.equal(await button("Payment").count(),0);
+        }
+        if (screen === "/reservations" && role === "manager") {
+          await button("Check out").click();
+          await fill("Reason for early departure","Guest leaving today");
+          await submit();
+          await page.locator("tbody").getByText("Checked Out",{exact:true}).waitFor();
+        }
+        if (screen === "/housekeeping" && role === "housekeeping") {
+          await button("Assign").click();
+          await dialog.getByLabel("Assignee").selectOption({label:"Housekeeping"});
+          await submit();
+          await page.locator("tbody").getByText("Housekeeping",{exact:true}).waitFor();
+          await button("Start cleaning").click();
+          await button("Mark clean").click();
+          await page.locator("tbody").getByText("Done",{exact:true}).waitFor();
+        }
+        if (screen === "/night-audit") {
+          assert.equal(await button("Close business date").count(),role === "manager" ? 0 : 1);
+          if (role === "auditor") assert(await button("Close business date").isDisabled());
+        }
+      }
+    } catch (e) {
+      console.log("Browser failure",role,e.message.slice(0,320));
+      failures.push([role,page.url(), e.message.slice(0,240),await page.locator(".error").allTextContents()]);
+    } finally { await page.close(); }
+  }
+  console.log(JSON.stringify(failures));
+  assert.equal(failures.length,0);
+} finally {
+  await browser?.close();
+  await server.close();
+}

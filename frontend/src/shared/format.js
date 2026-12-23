@@ -1,4 +1,4 @@
-export const money = (n, c = "ETB") =>
+export const money = (n, c = "") =>
   `${c} ${Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const pretty = (s) =>
   String(s ?? "")
@@ -16,7 +16,7 @@ export const datesOverlap = (aStart, aEnd, bStart, bEnd) =>
   !!aStart && !!aEnd && !!bStart && !!bEnd && aStart < bEnd && bStart < aEnd;
 export const availableRooms = (rooms, reservations, arrival, departure) =>
   (rooms || []).filter((room) => {
-    if (!room.active) return false;
+    if (!room.active || room.occupancy === "OCCUPIED") return false;
     if (!arrival || !departure || departure <= arrival) return true;
     return !(reservations || []).some(
       (res) =>

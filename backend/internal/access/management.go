@@ -25,7 +25,7 @@ const (
 
 // Configuration allowlist: hotel/org setup without day-to-day guest ops.
 var managementConfigAllowlist = map[string]bool{
-	"GET:context": true, "GET:dashboard": true, "GET:settings": true, "GET:user-access": true,
+	"GET:context": true, "GET:dashboard": true, "GET:reports": true, "GET:settings": true, "GET:user-access": true,
 	"GET:rooms": true, "GET:room-types": true, "GET:rates": true, "GET:available-rooms": true,
 	"GET:rate-history": true, "GET:rate-imports": true, "GET:rates-template": true, "GET:rates-import-errors": true,
 	"POST:hotel": true, "POST:rooms": true, "POST:room-types": true, "POST:rates": true, "POST:room-ready": true,
@@ -44,9 +44,9 @@ var managementDelegationAllowlist = map[string]bool{
 
 // Operational allowlist: guest/stay/folio day-to-day work (no refund/reverse/night close by default).
 var managementOpsAllowlist = map[string]bool{
-	"GET:context": true, "GET:dashboard": true,
+	"GET:context": true, "GET:dashboard": true, "GET:reports": true,
 	"GET:rooms": true, "GET:room-types": true, "GET:rates": true, "GET:available-rooms": true,
-	"GET:guests": true, "GET:reservations": true, "GET:folios": true, "GET:folio-entries": true,
+	"GET:guests": true, "GET:reservations": true, "GET:stay-history": true, "GET:folios": true, "GET:folio-entries": true,
 	"GET:housekeeping": true, "GET:staff": true, "GET:night-audit": true,
 	"POST:guests": true, "POST:reservations": true, "POST:cancel": true, "POST:no-show": true,
 	"POST:check-in": true, "POST:check-out": true, "POST:charge": true, "POST:payment": true,

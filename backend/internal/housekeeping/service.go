@@ -33,7 +33,7 @@ func GetHousekeeping(c context.Context, x pgx.Tx, s access.Scope, op string, b r
 }
 
 func GetStaff(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
-	return database.List(c, x, sqlGetStaffSelect, s.Tenant)
+	return database.List(c, x, sqlGetStaffSelect, s.Tenant, s.Hotel)
 }
 
 func PostHousekeeping(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {

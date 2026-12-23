@@ -37,6 +37,7 @@ type endpoint struct {
 
 var endpoints = map[string]endpoint{
 	"GET:context":   {run: navigation.GetContext},
+	"GET:reports":   {permission: "dashboard.view", run: dashboard.GetReport},
 	"GET:dashboard": {permission: "dashboard.view", run: dashboard.GetDashboard},
 	"GET:rooms":     {permission: "rooms.view", run: rooms.GetRooms},
 	"GET:room-types": {anyOf: []string{
@@ -68,6 +69,10 @@ var endpoints = map[string]endpoint{
 	"POST:reservations":           {permission: "reservations.create", run: reservations.PostReservations},
 	"POST:cancel":                 {permission: "reservations.cancel", run: reservations.PostCancel},
 	"POST:no-show":                {permission: "reservations.cancel", run: reservations.PostCancel},
+	"GET:stay-history":            {permission: "reservations.view", run: reservations.StayHistory},
+	"POST:stay-type":              {permission: "stays.extend", run: reservations.ChangeStayType},
+	"GET:extension-quote":         {permission: "stays.extend", run: reservations.Extension},
+	"POST:extend-stay":            {permission: "stays.extend", run: reservations.Extension},
 	"POST:check-in":               {permission: "stays.check_in", run: reservations.PostCheckIn},
 	"POST:check-out":              {permission: "stays.check_out", run: reservations.PostCheckOut},
 	"GET:folios":                  {permission: "folios.view", run: billing.GetFolios},
@@ -80,6 +85,8 @@ var endpoints = map[string]endpoint{
 	"GET:housekeeping":            {permission: "housekeeping.view", run: housekeeping.GetHousekeeping},
 	"GET:staff":                   {permission: "housekeeping.view", run: housekeeping.GetStaff},
 	"POST:housekeeping":           {permission: "housekeeping.manage", run: housekeeping.PostHousekeeping},
+	"GET:empty-days":              {permission: "night_audit.close", run: nightaudit.EmptyDays},
+	"POST:close-empty-days":       {permission: "night_audit.close", run: nightaudit.EmptyDays},
 	"GET:night-audit":             {permission: "night_audit.view", run: nightaudit.GetNightAudit},
 	"POST:night-audit":            {permission: "night_audit.close", run: nightaudit.PostNightAudit},
 	"GET:audit":                   {permission: "audit.view", run: audit.GetAudit},

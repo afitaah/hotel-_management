@@ -1,39 +1,58 @@
 import React, { useState } from "react";
 import { Button, PageHead, Panel, Table, fields, opts } from "../../shared/ui";
 import { money, nextDate, pretty } from "../../shared/format";
+import { periodRange } from "../dashboard/reportTypes";
 import { useData } from "../../shared/useData";
-import { TariffImport, downloadTariffCsv } from "./TariffImport";
+import { TariffExample, TariffImport, downloadTariffCsv } from "./TariffImport";
 
-const rateField = ["rate", "Nightly rate", "number", undefined, true, { min: 0, step: 0.01 }];
+function complimentary(data, update) {
+  if (data.rate === "" || Number(data.rate) !== 0) return null;
+  return <label className="wide check-label">
+    <input type="checkbox" required checked={!!data.approve_zero}
+      onChange={e => update("approve_zero",e.target.checked)} />
+    I approve a free night for all new bookings of this room type on the selected date.
+  </label>;
+}
 const reasonField = ["reason", "Reason", "text", undefined, true, { placeholder: "Seasonal tariff update" }];
 const when = (row) => String(row.created_at || "").replace("T", " ").slice(0, 19);
 
-export function Rates({ list, has, open, mutate, c, loading, date, api, version }) {
+export function Rates({ list, has, open, mutate, c, loading, date, api, version, context }) {
+  const business = context?.info?.business_date;
+  const first = business > date ? business : date;
+  const canApprove = has("reservations.rate_override");
+  const rateField = ["rate", "Nightly rate", "number", undefined, true,
+    { min: canApprove ? 0 : 0.01, step: 0.01 }];
   const types = list("room-types").filter((type) => type.active !== false);
   const canCreate = has("rates.create");
   const canUpdate = has("rates.update");
   const canImport = has("rates.import");
   const [importOpen, setImportOpen] = useState(false);
-  const [from, setFrom] = useState("");
+  const [selection, setFrom] = useState(null);
+  const from = selection ?? date;
+  const [period, setPeriod] = useState("Month");
   const [downloadError, setDownloadError] = useState("");
-  const rangeOp = from && from !== date ? "rates?from=" + encodeURIComponent(from) : "";
-  const calendar = useData(api, rangeOp ? [rangeOp] : [], version);
-  const upcoming = rangeOp ? calendar.data[rangeOp] || [] : list("rates");
+  const [start, end] = periodRange(period, from?.length === 10 ? from : date);
+  const days = 1 + (Date.parse(end) - Date.parse(start)) / 86400000;
+  const rangeOp = "rates?" + new URLSearchParams({from:start, days});
+  const calendar = useData(api, [rangeOp], version);
+  const upcoming = calendar.data[rangeOp] || [];
+  const byType = new Map(types.map(t => [t.id,t]));
+  const todayRates = new Map(list("rates").filter(r => r.stay_date === date).map(r => [r.type_id,r.rate]));
 
-  const schedule = () =>
+  const schedule = (typeID = "") =>
     open(
       "Schedule rates",
       "The end date is the first night outside the schedule. Leave it blank to set just one night.",
       fields(
         ["type_id", "Room type", "text", opts(types)],
-        ["effective_from", "Start date", "date", undefined, true, { min: date }],
-        ["effective_to", "End date (optional)", "date", undefined, false, { min: date && nextDate(date) }],
+        ["effective_from", "Start date", "date", undefined, true, { min: first }],
+        ["effective_to", "End date (optional)", "date", undefined, false, { min: first && nextDate(first) }],
         rateField,
         reasonField,
       ),
-      { effective_from: from || date },
+      { type_id: typeID, effective_from: from > first ? from : first },
       "rates",
-      "Save schedule",
+      "Save schedule", false, canApprove ? complimentary : undefined,
     );
 
   const editRate = (row) =>
@@ -43,7 +62,7 @@ export function Rates({ list, has, open, mutate, c, loading, date, api, version 
       fields(rateField, reasonField),
       { type_id: row.type_id, stay_date: row.stay_date, rate: row.rate, expected_version: row.version },
       "rates",
-      "Save rate",
+      "Save rate", false, canApprove ? complimentary : undefined,
     );
 
   const retireRate = (row) =>
@@ -68,15 +87,16 @@ export function Rates({ list, has, open, mutate, c, loading, date, api, version 
   const calendarColumns = [
     ["Room type", "type_name"],
     ["Stay date", "stay_date"],
-    ["Nightly rate", (row) => money(row.rate, c)],
+    ["Base rate", row => byType.has(row.type_id) ? money(byType.get(row.type_id).rate,c) : "Inactive"],
+    ["Special rate", row => money(row.rate, c)],
   ];
   if (canUpdate) {
     calendarColumns.push(["Actions", (row) => (
       <div className="row-actions">
-        {row.stay_date >= date && types.some((type) => type.id === row.type_id) && (
+        {row.stay_date >= first && types.some((type) => type.id === row.type_id) && (
           <Button kind="secondary" onClick={() => editRate(row)}>Edit</Button>
         )}
-        {row.stay_date > date && (
+        {row.stay_date > first && (
           <Button kind="secondary" onClick={() => retireRate(row)}>Retire</Button>
         )}
       </div>
@@ -107,49 +127,61 @@ export function Rates({ list, has, open, mutate, c, loading, date, api, version 
       <PageHead
         eyebrow="FRONT OFFICE / PRICING"
         title="Tariffs"
-        description="Manage nightly rates for new bookings. Existing bookings keep their agreed prices."
+        description={canImport
+          ? "Schedule one room type or import a CSV for several prices. Existing bookings keep their prices."
+          : canCreate || canUpdate
+            ? "Schedule one room type at a time. Ask an administrator for tariff import access to upload a CSV."
+            : "View nightly prices for new bookings. Existing bookings keep their prices."}
         action={
           (canImport || canCreate || canUpdate) && (
             <div className="row-actions">
-              {canImport && <Button kind="secondary" onClick={() => setImportOpen(true)}>Import CSV</Button>}
+              {!canImport && <Button kind="secondary" onClick={() => setImportOpen(true)}>CSV example</Button>}
+              {canImport && <Button kind="secondary" disabled={!types.length} onClick={() => setImportOpen(true)}>Import CSV</Button>}
               {(canCreate || canUpdate) && (
-                <Button icon="plus" disabled={!types.length} onClick={schedule}>Schedule rates</Button>
+                <Button icon="plus" disabled={!types.length} onClick={() => schedule()}>Schedule rates</Button>
               )}
             </div>
           )
         }
       />
-      <Panel
-        title="Dated rates"
-        subtitle="Shows 30 nights starting on the selected date."
-        action={
-          <label className="field">
-            Show from
-            <input type="date" min={date} value={from || date || ""} onChange={(event) => setFrom(event.target.value)} />
-          </label>
-        }
-      >
-        {rangeOp && calendar.error && <p className="error" role="alert">{calendar.error}</p>}
-        <Table
-          loading={rangeOp ? calendar.loading || (!calendar.data[rangeOp] && !calendar.error) : loading}
-          rows={upcoming}
-          columns={calendarColumns}
-          empty="No dated rates in this period."
-        />
-      </Panel>
-      <Panel title="Base room rates" subtitle="Used for nights without a dated rate.">
-        <Table
+      <Panel title="Today by room type" subtitle={date + " / New bookings only. Existing stays keep their agreed rates."}>
+        <Table compact
           loading={loading}
           rows={types}
+          empty="Add an active room type in Rooms before setting prices."
           columns={[
             ["Room type", "name"],
             ["Capacity", "capacity"],
-            ["Base rate", (row) => money(row.rate, c)],
+            ["Base rate", row => money(row.rate, c)],
+            ["Today", row => money(todayRates.get(row.id) ?? row.rate, c)],
+            ["Price source", row => todayRates.has(row.id) ? "Special rate" : "Base rate"],
+            ...(canCreate || canUpdate ? [["Action", row =>
+              <Button kind="secondary" onClick={() => schedule(row.id)}>Set price</Button>]] : []),
           ]}
         />
       </Panel>
+      <Panel
+        title="Special rates"
+        subtitle={start + " to " + end + ". Dates without a special rate use the base rate."}
+        action={<div className="tariff-window">
+          <div className="report-period">{["Month","Year"].map(p =>
+            <button key={p} aria-pressed={period === p} onClick={() => setPeriod(p)}>{p}</button>)}</div>
+          <label className="field">Date in period
+            <input type="date" value={from} onChange={e => setFrom(e.target.value)} />
+          </label>
+          <button className="text-btn" onClick={() => setFrom(null)}>Today</button>
+        </div>}
+      >
+        {calendar.error && <p className="error" role="alert">{calendar.error}</p>}
+        <Table compact
+          loading={calendar.loading || (!calendar.data[rangeOp] && !calendar.error)}
+          rows={upcoming}
+          columns={calendarColumns}
+          empty="No special rates in this period. Base prices apply."
+        />
+      </Panel>
       <Panel title="Price history" subtitle="Recent changes for this property.">
-        <Table
+        <Table compact
           loading={loading}
           rows={list("rate-history")}
           columns={[
@@ -167,11 +199,12 @@ export function Rates({ list, has, open, mutate, c, loading, date, api, version 
       {(canImport || has("rates.view")) && (
         <Panel title="Import history">
           {downloadError && <p className="error" role="alert">{downloadError}</p>}
-          <Table loading={loading} rows={list("rate-imports")} columns={importColumns} />
+          <Table compact loading={loading} rows={list("rate-imports")} columns={importColumns} />
         </Panel>
       )}
+      {importOpen && !canImport && <TariffExample currency={c} first={first} close={() => setImportOpen(false)} />}
       {importOpen && canImport && (
-        <TariffImport api={api} mutate={mutate} currency={c} close={() => setImportOpen(false)} />
+        <TariffImport types={types} first={first} api={api} mutate={mutate} currency={c} close={() => setImportOpen(false)} />
       )}
     </>
   );

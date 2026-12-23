@@ -208,7 +208,7 @@ func auditTarget(c context.Context, x pgx.Tx, tenant, hotel, op string, b reques
 				return ref
 			}
 		}
-	case "check-in", "check-out", "cancel", "no-show":
+	case "stay-type", "extend-stay", "check-in", "check-out", "cancel", "no-show":
 		if ref := lookupReservationRef(c, x, tenant, hotel, b.S("id")); ref != "" {
 			return ref
 		}
@@ -260,7 +260,7 @@ func auditTarget(c context.Context, x pgx.Tx, tenant, hotel, op string, b reques
 			return name
 		}
 		return "Tariff import"
-	case "night-audit":
+	case "night-audit", "close-empty-days":
 		if d := b.S("date"); d != "" {
 			return d
 		}

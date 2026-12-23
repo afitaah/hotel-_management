@@ -1,7 +1,7 @@
 package auth
 
 // SQL statements for this domain. Parameters are bound through pgx.
-const sqlIdentitySelect = `SELECT u.id::text,u.name,u.platform_admin FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND s.last_seen_at>now()-interval '30 minutes' AND s.created_at>now()-interval '8 hours' AND u.active`
+const sqlIdentitySelect = `SELECT u.id::text,u.name,u.platform_admin,u.must_change_password FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND s.last_seen_at>now()-interval '30 minutes' AND s.created_at>now()-interval '8 hours' AND u.active`
 
 const sqlIdentityTouch = `UPDATE sessions SET last_seen_at=now() WHERE token_hash=$1 AND expires_at>now() AND last_seen_at>now()-interval '30 minutes' AND created_at>now()-interval '8 hours'`
 
@@ -11,7 +11,7 @@ FOR NO KEY UPDATE`
 
 const sqlLoginInsert = `INSERT INTO sessions(token_hash,user_id,expires_at,last_seen_at,created_at) VALUES($1,$2,now()+interval '8 hours',now(),now())`
 
-const sqlWorkspacesSelect = `SELECT t.id::text,t.name FROM memberships m JOIN tenants t ON t.id=m.tenant_id WHERE m.user_id=$1 AND m.active AND t.active ORDER BY t.name`
+const sqlWorkspacesSelect = `SELECT t.id::text,t.name FROM memberships m JOIN users u ON u.id=m.user_id JOIN tenants t ON t.id=m.tenant_id AND (u.platform_country IS NULL OR u.platform_country=t.country) WHERE m.user_id=$1 AND m.active AND t.active ORDER BY t.name`
 
 const sqlWorkspacesSelect2 = `SELECT h.id,h.name,h.code FROM hotels h WHERE h.tenant_id=$1 AND h.active AND EXISTS(SELECT 1 FROM assignments a WHERE a.tenant_id=h.tenant_id AND a.user_id=$2 AND (a.hotel_id IS NULL OR a.hotel_id=h.id)) ORDER BY h.name`
 

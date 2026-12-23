@@ -1,342 +1,121 @@
-import React, { useState } from "react";
-import {
-  Button,
-  PageHead,
-  Metric,
-  Panel,
-  Table,
-  Pill,
-  fields,
-} from "../../shared/ui";
-import { useData } from "../../shared/useData";
-import { ModuleRegistry } from "./ModuleRegistry";
+import React,{useState} from "react";
+import {Button,PageHead,Panel,Metric,Pill} from "../../shared/ui";
+import {useData} from "../../shared/useData";
+import {ModuleRegistry} from "./ModuleRegistry";
+import {Registration} from "./Registration";
+import {Activity,BusinessServices,HotelAccess,needsSetup} from "./HotelAccess";
+import "./platform.css";
 
-export function Platform({
-  api,
-  version,
-  open,
-  action,
-  ask,
-  onManageBusiness,
-}) {
-  const { data, error, loading } = useData(api, ["tenants"], version);
-  const [showRegistry, setShowRegistry] = useState(false);
-  const [showSmoke, setShowSmoke] = useState(false);
-  const [detail, setDetail] = useState(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailErr, setDetailErr] = useState("");
-  const [enterHotel, setEnterHotel] = useState("");
-  const [enterReason, setEnterReason] = useState("");
-  const [enterBusy, setEnterBusy] = useState(false);
-  const rows = (data.tenants || []).filter((r) => showSmoke || !r.smoke_test);
-  const smokeCount = (data.tenants || []).filter((r) => r.smoke_test).length;
+export function platformSummary(rows) {
+  const real=rows.filter(r=>!r.smoke_test);
+  const active=real.filter(r=>r.active);
+  const hotels=active.flatMap(r=>r.hotels.filter(h=>h.active));
+  return {real,hotels,users:active.reduce((n,r)=>n+r.user_count,0),pending:hotels.filter(needsSetup).length};
+}
 
-  const openDetails = async (row) => {
-    setDetailErr("");
-    setDetailLoading(true);
-    setEnterReason("");
-    setEnterHotel("");
-    try {
-      const result = await api("business-detail", { id: row.id });
-      const hotels = result.hotels || [];
-      setDetail({
-        tenant: typeof result.tenant === "string" ? JSON.parse(result.tenant) : result.tenant,
-        hotels,
-        modules: result.modules || [],
-        canManageEntitlements: result.can_manage_entitlements,
-        raw: row,
-      });
-      const firstActive = hotels.find((h) => h.active) || hotels[0];
-      setEnterHotel(firstActive?.id || "");
-    } catch (e) {
-      setDetailErr(e.message);
-      setDetail(null);
-    } finally {
-      setDetailLoading(false);
-    }
-  };
-
-  const enterWorkspace = async () => {
-    if (!detail?.tenant?.id || !enterHotel) return;
-    setEnterBusy(true);
-    setDetailErr("");
-    try {
-      await onManageBusiness({
-        tenant_id: detail.tenant.id,
-        hotel_id: enterHotel,
-        reason: enterReason,
-      });
-    } catch (e) {
-      setDetailErr(e.message);
-    } finally {
-      setEnterBusy(false);
-    }
-  };
-
-  if (showRegistry) {
-    return <ModuleRegistry api={api} version={version} open={open} onBack={() => setShowRegistry(false)} />;
+export function Platform({api,version,open,ask,onManageBusiness,refresh}) {
+  const {data,loading,error}=useData(api,["overview"],version);
+  const info=data.overview || {};
+  const rows=info.businesses || [];
+  const {real,hotels,users,pending}=platformSummary(rows);
+  const [view,setView]=useState("Businesses");
+  const [query,search]=useState("");
+  const [filter,choose]=useState("All");
+  const [register,show]=useState(false);
+  const [entry,enter]=useState(null);
+  const [selected,select]=useState({});
+  const [created,mark]=useState("");
+  const [failure,fail]=useState("");
+  const developer=view==="Developer tools";
+  const needle=query.trim().toLowerCase();
+  const matches=(...fields)=>fields.some(v=>v?.toLowerCase().includes(needle));
+  const visible=(developer?rows.filter(b=>b.smoke_test):real).filter(b=>
+    (filter==="All" || (filter==="Setup needed"?b.active && b.hotels.some(needsSetup):filter==="Active"?b.active:!b.active))
+    && (matches(b.name,b.code,b.owners) || b.hotels.some(h=>matches(h.name,h.code,h.owners))));
+  function navigate(next){
+    setView(next);choose("All");search("");select({});fail("");mark("");
   }
-
-  return (
-    <>
-      <PageHead
-        eyebrow="PLATFORM ADMINISTRATION"
-        title="Hotel Businesses"
-        description="Manage independent hotel companies and open an authorized hotel workspace."
-        action={
-          <div className="row-actions">
-            <Button kind="secondary" onClick={() => setShowRegistry(true)}>Module registry</Button>
-            <Button
-              icon="plus"
-              onClick={() =>
-                open(
-                  "Register Business",
-                  "Create a company, first hotel and owner account.",
-                  fields(
-                    ["tenant_name", "Company name"],
-                    ["code", "Business code"],
-                    ["hotel_name", "First hotel name"],
-                    ["name", "Owner name"],
-                    ["email", "Owner email", "email"],
-                    ["password", "Temporary password", "password"],
-                  ),
-                  {},
-                  "tenants",
-                  "Register business",
-                  true,
-                )
-              }
-            >
-              Register Business
-            </Button>
+  async function save(op,body){
+    const result=await api(op,body);
+    refresh();
+    return result;
+  }
+  async function status(b){
+    const label=b.active?"Suspend":"Activate";
+    if(!await ask(label+" "+b.name+"?",b.active?"This stops access to every hotel in this business. Existing records are kept.":"This restores access for authorized users."))return;
+    try {await save("status",{id:b.id,active:!b.active,reason:label+" business from Platform"});select({});}
+    catch(err){fail(err.message);}
+  }
+  if(view==="Services")return <ModuleRegistry {...{api,version,open}} onBack={()=>navigate("Businesses")}/>;
+  return <div className="platform-home">
+    <PageHead eyebrow="PLATFORM ADMINISTRATION" title={developer?"Test businesses":"Hotel businesses"}
+      description={developer?"Isolated from the overview totals. Changes here still affect stored test records.":"Select a hotel to manage it or continue setup."}
+      action={<div className="row-actions">{developer?<Button kind="secondary" onClick={()=>navigate("Businesses")}>Back to businesses</Button>:<>
+        <Button kind="secondary" onClick={()=>navigate("Services")}>Services</Button>
+        {info.manage && <Button icon="plus" onClick={()=>show(true)}>Register Business</Button>}
+      </>}</div>}/>
+    {loading && <div className="loading-line"/>}
+    {(error || failure) && <div className="error" role="alert">{error || failure}</div>}
+    {!developer && info.businesses && <div className="metrics">
+      <Metric t="Businesses" v={real.length} i="hotel" sub={real.filter(b=>b.active).length+" active · "+real.filter(b=>!b.active).length+" suspended"}/>
+      <Metric t="Active hotels" v={hotels.length} i="bed" sub="In active businesses"/>
+      <Metric t="Active memberships" v={users} i="users" sub="Counted per business"/>
+      <Metric t="Setup needed" v={pending} i="settings" sub="Hotels missing rooms or booking staff"/>
+    </div>}
+    {created && <p role="status" className="notice">Business registered. Check included services and choose Continue setup for the first hotel.</p>}
+    <div className="team-tools">
+      <input aria-label="Search businesses" type="search" placeholder="Search business, hotel, owner or code" value={query} onChange={e=>{mark("");search(e.target.value);}}/>
+      <div className="tabs">{["All","Active","Setup needed","Suspended"].map(f=>
+        <button key={f} className={filter===f?"active":""} aria-pressed={filter===f} onClick={()=>choose(f)}>{f}</button>)}</div>
+    </div>
+    {!visible.length && !loading && !error && <p className="empty">No matching businesses.</p>}
+    {visible.map(b=>{
+      const tab=selected.id===b.id?selected.tab:"";
+      const toggle=name=>select({id:b.id,tab:tab===name?"":name});
+      return <Panel key={b.id} title={b.name}
+        subtitle={[b.code,b.currency,b.hotel_count+" active hotels",b.owners && "Company owner · "+b.owners].filter(Boolean).join(" · ")}
+        action={<Pill value={b.active?"ACTIVE":"SUSPENDED"}/>}>
+        {b.hotels.filter(h=>(filter!=="Setup needed" || needsSetup(h)) &&
+          (matches(b.name,b.code,b.owners) || matches(h.name,h.code,h.owners))).map(h=><div className="platform-line" key={h.id}>
+          <div><b>{h.name}</b>
+            <small>{h.code} · {h.active?h.rooms+" rooms · Business date "+h.business_date:"Inactive · Reactivation only"}</small>
+            {h.owners && <small>Hotel owner access - {h.owners}</small>}
+            {b.active && needsSetup(h) && <small className="setup-needed">Next · {!h.types?"Create a room type":!h.rooms?"Add rooms":"Assign booking access"}</small>}
+            {b.active && h.active && <details className="setup-progress">
+              <summary>Setup checklist ({[h.types>0,h.rooms>0,h.booking_staff].filter(Boolean).length}/3)</summary>
+              <ul>
+                <li>{h.types? "Done - Room types and base rates" : "Create room types and nightly rates in Room board."}</li>
+                <li>{h.rooms? "Done - Active rooms" : "Add room numbers individually or in bulk."}</li>
+                <li>{h.booking_staff? "Done - Booking role assigned" : "Assign booking access in Settings, under Team."}</li>
+              </ul>
+              <small>Before taking bookings, confirm services, rates, hotel date, taxes and staff access. This checklist does not change availability.</small>
+            </details>}
           </div>
-        }
-      />
-      <div className="metrics three">
-        {[
-          ["Total businesses", rows.length, "hotel", "Visible in this list"],
-          [
-            "Active",
-            rows.filter((r) => r.active).length,
-            "check",
-            "Currently operating",
-          ],
-          [
-            "Suspended",
-            rows.filter((r) => !r.active).length,
-            "shield",
-            "Temporarily disabled",
-          ],
-        ].map(([t, v, i, sub]) => (
-          <Metric key={t} t={t} v={v} i={i} sub={sub} />
-        ))}
-      </div>
-      {error && <div className="error">{error}</div>}
-      <div className="content-toolbar">
-        <label className="check-chip">
-          <input
-            type="checkbox"
-            checked={showSmoke}
-            onChange={(e) => setShowSmoke(e.target.checked)}
-          />
-          <span>Show smoke-test tenants</span>
-          <em>{smokeCount}</em>
-        </label>
-        <small className="content-toolbar-hint">
-          {rows.length} shown · {loading ? "Refreshing…" : "Live list"}
-        </small>
-      </div>
-      <Panel
-        title="Organizations"
-        subtitle={
-          loading ? "Loading businesses…" : "All registered hotel businesses"
-        }
-      >
-        <Table
-          loading={loading}
-          rows={rows}
-          columns={[
-            [
-              "Company",
-              (r) => (
-                <span>
-                  <b>{r.name}</b>
-                  {r.smoke_test ? <small> · smoke test</small> : null}
-                </span>
-              ),
-            ],
-            ["Code", "code"],
-            ["Hotels", (r) => r.hotel_count ?? "—"],
-            ["Users", (r) => r.user_count ?? "—"],
-            ["Currency", "currency"],
-            [
-              "Status",
-              (r) => <Pill value={r.active ? "ACTIVE" : "SUSPENDED"} />,
-            ],
-            [
-              "Action",
-              (r) => (
-                <div className="row-actions">
-                  <Button kind="secondary" onClick={() => openDetails(r)}>
-                    Details
-                  </Button>
-                  {r.active ? (
-                    <Button kind="secondary" onClick={() => openDetails(r)}>
-                      Manage Business
-                    </Button>
-                  ) : null}
-                  <Button
-                    kind="secondary"
-                    onClick={async () => {
-                      const ok = ask
-                        ? await ask(
-                            r.active ? "Suspend business" : "Activate business",
-                            `${r.active ? "Suspend" : "Activate"} ${r.name}?`,
-                          )
-                        : window.confirm(
-                            `${r.active ? "Suspend" : "Activate"} ${r.name}?`,
-                          );
-                      if (ok)
-                        action("status", { id: r.id, active: !r.active }, true);
-                    }}
-                  >
-                    {r.active ? "Suspend" : "Activate"}
-                  </Button>
-                </div>
-              ),
-            ],
-          ]}
-        />
-      </Panel>
-
-      {(detail || detailLoading || detailErr) && (
-        <Panel
-          title={
-            detail?.tenant?.name
-              ? `Business Details · ${detail.tenant.name}`
-              : "Business Details"
-          }
-          subtitle="Review properties, then enter an authorized hotel workspace as yourself."
-          action={
-            <Button kind="secondary" onClick={() => setDetail(null)}>
-              Close
-            </Button>
-          }
-        >
-          {detailLoading && <div className="loading-line" />}
-          {detailErr && <div className="error">{detailErr}</div>}
-          {detail && (
-            <>
-              <p className="muted">
-                {detail.tenant.code} ·{" "}
-                {detail.tenant.active ? "Active" : "Suspended"} ·{" "}
-                {detail.tenant.currency}
-              </p>
-              <Table
-                rows={detail.hotels || []}
-                columns={[
-                  ["Hotel", "name"],
-                  ["Code", "code"],
-                  [
-                    "Status",
-                    (h) => <Pill value={h.active ? "ACTIVE" : "INACTIVE"} />,
-                  ],
-                  ["Business date", "business_date"],
-                ]}
-              />
-              <h3 className="section-title">Modules & Services entitlement</h3>
-              <p className="muted">
-                Allocate ready modules to this business. Tenant staff can enable
-                only entitled modules. Core modules stay entitled.
-              </p>
-              <Table
-                rows={detail.modules || []}
-                columns={[
-                  ["Module", (r) => <b>{r.title}</b>],
-                  ["Ready", (r) => (r.ready ? "Yes" : "No")],
-                  ["Entitled", (r) => (r.entitled || r.core ? "Yes" : "No")],
-                  ["Enabled", (r) => (r.enabled ? "Yes" : "No")],
-                  [
-                    "Action",
-                    (r) =>
-                      r.core || !r.ready ? (
-                        r.core ? "Core" : "Planned"
-                      ) : detail.canManageEntitlements && (
-                        <Button
-                          kind="secondary"
-                          onClick={async () => {
-                            const next = !r.entitled;
-                            await action(
-                              "entitle-module",
-                              {
-                                tenant_id: detail.tenant.id,
-                                code: r.code,
-                                entitled: next,
-                              },
-                              true,
-                            );
-                            if (detail.raw) openDetails(detail.raw);
-                          }}
-                        >
-                          {r.entitled ? "Revoke entitlement" : "Entitle"}
-                        </Button>
-                      ),
-                  ],
-                ]}
-              />
-              {detail.tenant.active ? (
-                <div className="security-card" style={{ marginTop: 16 }}>
-                  <h3>Manage Business</h3>
-                  <p className="muted">
-                    You remain signed in as your platform account. Access is
-                    recorded in audit history. You can configure the business and
-                    run permitted hotel operations in this mode.
-                  </p>
-                  <label className="field">
-                    Hotel property
-                    <select
-                      value={enterHotel}
-                      onChange={(e) => setEnterHotel(e.target.value)}
-                      required
-                    >
-                      <option value="">Select hotel</option>
-                      {(detail.hotels || []).map((h) => (
-                        <option key={h.id} value={h.id}>
-                          {h.name} ({h.code})
-                          {h.active ? "" : " · inactive — reactivate only"}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field">
-                    Reason
-                    <input
-                      value={enterReason}
-                      onChange={(e) => setEnterReason(e.target.value)}
-                      placeholder="Requested setup assistance"
-                      required
-                      minLength={3}
-                    />
-                  </label>
-                  <Button
-                    disabled={
-                      enterBusy || !enterHotel || enterReason.trim().length < 3
-                    }
-                    onClick={enterWorkspace}
-                  >
-                    {enterBusy ? "Entering…" : "Enter Workspace"}
-                  </Button>
-                </div>
-              ) : (
-                <p className="muted">
-                  Suspended businesses cannot be entered through ordinary
-                  management mode. Use recovery actions from the platform list.
-                </p>
-              )}
-            </>
-          )}
-        </Panel>
-      )}
-    </>
-  );
+          {info.enter && b.active && <Button kind={needsSetup(h)?"primary":"secondary"} onClick={()=>enter({business:b,hotel:h})}>
+            {!h.active?"Review inactive hotel":needsSetup(h)?"Continue setup":"Manage"}
+          </Button>}
+        </div>)}
+        <div className="platform-actions">
+          <button className="text-btn" aria-expanded={tab==="services"} onClick={()=>toggle("services")}>Business services</button>
+          {info.audit && <button className="text-btn" aria-expanded={tab==="activity"} onClick={()=>toggle("activity")}>Activity history</button>}
+          {info.manage && <button className="text-btn" aria-expanded={tab==="status"} onClick={()=>toggle("status")}>Business status</button>}
+        </div>
+        {tab==="services" && <BusinessServices {...{api,version,ask,save}} business={b}/>}
+        {tab==="activity" && <Activity {...{api,version}} business={b}/>}
+        {tab==="status" && info.manage && <div className="platform-section">
+          <p>Changing status affects all hotels and users in {b.name}.</p>
+          <Button kind="secondary" onClick={()=>status(b)}>{b.active?"Suspend business":"Activate business"}</Button>
+        </div>}
+      </Panel>;
+    })}
+    {!developer && info.manage && <details className="platform-tools"><summary>Developer tools</summary>
+      <p>Smoke tests use temporary businesses to verify workflows. They are excluded from operating totals.</p>
+      <Button kind="secondary" onClick={()=>navigate("Developer tools")}>View test businesses</Button>
+    </details>}
+    {entry && <HotelAccess {...entry} close={()=>enter(null)} enter={onManageBusiness}/>}
+    {register && <Registration defaults={info.defaults} delegate={info.delegate} close={()=>show(false)} save={async form=>{
+      const result=await save("tenants",form);
+      show(false);navigate("Businesses");mark(result.id);search(form.code);
+    }}/>}
+  </div>;
 }

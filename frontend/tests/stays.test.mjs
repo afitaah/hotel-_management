@@ -1,0 +1,240 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createServer } from "vite";
+
+test("room calendar and departure actions", async (t) => {
+  const server = await createServer({
+    configFile: false,
+    server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  });
+  t.after(() => server.close());
+  const { firstArrival, moveArrival, bookingProblem, nightsBetween } =
+    await server.ssrLoadModule("/src/features/reservations/Booking.jsx");
+  await t.test("new bookings use hotel today and preserve nights across calendar boundaries", () => {
+    const info = { business_date: "2026-12-09", hotel_today: "2026-12-23" };
+    assert.equal(firstArrival(info), "2026-12-23");
+    assert.equal(firstArrival({ ...info, business_date: "2026-12-24" }), "2026-12-24");
+    assert.equal(moveArrival({}, "2026-12-31"), "2027-01-01");
+    assert.equal(moveArrival({ arrival: "2026-12-23", departure: "2026-12-26" }, "2028-02-27"), "2028-03-01");
+    assert.equal(nightsBetween("2028-02-27", "2028-03-01"), 3);
+  });
+  await t.test("invalid stays and guest counts cannot request rooms", () => {
+    const check = change => bookingProblem({ arrival: "2026-12-23", departure: "2026-12-24",
+      occupants: 1, ...change }, "2026-12-23");
+    assert.equal(check({}), "");
+    for (const change of [{arrival:"2026-12-09"}, {departure:""}, {departure:"2026-12-23"},
+      {departure:"2027-12-25"}, {occupants:0}, {occupants:"1.5"}]) assert.ok(check(change));
+  });
+  const { StayManagement, stayStatus, overlaps, blockedReason } =
+    await server.ssrLoadModule("/src/features/reservations/StayManagement.jsx");
+  const active = { id:"r", status:"CHECKED_IN", arrival:"2026-12-20", departure:"2026-12-22",
+    guest:"Sample Guest", reference:"RES-TEST", room:"203", occupants:2, folio_id:"f" };
+  await t.test("monitor all checked-in guests even without the old reminder", () => {
+    assert.equal(stayStatus(active,"2026-12-23"), "Overdue");
+    assert.equal(stayStatus(active,"2026-12-22"), "Due today");
+    assert.equal(stayStatus(active,"2026-12-21"), "In house");
+    assert.ok(overlaps(active, "2026-12-23", "", "2026-12-23"));
+    assert.ok(!overlaps({...active,status:"CHECKED_OUT",checkout_on:"2026-12-21"}, "2026-12-22", "", "2026-12-23"));
+    assert.ok(blockedReason({active:true,housekeeping:"DIRTY",occupancy:"VACANT"}));
+    assert.equal(blockedReason({active:true,housekeeping:"DIRTY",occupancy:"OCCUPIED"}), "");
+  });
+  await t.test("stay screen respects financial and operational permissions", () => {
+    const render = can => renderToStaticMarkup(React.createElement(StayManagement, {
+      context:{ info:{ hotel_today:"2026-12-23" } },date:"2026-12-09",has:()=>can,
+      list:key=>key==="reservations"?[active]:key==="folios"&&can?[{id:"f",balance:700}]:[],
+    }));
+    assert.match(render(false), /Sample Guest/);
+    assert.doesNotMatch(render(false), /Record payment|Extend stay|Unpaid|Switch to flexible/);
+    assert.match(render(true), /Record payment/);
+    assert.match(render(true), /Switch to flexible/);
+    assert.match(render(true), /Nights stayed<.*?>3</);
+  });
+  const { filterOptions } = await server.ssrLoadModule("/src/shared/SearchPicker.jsx");
+  await t.test("room and guest searches match partial labels, numbers and contact details", () => {
+    const rooms = [{value:"a",label:"101 Standard"}, {value:"b",label:"204 Deluxe"}];
+    assert.deepEqual(filterOptions(rooms, "del 20"), [rooms[1]]);
+    assert.deepEqual(filterOptions(rooms, "  "), rooms);
+    assert.deepEqual(filterOptions(rooms, "205"), []);
+    const guests = [{value:"g",label:"Sample Guest",keywords:"+251 912-345-678 guest@example.com"}];
+    for (const term of ["sample", "912345", "EXAMPLE.COM"]) assert.deepEqual(filterOptions(guests, term), guests);
+  });
+  const { reportTypes, periodRange, totals } = await server.ssrLoadModule("/src/features/dashboard/reportTypes.js");
+  const { Dashboard } = await server.ssrLoadModule("/src/features/dashboard/Dashboard.jsx");
+  const { Reports } = await server.ssrLoadModule("/src/features/dashboard/Reports.jsx");
+  await t.test("Monday weeks, leap months, yearly periods and signed totals", () => {
+    assert.deepEqual(periodRange("Week","2027-01-01"),["2026-12-28","2027-01-03"]);
+    assert.deepEqual(periodRange("Month","2028-02-20"),["2028-02-01","2028-02-29"]);
+    assert.deepEqual(periodRange("Year","2028-02-20"),["2028-01-01","2028-12-31"]);
+    const report=reportTypes.find(r=>r.id==="payments");
+    assert.equal(totals(report,[{collected:2.32},{collected:-0.21}]).collected,2.11);
+  });
+  await t.test("overview and report choices avoid disclosing finances to housekeeping", () => {
+    const props={context:{info:{hotel:"Sample",hotel_today:"2026-12-23"},menus:[]},
+      date:"2026-12-09", has:key=>key==="housekeeping.view", c:"ETB",
+      data:{dashboard:{today:"2026-12-23",business_date:"2026-12-09",rooms:12,occupied:1,
+        revenue:3500,collections:0,outstanding:3500,overdue:1}}};
+    const overview=renderToStaticMarkup(React.createElement(Dashboard,props));
+    assert.match(overview,/8%/);
+    assert.match(overview,/14 days behind/);
+    assert.doesNotMatch(overview,/ETB|Financial summary/);
+    const reports=renderToStaticMarkup(React.createElement(Reports,props));
+    assert.match(reports,/Housekeeping/);
+    assert.doesNotMatch(reports,/Payment methods|Staff activity|Guest stays/);
+  });
+  await t.test("export preserves numeric amounts and keeps guest text out of spreadsheet formulas", async () => {
+    const { workbook } = await server.ssrLoadModule("/src/features/dashboard/exportReport.js");
+    const { unzipSync, strFromU8 } = await import("fflate");
+    const bytes = workbook("Sample","Period",["Guest","Paid"],[["=1+2 & <name>",123.45]],null);
+    const xml = strFromU8(unzipSync(bytes)["xl/worksheets/sheet1.xml"]);
+    assert.match(xml,/=1[+]2 &amp; &lt;name&gt;/);
+    assert.match(xml,/<v>123.45<[/]v>/);
+    assert.doesNotMatch(xml,/<f>/);
+  });
+  const { tariffSheet } = await server.ssrLoadModule("/src/features/rates/tariffSheet.js");
+  await t.test("CSV templates leave prices blank, quote names and keep example nights separate", () => {
+    const types = [{name:'Suite, "Sea"',id:"a"}, {name:"=123",id:"b"}];
+    const hotel = {hotel_code:"JIG",currency:"ETB"};
+    const template = tariffSheet(types, "2028-02-28", hotel).csv;
+    assert.ok(template.includes('"Suite, ""Sea""",,2028-02-28,,ETB,JIG,a'));
+    assert.ok(template.includes("'=123,,2028-02-28,,ETB,JIG,b"));
+    const sample = tariffSheet(types, "2028-02-28", hotel, true).csv;
+    assert.ok(sample.includes(",2500,2028-02-28,,ETB,"));
+    assert.ok(sample.includes(",2800,2028-02-29,2028-03-02,ETB,"));
+  });
+  const { Rates } = await server.ssrLoadModule("/src/features/rates/Rates.jsx");
+  await t.test("tariff month and rate sources follow hotel today, including zero overrides", () => {
+    const rows = {"room-types":[{id:"t",name:"Standard",rate:2500,active:true}],
+      rates:[{type_id:"t",stay_date:"2028-02-17",rate:0}]};
+    const html = renderToStaticMarkup(React.createElement(Rates, {
+      date:"2028-02-17",c:"ETB",has:()=>false,list:k=>rows[k]||[],
+    }));
+    assert.match(html,/2028-02-01 to 2028-02-29/);
+    assert.match(html,/ETB 2,500.00.*ETB 0.00.*Special rate/);
+    assert.match(html,/>Year</);
+  });
+  const { AvailabilityCalendar } = await server.ssrLoadModule("/src/features/availability/AvailabilityCalendar.jsx");
+  const { openCheckIn } = await server.ssrLoadModule("/src/features/reservations/Reservations.jsx");
+  await t.test("check-in identifies the date blocker before submission", () => {
+    function review(arrival, allowed = true) {
+      let modal;
+      openCheckIn({ id:"r",room:"101",guest:"Sample",arrival,departure:"2026-12-25" }, {
+        context:{info:{business_date:"2026-12-09",hotel_today:"2026-12-23"},menus:allowed?[{route:"/night-audit"}]:[]},
+        open(...args){ modal = args; }
+      });
+      return [modal[3]._block_submit, renderToStaticMarkup(modal[7]())];
+    }
+    assert.equal(review("2026-12-09")[0],false);
+    assert.equal(review("2026-12-23")[0],false);
+    assert.match(review("2026-12-23")[1], /posts on 2026-12-23/);
+    assert.match(review("2026-12-21")[1], /2026-12-09.*Open night audit/);
+    assert.match(review("2026-12-21",false)[1], /Ask the night auditor/);
+    assert.match(review("2026-12-24")[1], /Check-in opens/);
+  });
+  const { platformSummary } = await server.ssrLoadModule("/src/features/platform/Platform.jsx");
+  await t.test("platform counts exclude test businesses and inactive hotels", () => {
+    const hotel = {active:true,types:1,rooms:2,booking_staff:true};
+    const live = {active:true,user_count:2,hotels:[hotel,{...hotel,booking_staff:false},{...hotel,active:false}]};
+    const summary=platformSummary([live,{...live,smoke_test:true},{...live,active:false}]);
+    assert.equal(summary.real.length,2);
+    assert.equal(summary.hotels.length,2);
+    assert.equal(summary.pending,1);
+    assert.equal(summary.users,2);
+  });
+  const { settingsTabs } = await server.ssrLoadModule("/src/features/administration/Settings.jsx");
+  await t.test("administration starts on a permitted section", () => {
+    assert.deepEqual(settingsTabs(code => code === "hotels.view"), ["Hotels","Security"]);
+    assert.deepEqual(settingsTabs(code => code === "modules.view"), ["Modules","Security"]);
+    assert.equal(settingsTabs(() => true).length, 6);
+  });
+  const { assignmentProblem } = await server.ssrLoadModule("/src/features/administration/RoleTools.jsx");
+  await t.test("role assignment requires a scope, confirms all hotels and prevents duplicate coverage", () => {
+    const current = {role_id:"cashier",hotel_id:"hotel-a"};
+    assert.ok(assignmentProblem({...current,hotel_id:""},[]));
+    assert.ok(assignmentProblem(current,[current]));
+    assert.ok(assignmentProblem(current,[{...current,hotel_id:null}]));
+    assert.equal(assignmentProblem(current,[{...current,hotel_id:"hotel-b"}]),"");
+    assert.ok(assignmentProblem({...current,hotel_id:"ALL"},[]));
+    assert.equal(assignmentProblem({...current,hotel_id:"ALL",confirmAll:true},[]),"");
+  });
+  const { NightAudit } = await server.ssrLoadModule("/src/features/night-audit/NightAudit.jsx");
+  await t.test("night audit previews only the current accounting date", () => {
+    const render = date => renderToStaticMarkup(React.createElement(NightAudit, {
+      context:{info:{hotel_today:"2026-12-23",currency:"ETB"}}, date:"2026-12-11",
+      list:()=>[], has:()=>true, data:{"empty-days":{date,count:0,charges:[
+        {room:"204",amount:3500},{room:"205",amount:900.25,renewal:true}
+      ]}},
+    }));
+    assert.match(render("2026-12-11"), /ETB 4,400.25.*204.*Flexible renewal/);
+    assert.doesNotMatch(render("2026-12-10"), /Estimated new room charges/);
+    assert.match(render("2026-12-10"), /disabled/);
+  });
+  const { ReservationTable } = await server.ssrLoadModule("/src/features/reservations/ReservationTable.jsx");
+  const { AccountSummary, summarize, openCheckout, PaymentChoice } = await server.ssrLoadModule("/src/features/reservations/Checkout.jsx");
+  await t.test("checkout distinguishes outstanding, settled and credit balances", () => {
+    const charge = { kind: "CHARGE", amount: 3500 };
+    const paid = { kind: "PAYMENT", amount: 3500 };
+    const render = (entries, viewAccount) => renderToStaticMarkup(React.createElement(
+      AccountSummary, { totals: summarize(entries), currency: "ETB", viewAccount }));
+    assert.match(render([charge], () => {}), /Amount due.*ETB 3,500.00.*Open guest account/);
+    assert.match(render([charge]), /Ask a cashier/);
+    assert.doesNotMatch(render([charge, paid], () => {}), /Open guest account/);
+    assert.match(render([charge, paid, {kind: "CHARGE", amount: -50}]), /Guest credit.*50.00/);
+    assert.equal(summarize([charge, paid, {kind: "PAYMENT", amount: -25}]).balance, 25);
+    assert.throws(() => summarize([{ kind: "OTHER", amount: 100 }]));
+  });
+  await t.test("checkout starts blocked and opens only the matching guest account", () => {
+    let form, selected;
+    const row = { id: "stay", folio_id: "folio-204", departure: "2026-12-12", room: "204" };
+    openCheckout(row, { date: "2026-12-09", open: (...args) => { form = args; },
+      has: () => true, showFolio: id => { selected = id; } });
+    assert.equal(form[3]._block_submit, true);
+    assert.equal(form[4], "check-out");
+    form[7](form[3], () => {}).props.viewAccount();
+    assert.equal(selected, "folio-204");
+  });
+  await t.test("manual payment is opt-in with an optional reference and no dropdown", () => {
+    const render = data => renderToStaticMarkup(React.createElement(PaymentChoice, {
+      data, balance: 3500, currency: "ETB", update() {},
+    }));
+    assert.doesNotMatch(render({}), /Payment reference/);
+    const html = render({ collect_payment: true });
+    assert.doesNotMatch(html, /<select/);
+    assert.equal(html.match(/type="radio"/g).length, 3);
+    assert.match(html, /<input type="radio"[^>]*checked=""[^>]*value="CASH"/);
+    assert.match(render({ collect_payment: true, category: "BANK" }), /by bank transfer/);
+    assert.match(render({ collect_payment: true, category: "MOBILE_MANUAL" }), /by mobile payment/);
+    assert.match(html, /I received ETB 3,500.00 in cash/);
+    assert.match(html, /Payment reference \(optional\)/);
+    assert.doesNotMatch(html.match(/<input type="text"[^>]*>/)[0], /required/);
+  });
+  const date = "2026-12-31";
+  const calendar = room => renderToStaticMarkup(React.createElement(AvailabilityCalendar, {
+    date, days: 2, rooms: [{ id: "room", number: "201", calendar_start: date,
+      calendar_end: "2027-01-14", ...room }],
+  }));
+
+  await t.test("occupied rooms stay blocked after planned departure without guest details", () => {
+    const html = calendar({ occupancy: "OCCUPIED", reserved_dates: [] });
+    assert.equal(html.match(/>Occupied</g).length, 2);
+    assert.doesNotMatch(html, />Open</);
+  });
+  await t.test("missing inventory never appears open", () => {
+    assert.doesNotMatch(calendar({}), />Open</);
+  });
+  await t.test("room dates show future bookings across year boundaries", () => {
+    const html = calendar({ occupancy: "VACANT", reserved_dates: ["2027-01-01"] });
+    assert.match(html, />Open<.*>Booked</);
+  });
+  await t.test("extension requires permission and a checked-in guest", () => {
+    const render = (allowed, status) => renderToStaticMarkup(React.createElement(ReservationTable, {
+      rows: [{ id: "stay", status, departure: date, occupants: 2 }],
+      date, action() {}, extend() {}, has: code => allowed && code === "stays.extend",
+    }));
+    assert.match(render(true, "CHECKED_IN"), /awaiting checkout.*Extend stay/);
+    assert.doesNotMatch(render(false, "CHECKED_IN"), /Extend stay/);
+    assert.doesNotMatch(render(true, "CHECKED_OUT"), /Extend stay/);
+  });
+});

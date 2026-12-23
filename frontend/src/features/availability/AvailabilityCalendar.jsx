@@ -1,6 +1,5 @@
 import React, { useMemo } from "react";
 import { Panel } from "../../shared/ui";
-import { datesOverlap } from "../../shared/format";
 
 function addDays(date, n) {
   const x = new Date(date + "T00:00:00Z");
@@ -20,7 +19,7 @@ function dayLabel(date) {
 
 export function AvailabilityCalendar({
   rooms,
-  reservations,
+
   date,
   days = 14,
   rates = [],
@@ -42,7 +41,7 @@ export function AvailabilityCalendar({
   return (
     <Panel
       title="Availability calendar"
-      subtitle={`Next ${days} nights from ${start}. Occupied cells are booked; rates show date overrides when set.`}
+      subtitle={`Next ${days} nights from ${start}. Occupied rooms remain blocked until checkout.`}
     >
       <div className="avail-wrap">
         <table className="avail-table">
@@ -62,14 +61,9 @@ export function AvailabilityCalendar({
                   <small>{room.type}</small>
                 </td>
                 {dates.map((d) => {
-                  const next = addDays(d, 1);
-                  const booked = (reservations || []).some(
-                    (res) =>
-                      (res.status === "CONFIRMED" ||
-                        res.status === "CHECKED_IN") &&
-                      String(res.room) === String(room.number) &&
-                      datesOverlap(d, next, res.arrival, res.departure),
-                  );
+                  const occupied = room.occupancy === "OCCUPIED";
+                  const known = Array.isArray(room.reserved_dates) && d >= room.calendar_start && d < room.calendar_end;
+                  const booked = occupied || !known || room.reserved_dates.includes(d);
                   const typeId = room.type_id || room.typeId;
                   const override =
                     typeId && rateMap[`${typeId}:${d}`] != null
@@ -87,7 +81,7 @@ export function AvailabilityCalendar({
                             : ""
                       }
                     >
-                      {booked ? "Booked" : override != null ? override : "Open"}
+                      {occupied ? "Occupied" : !known ? "Unknown" : booked ? "Booked" : override != null ? override : "Open"}
                     </td>
                   );
                 })}

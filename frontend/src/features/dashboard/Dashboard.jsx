@@ -1,135 +1,56 @@
 import React from "react";
-import { Button, Icon, Metric, PageHead, Panel } from "../../shared/ui";
+import { Button, PageHead, Panel } from "../../shared/ui";
 import { money } from "../../shared/format";
 
-import { ReservationTable } from "../reservations/ReservationTable";
-
-export function Dashboard({ data, list, context, date, has, go, c, loading }) {
-  const d = data.dashboard || {};
-  const rs = list("rooms");
-  const occupancy = d.rooms ? Math.round((d.occupied / d.rooms) * 100) : 0;
-  return (
-    <>
-      <PageHead
-        eyebrow="HOTEL OVERVIEW"
-        title={`Good day, ${context.info.hotel}`}
-        description={`Business date · ${date}`}
-        action={
-          has("reservations.view") && (
-            <Button icon="calendar" onClick={() => go("/reservations")}>
-              Reservations
-            </Button>
-          )
-        }
-      />
-      <div className="metrics">
-        {[
-          ["Total rooms", d.rooms ?? "—", "bed", "Active room inventory"],
-          [
-            "Occupancy",
-            `${occupancy}%`,
-            "hotel",
-            `${d.occupied || 0} rooms occupied`,
-          ],
-          [
-            "Room-ready vacancies",
-            d.clean ?? "—",
-            "check",
-            "Clean and unoccupied",
-          ],
-          [
-            "Revenue today",
-            money(d.revenue, c),
-            "wallet",
-            "Posted guest charges",
-          ],
-        ].map(([t, v, i, sub]) => (
-          <Metric key={t} {...{ t, v, i, sub }} />
-        ))}
-      </div>
-      <div className="dashboard-grid">
-        <Panel
-          title="Room availability"
-          subtitle="Live room inventory by occupancy"
-          action={
-            has("rooms.view") && (
-              <button className="text-btn" onClick={() => go("/rooms")}>
-                View room board →
-              </button>
-            )
-          }
-        >
-          <div className="occupancy">
-            <div className="ring" style={{ "--pct": `${occupancy}%` }}>
-              <div>
-                <strong>{occupancy}%</strong>
-                <small>Occupied</small>
-              </div>
-            </div>
-            <div className="ring-legend">
-              {[
-                [
-                  "Occupied",
-                  rs.filter((r) => r.occupancy === "OCCUPIED").length,
-                  "teal",
-                ],
-                [
-                  "Reserved",
-                  rs.filter((r) => r.occupancy === "RESERVED").length,
-                  "amber",
-                ],
-                [
-                  "Vacant",
-                  rs.filter((r) => r.occupancy === "VACANT").length,
-                  "gray",
-                ],
-              ].map(([t, v, cl]) => (
-                <div key={t}>
-                  <i className={cl} />
-                  <span>{t}</span>
-                  <b>{v}</b>
-                </div>
-              ))}
-            </div>
-          </div>
-        </Panel>
-        <Panel
-          title="Today's activity"
-          subtitle="Front office & cash collections"
-        >
-          <div className="activity">
-            {[
-              ["Expected arrivals", d.arrivals, "calendar"],
-              ["Due departures", d.departures, "logout"],
-              ["Collections", money(d.collections, c), "wallet"],
-            ].map(([t, v, i]) => (
-              <div key={t}>
-                <span className="metric-icon">
-                  <Icon name={i} />
-                </span>
-                <span>{t}</span>
-                <b>{v ?? "—"}</b>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
-      <Panel
-        title="Reservation activity"
-        subtitle="Most recent bookings"
-        action={
-          has("reservations.view") && (
-            <button className="text-btn" onClick={() => go("/reservations")}>
-              All reservations →
-            </button>
-          )
-        }
-      >
-        <ReservationTable
-          rows={list("reservations").slice(0, 6)}
-          loading={loading}
-        />
+export function Dashboard({ data, context, has, go, c, loading }) {
+  const d = data.dashboard;
+  const menus = [...context.menus, ...(context.management_index || [])];
+  const can = route => menus.some(m => m.route === route);
+  if (!d) return <p role="status">{loading ? "Loading overview..." : "Overview unavailable. Refresh to try again."}</p>;
+  const today = d.today || context.info.hotel_today;
+  const day = d.business_date || context.info.business_date;
+  const lag = (Date.parse(today) - Date.parse(day)) / 86400000;
+  const finance = has("folios.view") && d.collections != null && d.outstanding != null;
+  const occupancy = d.rooms ? Math.round(d.occupied * 100 / d.rooms) + "%" : "N/A";
+  const notices = [
+    [d.overdue > 0, d.overdue + (d.overdue === 1 ? " overdue stay" : " overdue stays"), "/stays", "Review stays"],
+    [d.late_arrivals > 0, d.late_arrivals + (d.late_arrivals === 1 ? " past arrival" : " past arrivals") + " awaiting a decision", "/reservations", "Review arrivals"],
+    [finance && d.outstanding > 0, money(d.outstanding, c) + " outstanding", "/folios", "Guest accounts"],
+    [lag !== 0, "Business date is " + Math.abs(lag) + (Math.abs(lag) === 1 ? " day " : " days ") +
+      (lag > 0 ? "behind" : "ahead"), "/night-audit", "Night audit"],
+  ].filter(([visible]) => visible);
+  const link = (route, title) => can(route) ?
+    <button className="text-btn" onClick={() => go(route)}>{title}</button> : null;
+  return <div className="hotel-overview" aria-busy={loading}>
+    <PageHead eyebrow="HOTEL OVERVIEW" title={context.info.hotel}
+      description={"Today " + today + "  /  Business date " + day}
+      action={<div className="overview-actions">
+        {can("/reports") && <Button kind="secondary" icon="reports" onClick={() => go("/reports")}>Reports</Button>}
+        {can("/reservations") && <Button icon="calendar" onClick={() => go("/reservations")}>Reservations</Button>}
+      </div>} />
+    <Panel title="Rooms now" action={link("/rooms","Room board")}>
+      <dl className="overview-values">
+        {[["Active rooms", d.rooms], ["Occupied", d.occupied], ["Ready", d.clean], ["Occupancy", occupancy]]
+          .map(([name,value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+      </dl>
+      <div className="overview-line"><span>{d.reserved} reserved</span><span>{d.blocked} unavailable or awaiting cleaning</span></div>
+    </Panel>
+    {finance && <Panel title="Financial summary" action={link("/folios","Guest accounts")}>
+      <dl className="overview-values finance">
+        {[["Posted charges",d.revenue,day],["Collected",d.collections,day],["Outstanding",d.outstanding,"All open accounts"]]
+          .map(([label,value,when]) => <div key={label}><dt>{label}</dt><dd>{money(value,c)}</dd><small>{when}</small></div>)}
+      </dl>
+    </Panel>}
+    <div className="overview-bottom">
+      <Panel title="Needs attention">
+        {notices.length ? notices.map(([,message,route,caption]) =>
+          <div className="overview-notice" key={route}><span>{message}</span>{link(route,caption)}</div>) :
+          <p className="overview-line">No outstanding alerts.</p>}
       </Panel>
-    </>
-  );
+      <Panel title="Today at reception" action={link("/stays","Stay Management")}>
+        <div className="overview-notice"><span>Expected arrivals</span><b>{d.arrivals}</b></div>
+        <div className="overview-notice"><span>Departures due</span><b>{d.departures}</b></div>
+      </Panel>
+    </div>
+  </div>;
 }

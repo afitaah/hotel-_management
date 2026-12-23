@@ -1,9 +1,13 @@
+import { header, tariffSheet } from "./tariffSheet";
 import React, { useRef, useState } from "react";
 import { Button, Modal, Table } from "../../shared/ui";
-import { money, pretty } from "../../shared/format";
+import { money, pretty, nextDate } from "../../shared/format";
 
 export async function downloadTariffCsv(api, operation) {
-  const result = await api(operation);
+  saveCsv(await api(operation));
+}
+
+function saveCsv(result) {
   const url = URL.createObjectURL(new Blob([result.csv], { type: result.content_type }));
   try {
     const link = document.createElement("a");
@@ -13,6 +17,46 @@ export async function downloadTariffCsv(api, operation) {
   } finally {
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
+}
+
+function SheetGuide({ types, currency, first, practice = false }) {
+  return (
+    <div className="tariff-instructions">
+      <strong>How to fill in the CSV</strong>
+      <ol>
+        <li>Keep the header and only the rows you need. Copy a row for another date range. Keep its room name, ID, currency and hotel code together.</li>
+        <li>Enter a nightly <b>rate</b> in {currency}, such as 2500 or 2500.50. Use a positive number without commas or currency symbols.</li>
+        <li>Set <b>effective_from</b> to {first} or later. Leave <b>effective_to</b> blank for one night or enter the first night back at the usual price.</li>
+        <li>Save as CSV UTF-8 with commas. {practice ? "Use a hotel template for real imports." : "Upload the file and review the changes."}</li>
+      </ol>
+      <details open={practice}>
+        <summary>See the demo rows for {types[0].name}</summary>
+        <Table compact rows={[
+          {from:first, end:"Blank", price:"2500", nights:1},
+          {from:nextDate(first), end:nextDate(nextDate(nextDate(first))), price:"2800", nights:2},
+        ]} columns={[["rate","price"], ["effective_from","from"], ["effective_to","end"], ["Nights","nights"]]} />
+        <small>Use YYYY-MM-DD or DD/MM/YYYY. Each row can cover up to 366 nights. Dates for the same room type cannot overlap.</small>
+      </details>
+    </div>
+  );
+}
+
+export function TariffExample({ currency, first, close }) {
+  const types = [{ name: "Standard", id: "" }];
+  return (
+    <Modal title="Practice with an example CSV" close={close}>
+      <div className="modal-body import-modal-body">
+        <p>This example uses a fictional hotel. To import real prices, ask your administrator for tariff import access.</p>
+        <SheetGuide types={types} first={first} currency={currency} practice />
+      </div>
+      <div className="modal-footer">
+        <Button kind="secondary" onClick={close}>Close</Button>
+        <Button onClick={() => saveCsv(tariffSheet(types, first, { currency, hotel_code: "EXAMPLE" }, true))}>
+          Download demo CSV
+        </Button>
+      </div>
+    </Modal>
+  );
 }
 
 function PreviousPrices({ row, currency }) {
@@ -51,7 +95,7 @@ function SummaryStrip({ summary }) {
   );
 }
 
-export function TariffImport({ api, mutate, currency, close }) {
+export function TariffImport({ api, mutate, currency, close, types, first }) {
   const fileRef = useRef(null);
   const [csv, setCsv] = useState("");
   const [filename, setFilename] = useState("tariffs.csv");
@@ -72,6 +116,19 @@ export function TariffImport({ api, mutate, currency, close }) {
       await downloadTariffCsv(api, operation);
     } catch (failure) {
       setError(failure.message);
+    }
+  };
+
+  const downloadSheet = async (demo) => {
+    setBusy(true);
+    setError("");
+    try {
+      const hotel = await api("rates-template");
+      saveCsv(tariffSheet(types, first, hotel, demo));
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -138,7 +195,8 @@ export function TariffImport({ api, mutate, currency, close }) {
     ["Action", (row) => pretty(row.action)],
     ["Room type", "room_type"],
     ["From", "effective_from"],
-    ["Until", "effective_to"],
+    ["End (excluded)", "effective_to"],
+    ["Nights", "nights"],
     ["Before", (row) => <PreviousPrices row={row} currency={currency} />],
     ["New rate", (row) => money(row.rate, currency)],
   ];
@@ -156,20 +214,18 @@ export function TariffImport({ api, mutate, currency, close }) {
       }
       close={() => !busy && close()}
     >
-      <div className="modal-body import-modal-body">
+      <div key={confirming ? "confirm" : preview ? "review" : "input"} className="modal-body import-modal-body">
         {!confirming && !preview && (
           <div className="import-setup">
             <div className="import-toolbar">
-              <Button kind="secondary" disabled={busy} onClick={() => download("rates-template")}>
-                Download template
-              </Button>
-              <p className="import-hint">
-                Use template room type IDs. Dates: YYYY-MM-DD or DD/MM/YYYY. Blank end date = one night.
-              </p>
+              <Button disabled={busy} onClick={() => downloadSheet(false)}>Download template</Button>
+              <Button kind="secondary" disabled={busy} onClick={() => downloadSheet(true)}>Download demo CSV</Button>
+              <p className="import-hint">The template has one row per active room type. The demo contains example prices. Replace them before importing.</p>
             </div>
+            <SheetGuide types={types} currency={currency} first={first} />
 
             <label className="import-file">
-              <span className="import-file-label">CSV file</span>
+              <span className="import-file-label">CSV file (up to 900 KB and 5,000 rows)</span>
               <span className="import-file-control">
                 <input
                   ref={fileRef}
@@ -180,7 +236,7 @@ export function TariffImport({ api, mutate, currency, close }) {
                 />
                 <span className="import-file-btn">Choose CSV</span>
                 <span className="import-file-name">
-                  {hasSource && !showPaste ? filename : "No file chosen"}
+                  {hasSource ? filename : "No file chosen"}
                 </span>
               </span>
             </label>
@@ -192,7 +248,7 @@ export function TariffImport({ api, mutate, currency, close }) {
                 disabled={busy}
                 onClick={() => setShowPaste((open) => !open)}
               >
-                {showPaste ? "Hide paste area" : "Or paste CSV instead"}
+                {showPaste ? "Hide paste area" : "Paste or edit CSV"}
               </button>
             </div>
 
@@ -204,8 +260,9 @@ export function TariffImport({ api, mutate, currency, close }) {
                   rows={5}
                   disabled={busy}
                   value={csv}
-                  placeholder={"hotel_code,room_type_id,rate,currency,effective_from,effective_to"}
+                  placeholder={header}
                   onChange={(event) => {
+                    setError("");
                     setCsv(event.target.value);
                     setFilename("tariffs.csv");
                     clearPreview();
@@ -214,16 +271,6 @@ export function TariffImport({ api, mutate, currency, close }) {
               </label>
             )}
 
-            <label className="field wide">
-              Reason
-              <input
-                value={reason}
-                disabled={busy}
-                maxLength={500}
-                placeholder="Seasonal tariff update"
-                onChange={(event) => setReason(event.target.value)}
-              />
-            </label>
           </div>
         )}
 
@@ -233,13 +280,14 @@ export function TariffImport({ api, mutate, currency, close }) {
               <div>
                 <b>{filename}</b>
                 <small>
-                  {reason.trim() ? reason.trim() : "Add a reason of at least 3 characters to commit"}
+                  {issues.length ? "Correct the errors and validate again. No prices have changed." : "Counts below are per room type per night."}
                 </small>
               </div>
               <Button
                 kind="secondary"
                 disabled={busy}
                 onClick={() => {
+                  setError("");
                   clearPreview();
                   setShowPaste(true);
                 }}
@@ -248,9 +296,9 @@ export function TariffImport({ api, mutate, currency, close }) {
               </Button>
             </div>
 
-            {!reason.trim() && (
+            {preview.can_commit && (
               <label className="field wide">
-                Reason
+                Reason for changing prices (at least 3 characters)
                 <input
                   value={reason}
                   disabled={busy}
@@ -278,7 +326,7 @@ export function TariffImport({ api, mutate, currency, close }) {
                   </Button>
                 </div>
                 <div className="import-table-wrap">
-                  <Table
+                  <Table compact
                     rows={issues}
                     columns={[
                       ["Row", "row"],
@@ -292,7 +340,7 @@ export function TariffImport({ api, mutate, currency, close }) {
 
             {preview.preview.length > 0 && (
               <div className="import-table-wrap">
-                <Table rows={preview.preview} columns={previewColumns} />
+                <Table compact rows={preview.preview} columns={previewColumns} />
               </div>
             )}
           </div>
@@ -308,7 +356,7 @@ export function TariffImport({ api, mutate, currency, close }) {
             <SummaryStrip summary={summary} />
             {preview?.preview?.length > 0 && (
               <div className="import-table-wrap">
-                <Table rows={preview.preview} columns={previewColumns} />
+                <Table compact rows={preview.preview} columns={previewColumns} />
               </div>
             )}
           </div>
@@ -339,7 +387,7 @@ export function TariffImport({ api, mutate, currency, close }) {
             {busy ? "Working…" : "Re-validate"}
           </Button>
           <Button disabled={busy || !canCommit} onClick={() => setConfirming(true)}>
-            Review and commit
+            Review changes
           </Button>
         </div>
       ) : (

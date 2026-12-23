@@ -1,7 +1,11 @@
 package rooms
 
 // SQL statements for this domain. Parameters are bound through pgx.
-const sqlGetRoomsSelect = `SELECT r.id,r.number,r.floor,r.housekeeping,r.active,r.type_id,rt.name type,rt.rate,CASE WHEN EXISTS(SELECT 1 FROM reservations b WHERE b.room_id=r.id AND b.status='CHECKED_IN') THEN 'OCCUPIED' WHEN EXISTS(SELECT 1 FROM reservations b JOIN hotels hh ON hh.id=b.hotel_id WHERE b.room_id=r.id AND b.status='CONFIRMED' AND b.arrival<=hh.business_date AND b.departure>hh.business_date) THEN 'RESERVED' ELSE 'VACANT' END occupancy FROM rooms r JOIN room_types rt ON rt.id=r.type_id WHERE r.tenant_id=$1 AND r.hotel_id=$2 ORDER BY r.number`
+const sqlGetRoomsSelect = `SELECT r.id,r.number,r.floor,r.housekeeping,r.active,rt.active type_active,r.type_id,rt.name type,rt.rate,d0.today calendar_start,(d0.today+14) calendar_end,
+  ARRAY(SELECT d::date FROM generate_series(d0.today::timestamp,d0.today::timestamp + interval '13 days',interval '1 day') d
+    WHERE EXISTS (SELECT 1 FROM reservations b WHERE b.room_id=r.id AND b.status='CONFIRMED'
+      AND b.arrival<=d::date AND d::date<b.departure)) reserved_dates,
+  CASE WHEN EXISTS(SELECT 1 FROM reservations b WHERE b.room_id=r.id AND b.status='CHECKED_IN') THEN 'OCCUPIED' WHEN EXISTS(SELECT 1 FROM reservations b WHERE b.room_id=r.id AND b.status='CONFIRMED' AND b.arrival<=d0.today AND b.departure>d0.today) THEN 'RESERVED' ELSE 'VACANT' END occupancy FROM rooms r JOIN room_types rt ON rt.id=r.type_id JOIN tenants t ON t.id=r.tenant_id CROSS JOIN LATERAL (SELECT (now() AT TIME ZONE t.timezone)::date AS today) d0 WHERE r.tenant_id=$1 AND r.hotel_id=$2 ORDER BY r.number`
 
 const sqlGetRoomTypesSelect = `SELECT id,name,rate,capacity,active FROM room_types WHERE tenant_id=$1 AND hotel_id=$2 ORDER BY name`
 
@@ -60,7 +64,10 @@ const sqlRoomHasFutureBookings = `SELECT EXISTS(
     AND r.status='CONFIRMED' AND r.departure > h.business_date
 )`
 
-const sqlGetAvailableRoomsSelect = `SELECT r.id,r.number,r.floor,r.housekeeping,r.active,r.type_id,rt.name type,rt.rate,
+const sqlGetAvailableRoomsSelect = `SELECT r.id,r.number,r.floor,r.housekeeping,r.active,r.type_id,rt.name type,rt.rate,rt.capacity,
+  rt.rate*($4::date-$3::date) + coalesce((SELECT sum(rc.rate-rt.rate) FROM rate_calendar rc
+    WHERE rc.type_id=r.type_id AND rc.tenant_id=r.tenant_id AND rc.hotel_id=r.hotel_id
+    AND rc.stay_date >= $3::date AND rc.stay_date < $4::date AND rc.retired_at IS NULL),0) stay_total,
   coalesce((SELECT rc.rate FROM rate_calendar rc WHERE rc.tenant_id=r.tenant_id AND rc.hotel_id=r.hotel_id AND rc.type_id=r.type_id AND rc.stay_date=$3::date AND rc.retired_at IS NULL), rt.rate) as stay_rate
 FROM rooms r
 JOIN room_types rt ON rt.id=r.type_id
@@ -69,7 +76,7 @@ WHERE r.tenant_id=$1 AND r.hotel_id=$2 AND r.active AND rt.active AND h.active
   AND $3::date >= h.business_date AND $4::date > $3::date
   AND NOT EXISTS (
     SELECT 1 FROM reservations b
-    WHERE b.room_id=r.id AND b.status IN ('CONFIRMED','CHECKED_IN')
-      AND b.arrival < $4::date AND $3::date < b.departure
+    WHERE b.room_id=r.id AND (b.status='CHECKED_IN' OR (b.status='CONFIRMED'
+      AND b.arrival < $4::date AND $3::date < b.departure))
   )
 ORDER BY r.number`

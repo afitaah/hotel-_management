@@ -37,7 +37,11 @@ func (a *Service) IdentitySession(r *http.Request) (access.Identity, string, err
 		return u, "", httpx.Problem{Code: 401, Message: "Sign in required."}
 	}
 	hash := tokenHash(t)
-	e := a.DB.QueryRow(r.Context(), sqlIdentitySelect, hash).Scan(&u.ID, &u.Name, &u.Platform)
+	var mustChange bool
+	e := a.DB.QueryRow(r.Context(), sqlIdentitySelect, hash).Scan(&u.ID, &u.Name, &u.Platform, &mustChange)
+	if e == nil && mustChange && r.URL.Path != "/api/account/password" {
+		return u, "", httpx.Problem{Code: 403, Message: "Change your temporary password before continuing."}
+	}
 	if errors.Is(e, pgx.ErrNoRows) {
 		return u, "", httpx.Problem{Code: 401, Message: "Session expired. Sign in again."}
 	}

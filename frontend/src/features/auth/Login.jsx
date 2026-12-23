@@ -14,7 +14,12 @@ export function Login({ onLogin }) {
   const [resetRequested, setResetRequested] = useState(false);
   const [info, setInfo] = useState("");
 
-  const finishLogin = (session) => onLogin(session);
+  const [pending, setPending] = useState(null);
+  const finishLogin = (session) => {
+    if (!session.must_change_password) return onLogin(session);
+    setPending(session);
+    setMode("change");
+  };
 
   return (
     <div className="login">
@@ -43,19 +48,48 @@ export function Login({ onLogin }) {
         <div className="login-form">
           <span className="eyebrow">WELCOME BACK</span>
           <h1>
-            {mode === "mfa"
+            {mode === "change" ? "Choose a new password" : mode === "mfa"
               ? "MFA check"
               : mode === "reset"
                 ? "Reset password"
                 : `Sign in to ${branding.name}`}
           </h1>
           <p>
-            {mode === "mfa"
+            {mode === "change" ? "Replace the temporary password before continuing." : mode === "mfa"
               ? "Enter the 6-digit code from your authenticator app."
               : mode === "reset"
                 ? "Request a reset message, then enter the delivered code and a new password."
                 : "Access your hotel's operating workspace."}
           </p>
+          {mode === "change" && (
+            <form onSubmit={async e=>{
+              e.preventDefault();
+              const values=new FormData(e.currentTarget);
+              const password=values.get("new").trim();
+              if(password!==values.get("confirm").trim())return setErr("Passwords do not match.");
+              if(password===pass.trim())return setErr("Choose a different password.");
+              setBusy(true);
+              try{
+                await request("account/password",pending,null,{current_password:pass,password});
+                setPass("");
+                onLogin({...pending,must_change_password:false});
+              }catch(error){setErr(error.message);}
+              finally{setBusy(false);}
+            }}>
+              <label className="field">New password
+                <input type="password" name="new" required minLength={12} autoComplete="new-password"/>
+              </label>
+              <label className="field">Confirm password
+                <input type="password" name="confirm" required minLength={12} autoComplete="new-password"/>
+              </label>
+              {err && <div className="error" role="alert">{err}</div>}
+              <Button type="submit" disabled={busy}>Save password and continue</Button>
+              <button type="button" className="text-btn" disabled={busy} onClick={()=>{
+                request("logout",pending,null,{}).catch(()=>{});
+                setPending(null);setPass("");setErr("");setMode("login");
+              }}>Back to sign in</button>
+            </form>
+          )}
           {mode === "login" && (
             <form
               onSubmit={async (e) => {

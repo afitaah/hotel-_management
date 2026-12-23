@@ -20,7 +20,19 @@ export function useData(api, ops, version) {
     Promise.all(
       requested.map(async (op) => {
         try {
-          return [op, await api(op)];
+          const rows = await api(op);
+          if (["reservations", "guests", "folios"].includes(op)) {
+            let count = rows.length;
+            while (alive && count === 500) {
+              const page = await api(op + "?offset=" + rows.length);
+              if (page.length && page[0].id === rows[rows.length - count].id)
+                throw new Error("The server repeated a page. Refresh after updating the API.");
+              count = page.length;
+              rows.push(...page);
+            }
+            return [op, Array.from(new Map(rows.map(row => [row.id, row])).values())];
+          }
+          return [op, rows];
         } catch (error) {
           if (alive && error.status === 403) {
             const remaining = requested.filter((name) => name !== op);

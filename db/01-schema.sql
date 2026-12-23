@@ -1,10 +1,18 @@
 -- Development bootstrap. Use separately provisioned least-privilege credentials in production.
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE EXTENSION IF NOT EXISTS btree_gist;
+\if :{?app_schema}
+-- The caller creates an empty schema and supplies its own restricted app role.
+\else
+\set app_schema public
+\set app_role hms_app
+\endif
+SET search_path TO :"app_schema", public;
 \getenv hms_app_password HMS_APP_PASSWORD
-CREATE ROLE hms_app LOGIN PASSWORD :'hms_app_password';
-CREATE TABLE tenants(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), code text UNIQUE NOT NULL CHECK(code ~ '^[A-Z0-9_-]+$'), name text NOT NULL, active boolean NOT NULL DEFAULT true, smoke_test boolean NOT NULL DEFAULT false, currency char(3) NOT NULL DEFAULT 'ETB', timezone text NOT NULL DEFAULT 'Africa/Addis_Ababa', created_at timestamptz NOT NULL DEFAULT now());
-CREATE TABLE users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE NOT NULL CHECK(email=lower(email)), name text NOT NULL, password_hash text NOT NULL, platform_admin boolean NOT NULL DEFAULT false, active boolean NOT NULL DEFAULT true, mfa_enabled boolean NOT NULL DEFAULT false, mfa_pin_hash text NOT NULL DEFAULT '', mfa_secret text NOT NULL DEFAULT '', must_change_password boolean NOT NULL DEFAULT false);
+CREATE ROLE :"app_role" LOGIN PASSWORD :'hms_app_password';
+CREATE TABLE tenants(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), code text UNIQUE NOT NULL CHECK(code ~ '^[A-Z0-9_-]+$'), name text NOT NULL, active boolean NOT NULL DEFAULT true, smoke_test boolean NOT NULL DEFAULT false, country text NOT NULL CHECK (country ~ '^[A-Z]{2}$'), currency char(3) NOT NULL, timezone text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX tenants_country_idx ON tenants(country,created_at);
+CREATE TABLE users(platform_country text CHECK (platform_country ~ '^[A-Z]{2}$'), id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE NOT NULL CHECK(email=lower(email)), name text NOT NULL, password_hash text NOT NULL, platform_admin boolean NOT NULL DEFAULT false, active boolean NOT NULL DEFAULT true, mfa_enabled boolean NOT NULL DEFAULT false, mfa_pin_hash text NOT NULL DEFAULT '', mfa_secret text NOT NULL DEFAULT '', must_change_password boolean NOT NULL DEFAULT false);
 CREATE TABLE sessions(token_hash text PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL, last_seen_at timestamptz NOT NULL DEFAULT now(), created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE password_resets(token_hash text PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL, used_at timestamptz);
 CREATE TABLE mfa_challenges(token_hash text PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL);
@@ -13,7 +21,7 @@ CREATE INDEX sessions_user ON sessions(user_id);
 CREATE INDEX password_resets_pending_user ON password_resets(user_id) WHERE used_at IS NULL;
 CREATE INDEX mfa_challenges_user ON mfa_challenges(user_id);
 CREATE TABLE memberships(tenant_id uuid REFERENCES tenants(id), user_id uuid REFERENCES users(id), active boolean NOT NULL DEFAULT true, display_name text NOT NULL DEFAULT '', PRIMARY KEY(tenant_id,user_id));
-CREATE TABLE hotels(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL REFERENCES tenants(id), code text NOT NULL, name text NOT NULL, active boolean NOT NULL DEFAULT true, business_date date NOT NULL DEFAULT CURRENT_DATE, tax_rate numeric(5,2) NOT NULL DEFAULT 15.00 CHECK(tax_rate>=0 AND tax_rate<=100), UNIQUE(tenant_id,id), UNIQUE(tenant_id,code));
+CREATE TABLE hotels(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL REFERENCES tenants(id), code text NOT NULL, name text NOT NULL, active boolean NOT NULL DEFAULT true, business_date date NOT NULL DEFAULT CURRENT_DATE, tax_rate numeric(5,2) NOT NULL DEFAULT 0 CHECK(tax_rate>=0 AND tax_rate<=100), UNIQUE(tenant_id,id), UNIQUE(tenant_id,code));
 CREATE TABLE modules(code text PRIMARY KEY, title text NOT NULL, core boolean NOT NULL DEFAULT false, ready boolean NOT NULL DEFAULT true);
 CREATE TABLE tenant_modules(tenant_id uuid REFERENCES tenants(id), module_code text REFERENCES modules(code), enabled boolean NOT NULL DEFAULT true, entitled boolean NOT NULL DEFAULT false, PRIMARY KEY(tenant_id,module_code));
 CREATE TABLE module_dependencies(module_code text NOT NULL REFERENCES modules(code), depends_on text NOT NULL REFERENCES modules(code), PRIMARY KEY(module_code,depends_on), CHECK(module_code<>depends_on));
@@ -265,20 +273,45 @@ DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['hotels','tenant_modules','
  EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY',t);
  EXECUTE format('CREATE POLICY tenant_isolation ON %I USING (tenant_id = nullif(current_setting(''app.tenant_id'',true),'''')::uuid) WITH CHECK (tenant_id = nullif(current_setting(''app.tenant_id'',true),'''')::uuid)',t);
  END LOOP; END $$;
-GRANT USAGE ON SCHEMA public TO hms_app;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO hms_app;
-GRANT UPDATE (title) ON modules TO hms_app;
-GRANT INSERT, DELETE ON module_dependencies TO hms_app;
-GRANT INSERT, DELETE ON user_delegations TO hms_app;
-GRANT UPDATE (id) ON user_delegations TO hms_app;
-GRANT INSERT ON tenants,users,sessions,memberships,hotels,tenant_modules,tenant_menus,roles,role_permissions,assignments,user_permission_grants,room_types,rooms,guests,reservations,folios,folio_entries,housekeeping_tasks,night_audits,audit_logs,rate_calendar,rate_import_batches,rate_price_history,reservation_night_rates,password_resets,mfa_challenges,mail_outbox,management_sessions,platform_capabilities TO hms_app;
-GRANT UPDATE ON tenants,users,sessions,memberships,hotels,tenant_modules,tenant_menus,roles,room_types,rooms,guests,reservations,folios,housekeeping_tasks,rate_calendar,rate_import_batches,password_resets,management_sessions,user_permission_grants TO hms_app;
-GRANT INSERT ON laundry_services TO hms_app;
-GRANT UPDATE (name,unit,price,active,version) ON laundry_services TO hms_app;
-GRANT DELETE ON sessions,role_permissions,assignments,password_resets,mfa_challenges,platform_capabilities TO hms_app;
-GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO hms_app;
-REVOKE ALL ON account_security_events FROM PUBLIC, hms_app;
-GRANT INSERT ON account_security_events TO hms_app;
-REVOKE SELECT ON SEQUENCE account_security_events_id_seq FROM hms_app;
+GRANT USAGE ON SCHEMA :"app_schema" TO :"app_role";
+GRANT SELECT ON ALL TABLES IN SCHEMA :"app_schema" TO :"app_role";
+GRANT UPDATE (title) ON modules TO :"app_role";
+GRANT INSERT, DELETE ON module_dependencies TO :"app_role";
+GRANT INSERT, DELETE ON user_delegations TO :"app_role";
+GRANT UPDATE (id) ON user_delegations TO :"app_role";
+GRANT INSERT ON tenants,users,sessions,memberships,hotels,tenant_modules,tenant_menus,roles,role_permissions,assignments,user_permission_grants,room_types,rooms,guests,reservations,folios,folio_entries,housekeeping_tasks,night_audits,audit_logs,rate_calendar,rate_import_batches,rate_price_history,reservation_night_rates,password_resets,mfa_challenges,mail_outbox,management_sessions,platform_capabilities TO :"app_role";
+GRANT UPDATE ON tenants,users,sessions,memberships,hotels,tenant_modules,tenant_menus,roles,room_types,rooms,guests,reservations,folios,housekeeping_tasks,rate_calendar,rate_import_batches,password_resets,management_sessions,user_permission_grants TO :"app_role";
+GRANT INSERT ON laundry_services TO :"app_role";
+GRANT UPDATE (name,unit,price,active,version) ON laundry_services TO :"app_role";
+GRANT DELETE ON sessions,role_permissions,assignments,password_resets,mfa_challenges,platform_capabilities TO :"app_role";
+GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA :"app_schema" TO :"app_role";
+REVOKE ALL ON account_security_events FROM PUBLIC, :"app_role";
+GRANT INSERT ON account_security_events TO :"app_role";
+REVOKE SELECT ON SEQUENCE account_security_events_id_seq FROM :"app_role";
 -- No direct alteration of financial entries or audit records by the runtime role.
 
+
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS occupants integer NOT NULL DEFAULT 1 CHECK (occupants > 0);
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS daily_review boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS stay_extensions (
+  tenant_id uuid NOT NULL, hotel_id uuid NOT NULL, reservation_id uuid NOT NULL,
+  request_id uuid NOT NULL, actor uuid NOT NULL REFERENCES users(id),
+  previous_departure date NOT NULL, departure date NOT NULL CHECK (departure > previous_departure),
+  quote jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id,hotel_id,request_id),
+  FOREIGN KEY (tenant_id,hotel_id,reservation_id) REFERENCES reservations(tenant_id,hotel_id,id)
+);
+ALTER TABLE stay_extensions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON stay_extensions;
+CREATE POLICY tenant_isolation ON stay_extensions
+  USING (tenant_id = nullif(current_setting('app.tenant_id',true),'')::uuid)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id',true),'')::uuid);
+GRANT SELECT,INSERT ON stay_extensions TO :"app_role";
+INSERT INTO permissions(code,module_code,title) VALUES ('stays.extend','PMS','Extend checked-in stays') ON CONFLICT DO NOTHING;
+
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS flexible boolean NOT NULL DEFAULT false;
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS checkout_on date;
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS checked_in_by uuid REFERENCES users(id);
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS checked_out_by uuid REFERENCES users(id);
+ALTER TABLE stay_extensions ADD COLUMN IF NOT EXISTS automatic boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS stay_extensions_history ON stay_extensions(tenant_id,hotel_id,reservation_id,created_at);

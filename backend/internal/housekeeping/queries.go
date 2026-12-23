@@ -11,4 +11,9 @@ const sqlPostHousekeepingUpdate = `UPDATE housekeeping_tasks SET status=$4,assig
 
 const sqlPostHousekeepingUpdate2 = `UPDATE rooms SET housekeeping='CLEAN' WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3`
 
-const sqlGetStaffSelect = `SELECT u.id,u.name,u.email FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=$1 AND m.active ORDER BY u.name`
+const sqlGetStaffSelect = `SELECT u.id,coalesce(nullif(m.display_name,''),u.name) AS name
+ FROM memberships m JOIN users u ON u.id=m.user_id
+ WHERE m.tenant_id=$1 AND m.active AND u.active
+ AND EXISTS (SELECT 1 FROM assignments a WHERE a.tenant_id=m.tenant_id AND a.user_id=m.user_id
+   AND (a.hotel_id IS NULL OR a.hotel_id=$2))
+ ORDER BY name,u.id`

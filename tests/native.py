@@ -1,0 +1,218 @@
+"""Run HTTP regression tests against a disposable local PostgreSQL cluster, without Docker."""
+
+import argparse
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+from tempfile import TemporaryDirectory
+import time
+from urllib.request import urlopen
+
+from regression import Demo, GROUPS, ROOT
+import json
+
+
+def browser_roles(demo):
+    if not demo.call("hms/context", demo.owner, demo.jigjiga)["permissions"].get("rates.import"):
+        owner = next(m for m in demo.settings()["members"] if m["email"] == "owner@demo.local")
+        demo.manage_access("user-grant", {
+            "user_id": owner["id"], "hotel_id": demo.jigjiga[1], "permission_code": "rates.import",
+            "reason": "Disposable browser fixture for CSV imports",
+        })
+    users = {name: [name + "@demo.local", demo.password]
+             for name in ("platform", "owner", "desk")}
+    for number, name in enumerate(("manager", "cashier", "housekeeping", "auditor"), 3):
+        user, email = demo.member(name, name.title())
+        demo.assign(user, f"30000000-0000-4000-8000-{number:012}", demo.jigjiga[1])
+        users[name] = [email, demo.fixture_password]
+    subprocess.run(["node", "tests/roles.mjs"], cwd=ROOT / "frontend", check=True,
+                   input=json.dumps(users), text=True,
+                   env=dict(os.environ, HMS_API_TARGET=demo.api_url.removesuffix("/api/")))
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return str(sock.getsockname()[1])
+
+
+def shared_database(demo, api_path, env, run, sql):
+    run(*sql, "-1", "-f", ROOT / "db/local-somalia.sql")
+    address = "127.0.0.1:" + free_port()
+    other = dict(env, HTTP_ADDR=address, HMS_COUNTRY="SO", HMS_CURRENCY="USD",
+                 DATABASE_URL=env["DATABASE_URL"].replace("://hms_app:", "://hms_so:"))
+    api = subprocess.Popen([api_path], env=other)
+    try:
+        for _ in range(60):
+            if api.poll() is not None:
+                raise RuntimeError("Second API stopped")
+            try:
+                with urlopen("http://" + address + "/api/health", timeout=2):
+                    break
+            except OSError:
+                time.sleep(0.2)
+        so = Demo("http://" + address, demo.password)
+        token = so.login("platform.so@demo.local", demo.password)
+        info = so.call("platform/overview", token)
+        assert not info["businesses"] and info["defaults"] == {"currency":"USD","timezone":"Africa/Mogadishu"}
+        so.call("platform/overview", demo.platform, expected=401)
+        demo.call("platform/overview", token, expected=401)
+        so.call("platform/business-detail", token, payload={"id":demo.jigjiga[0]}, expected=403)
+        form = dict(defaults_revision=info["defaults"].get("revision"),tenant_name="Test business",code="MOG",hotel_name="Test Hotel",tax_rate="0",
+                    name="Test owner",email="owner@demo.local",password=demo.fixture_password)
+        created = so.call("platform/tenants", token, payload=form)
+        assert so.call("platform/overview",token)["businesses"][0]["currency"] == "USD"
+        demo.call("platform/business-detail",demo.platform,payload={"id":created["id"]},expected=403)
+        assert all(t["code"]!="MOG" for t in demo.call("platform/overview",demo.platform)["businesses"])
+        owner = so.login(form["email"],demo.fixture_password)
+        assert so.call("hms/context",owner,(created["id"],created["hotel_id"]))["info"]["timezone"]=="Africa/Mogadishu"
+        so.call("hms/context",owner,demo.jigjiga,expected=403)
+        control_test(api_path,env,run,sql,demo,so,token,form)
+    finally:
+        api.terminate()
+        api.wait()
+
+
+def control_test(api_path,env,run,sql,demo,so,token,form):
+    port=free_port()
+    exe=api_path.with_name("control"+api_path.suffix)
+    run("go","build","-o",exe,"./cmd/control",cwd=ROOT/"backend")
+    cfg=dict(env,HMS_CONTROL_KEY=demo.password,HMS_CONTROL_INITIAL=demo.fixture_password,
+             HMS_CONTROL_PORT=port,HMS_CONTROL_URL=env["DATABASE_URL"].replace("://hms_app:","://hms_control:"))
+    subprocess.run([*sql,"-1","-f",ROOT/"db/25-control.sql"],env=cfg,check=True)
+    url="http://127.0.0.1:"+port
+    process=subprocess.Popen([exe],env=cfg)
+    try:
+        for _ in range(60):
+            if process.poll() is not None:
+                raise RuntimeError("Control API stopped")
+            try:
+                with urlopen(url,timeout=2):
+                    break
+            except OSError:
+                time.sleep(.2)
+        portal=Demo(url,demo.password)
+        portal.api_url=url+"/"
+        root=portal.login("super@local.test",demo.fixture_password)
+        portal.call("overview",token,payload={},expected=401)
+        so.call("platform/overview",root,expected=401)
+        portal.call("hms/guests",root,payload={},expected=403)
+        info=portal.call("overview",root,payload={})
+        assert len(info["sites"])==2 and "SOS" in info["currencies"]
+        site=next(s for s in info["sites"] if s["country"]=="SO")
+        status=dict(country="SO",id=site["admins"][0]["id"],active=False,confirm=True)
+        portal.call("status",root,payload=status,expected=409)
+        portal.call("admin",root,payload=dict(country="SO",name="New admin",email="local@example.org",password=demo.fixture_password))
+        new=so.login("local@example.org",demo.fixture_password)
+        so.call("platform/overview",new,expected=403)
+        so.call("account/password",new,payload=dict(current_password=demo.fixture_password,password=demo.fixture_password),expected=400)
+        so.call("account/password",new,payload=dict(current_password=demo.fixture_password,password=secrets.token_hex(16)))
+        assert so.call("platform/overview",new)["businesses"]
+        portal.call("status",root,payload=status)
+        so.call("platform/overview",token,expected=401)
+        portal.call("status",root,payload=dict(status,active=True))
+        change=dict(country="SO",currency="SOS",previous="USD",revision=1,confirm=True)
+        portal.call("currency",root,payload=change)
+        portal.call("currency",root,payload=change,expected=409)
+        state=so.call("platform/overview",new)
+        assert state["defaults"]["currency"]=="SOS" and state["businesses"][0]["currency"]=="USD"
+        assert demo.call("platform/overview",demo.platform)["defaults"]["currency"]=="ETB"
+        second=dict(form,email="another@example.org",code="SECOND",defaults_revision=1)
+        so.call("platform/tenants",new,payload=second,expected=409)
+        so.call("platform/tenants",new,payload=dict(second,defaults_revision=2))
+        assert so.call("platform/overview",new)["businesses"][0]["currency"]=="SOS"
+        portal.call("create",root,payload=dict(country="KE",currency="KES",timezone="Africa/Nairobi"))
+        assert len(portal.call("overview",root,payload={})["sites"])==3
+        run(*sql,"-1","-v","site_code=KE","-v","app_role=hms_ke","-v","app_schema=site_ke","-f",ROOT/"db/local-platform.sql")
+        ke=next(s for s in portal.call("overview",root,payload={})["sites"] if s["country"]=="KE")
+        assert ke["web_port"]==5200 and not ke["admins"]
+        portal.call("admin",root,payload=dict(country="KE",name="New admin",email="new@example.org",password=demo.fixture_password))
+        portal.call("logout",root,payload={})
+        portal.call("overview",root,payload={},expected=401)
+        print("PASS control")
+    finally:
+        process.terminate()
+        process.wait()
+
+
+def exercise(work, groups):
+    api_path = work / ("api.exe" if os.name == "nt" else "api")
+    password = secrets.token_hex(20)
+    password_file = work / "bootstrap"
+    password_file.write_text(password, encoding="ascii")
+    env = dict(os.environ, PGPASSWORD=password, HMS_APP_PASSWORD=password,
+               HMS_DEMO_PASSWORD=password, HMS_MAIL_DRIVER="none")
+
+    def run(*args, **kwargs):
+        subprocess.run(args, check=True, env=env, **kwargs)
+
+    run("go", "build", "-o", api_path, "./cmd/api", cwd=ROOT / "backend")
+    db = work / "db"
+    run("initdb", "-D", db, "-U", "hms_owner", "--encoding=UTF8",
+        "--auth=scram-sha-256", f"--pwfile={password_file}", stdout=subprocess.DEVNULL)
+    db_port = free_port()
+    run("pg_ctl", "start", "-D", db, "-l", work / "postgres.log",
+        "-o", f"-h 127.0.0.1 -p {db_port}", "-w")
+    try:
+        sql = ["psql", "-X", "-q", "-w", "-h", "127.0.0.1", "-p", db_port,
+               "-U", "hms_owner", "-d", "postgres", "-v", "ON_ERROR_STOP=1"]
+        run(*sql, "-f", ROOT / "db/01-schema.sql", "-f", ROOT / "db/02-demo.sql")
+
+        class LocalDemo(Demo):
+            def sql(self, statement):
+                run(*sql, input=statement, text=True)
+
+        address = "127.0.0.1:" + free_port()
+        url = "http://" + address
+        api_env = dict(env, HTTP_ADDR=address, HMS_COUNTRY="ET", HMS_CURRENCY="", HMS_TIMEZONE="",
+                       DATABASE_URL=f"postgres://hms_app:{password}@127.0.0.1:{db_port}/postgres?sslmode=disable")
+        if "countries" in groups or "somalia" in groups:
+            mismatch = subprocess.run([api_path], env=dict(api_env, HMS_COUNTRY="SO"),
+                                      timeout=10, capture_output=True, text=True)
+            assert mismatch.returncode and "does not match HMS_COUNTRY" in mismatch.stderr
+        if "somalia" in groups:
+            # Only the temporary cluster is changed. No local installation is reused.
+            run(*sql, "-c", "UPDATE tenants SET country='SO',currency='USD',timezone='Africa/Mogadishu'")
+            api_env.update(HMS_COUNTRY="SO", HMS_CURRENCY="USD")
+        with (work / "api.log").open("w") as log:
+            api = subprocess.Popen([api_path], env=api_env, stderr=log)
+            try:
+                for _ in range(60):
+                    if api.poll() is not None:
+                        raise RuntimeError("Temporary API stopped before startup")
+                    try:
+                        with urlopen(url + "/api/health", timeout=2):
+                            break
+                    except OSError:
+                        time.sleep(0.2)
+                else:
+                    raise RuntimeError("Temporary API failed its health check")
+                demo = LocalDemo(url, password)
+                for group in groups:
+                    print("RUN", group, flush=True)
+                    if group == "shared-db":
+                        shared_database(demo,api_path,api_env,run,sql)
+                    elif group == "somalia":
+                        GROUPS["countries"](demo,"SO")
+                    elif group == "browser":
+                        browser_roles(demo)
+                    else:
+                        GROUPS[group](demo)
+                    print("PASS", group, flush=True)
+            finally:
+                api.terminate()
+                api.wait()
+    finally:
+        run("pg_ctl", "stop", "-D", db, "-m", "fast", "-w")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("group", choices=(*GROUPS, "browser", "somalia", "shared-db", "all"), default="all", nargs="?")
+    group = parser.parse_args().group
+    local = ROOT / ".local"
+    local.mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=local) as folder:
+        exercise(Path(folder), GROUPS if group == "all" else [group])
