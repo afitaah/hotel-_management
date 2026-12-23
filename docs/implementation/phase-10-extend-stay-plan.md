@@ -4,7 +4,11 @@
 
 ## Reception workflow
 
-When a guest has no fixed departure date, book one night. Mark the stay for **daily review**. Each morning reception asks whether the guest is leaving or staying. The room is guaranteed only through the confirmed departure date. Nothing renews or charges automatically just because the guest is on the review list.
+**Only a completed checkout releases an occupied room for new reservations.** While any guest is checked in, block new bookings for that room for every requested date, including future dates. This applies to every stay, even if daily review is off. A scheduled departure, a zero balance, a clean-room flag or a guest who has not replied cannot release the room.
+
+When a guest has no fixed departure date, book one night and mark the stay for **daily review**. If the guest has not confirmed their plans by departure day, display **Occupied — awaiting checkout** until reception confirms an extension or completes checkout. Keep the room blocked without automatically extending the stay or adding an unconfirmed charge. An extension keeps the guest checked in.
+
+Preserve bookings made before the current guest checked in. If the next guest arrives before checkout, flag the conflict and offer alternative rooms. Block a second check-in and never cancel or move either booking automatically. After checkout, honor existing bookings and require cleaning before the next check-in.
 
 1. Open **Reservations → Due today**. Show the room, guest, departure, balance and any upcoming booking for the room without exposing another guest's details.
 2. Choose **Extend stay** for a checked-in guest. Pick **+1 night**, **+7 nights** or a later departure date. Count from the existing departure using hotel calendar dates.
@@ -26,7 +30,9 @@ When a guest has no fixed departure date, book one night. Mark the stay for **da
 
 - Register scoped quote and confirm operations in `backend/internal/server/operations.go`. Implement them in `backend/internal/reservations/`. Require an active hotel, eligible room, checked-in stay, open folio and permission. Reject unchanged, earlier or invalid dates.
 - Quote only the extra nights from the old departure up to, but excluding, the new departure. Use the active calendar rate for each night, falling back to the room type's base rate. Display any change from the original rate. Do not silently carry forward a special rate. A new negotiated price requires `reservations.rate_override`.
-- On confirmation, lock the hotel with `database.LockHotel` and reload the stay within the tenant transaction. Compare the expected departure and quoted rates with current data. Recheck competing confirmed and checked-in stays, excluding this reservation. Allow another arrival on the new departure date.
+- In `backend/internal/rooms/queries.go`, exclude rooms with a checked-in guest regardless of dates. For confirmed bookings, continue checking date overlap. Apply the same rule to the availability calendar and alternative room suggestions.
+- In `backend/internal/reservations/queries.go`, enforce the occupancy check when creating a reservation and checking in a different guest, under the same hotel lock as checkout. Return a conflict for stale room selections. The date-range exclusion constraint alone cannot prevent bookings beyond the planned departure.
+- On extension confirmation, lock the hotel with `database.LockHotel` and reload the stay within the tenant transaction. Compare the expected departure and quoted rates with current data. Recheck competing stays, excluding the current reservation. An existing booking starting on the revised departure date can remain, but its guest must wait for checkout and cleaning.
 - Return a conflict and a fresh quote if dates, availability or prices changed. Keep PostgreSQL's exclusion constraint as the final check. Save the departure, new nightly snapshots, history and audit entry atomically. Replaying the same request returns the saved result. Reject reuse with different inputs.
 
 ### 3. Billing and night audit
@@ -42,6 +48,10 @@ When a guest has no fixed departure date, book one night. Mark the stay for **da
 
 | Scenario | Required result |
 | --- | --- |
+| Guest stays overnight without confirming plans | Room remains occupied. Neither same-day nor future reservations can be created for it, even through a direct API request |
+| Guest pays in full or staff mark the room clean before checkout | Room remains blocked until checkout commits |
+| A previously booked guest arrives while the current guest remains | Preserve both records, prevent a second check-in and show alternative rooms |
+| Checkout succeeds or rolls back while someone tries to book | Only a committed checkout releases the hold. Existing bookings still apply and check-in requires a clean room |
 | Renew daily for 30 nights, including a month boundary | One booking and folio, correct nightly totals, all payments retained |
 | Extend a week in advance across a price change | Correct nightly breakdown, original snapshots unchanged, no future charge collected early |
 | Competing booking or two receptionists confirming at once | No overlap, no lost update, clear conflict or safe retry |
