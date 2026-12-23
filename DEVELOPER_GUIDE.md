@@ -6,7 +6,7 @@ Run the PowerShell commands from the **hotel-platform** folder containing `compo
 | --- | --- | --- | --- |
 | Docker Compose | http://127.0.0.1:8088 | Nginx forwards to `api:8080` inside Docker | 127.0.0.1:15432 |
 | Vite with Docker | http://127.0.0.1:5173 | Vite forwards to 127.0.0.1:8088 | 127.0.0.1:15432 |
-| Vite with native Go | http://127.0.0.1:5173 | Change the Vite proxy to 127.0.0.1:8080 first | 127.0.0.1:55432 |
+| Vite with native Go | http://127.0.0.1:5173 | `start-local.cmd` selects 127.0.0.1:8080 | 127.0.0.1:55432 |
 
 The two databases store **separate data**. A booking made in one will be absent from the other.
 
@@ -78,7 +78,11 @@ Open http://127.0.0.1:5173. Run `npm.cmd ci` on first setup and after lockfile c
 
 ## 4. Run PostgreSQL and Go without Docker
 
-Ensure PostgreSQL's `bin` directory is on PATH. In terminal 1, start the local database and API.
+**Daily startup on Windows** — If the project already has a local database in `.local/postgres` and a matching `.env`, double-click [start-local.cmd](start-local.cmd) or run `.\start-local.cmd` from the repo root. It starts PostgreSQL if needed, builds and runs Go, and starts Vite. Keep the window open and visit http://127.0.0.1:5173. Run it once per session. This launcher does not require PowerShell scripts or Docker.
+
+**DBeaver** — Edit the PostgreSQL connection named `hms`. Use host `127.0.0.1`, port `55432`, database `hms`, user `hms_owner` and the local database's original `POSTGRES_PASSWORD`. Click **Test Connection**, then **OK**. Port 15432 belongs to the separate Docker database. Use the PostgreSQL major version recorded in `.local/postgres/PG_VERSION` for an existing cluster.
+
+**First setup or separate terminals** — Ensure PostgreSQL's `bin` directory is on PATH. In terminal 1, start the local database and API.
 
 ```powershell
 Get-Command initdb, pg_ctl, psql, go
@@ -94,13 +98,16 @@ In terminal 2, check the API directly.
 Invoke-RestMethod http://127.0.0.1:8080/api/health
 ```
 
-For this workflow, temporarily change the proxy in [vite.config.js](frontend/vite.config.js) to the following line and start Vite as in section 3.
+For manual startup, set the proxy in terminal 2 before running Vite.
 
-```js
-proxy: {'/api': 'http://127.0.0.1:8080'},
+```powershell
+$env:HMS_API_TARGET = 'http://127.0.0.1:8080'
+Set-Location .\frontend
+npm.cmd ci
+npm.cmd run dev
 ```
 
-Restore the original 8088 target when returning to Docker. Restart Vite after switching. Stop Go and Vite with Ctrl+C in their terminals. Stop the native database from the repo root with `pg_ctl stop -D .\.local\postgres -m fast`.
+Use a fresh terminal for the default Docker proxy. Stop Go and Vite with Ctrl+C in their terminals. Stop the native database from the repo root with `pg_ctl stop -D .\.local\postgres -m fast`.
 
 ## 5. Find the code
 
