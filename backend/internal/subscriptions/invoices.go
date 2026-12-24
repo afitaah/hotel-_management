@@ -25,10 +25,14 @@ const Approve = "invoices.approve"
 // Monetary values stay decimal strings in transit. Owner responses omit
 // pending internal corrections, operator identities and payment references.
 const invoiceRows = `SELECT b.id,b.tenant_id,b.hotel_id,b.month,b.property_name,b.payer,b.plan_name,b.currency,
+ d.commission_rate>0 AS variable_fee,
+ CASE WHEN $3::boolean AND d.commission_rate>0 THEN jsonb_build_object(
+  'rate',d.commission_rate::text,'base',d.room_sales::text,'commission',d.commission_amount::text,
+  'fixed',(d.amount-d.commission_amount)::text,'nights',d.charged_nights,'days',d.daily_sales) END calculation,
  EXISTS(SELECT FROM invoice_pilots p WHERE p.tenant_id=b.tenant_id AND p.hotel_id=b.hotel_id) AS pilot,
  b.subtotal::text,b.number::text,b.issuer,b.issued,b.tax_percent::text,b.tax::text,b.today,b.due_date,
  b.total::text,b.paid::text,b.credited::text,b.balance::text,b.version::text,b.disputed,
- CASE WHEN b.number IS NULL THEN 'Draft' WHEN b.balance=0 AND b.credited>0 THEN 'Settled'
+ CASE WHEN b.subtotal=0 THEN 'No fee' WHEN b.number IS NULL THEN 'Draft' WHEN b.balance=0 AND b.credited>0 THEN 'Settled'
  WHEN b.balance=0 THEN 'Paid' WHEN b.today>b.due_date THEN 'Overdue'
  WHEN b.paid>0 OR b.credited>0 THEN 'Partial' ELSE 'Open' END status,
  (SELECT coalesce(jsonb_agg(jsonb_build_object(
@@ -39,7 +43,8 @@ const invoiceRows = `SELECT b.id,b.tenant_id,b.hotel_id,b.month,b.property_name,
  'actor',CASE WHEN $2::text='' THEN e.actor END) ORDER BY e.number),'[]')
  FROM invoice_events e WHERE e.tenant_id=b.tenant_id AND e.draft_id=b.id
  AND ($2::text='' OR e.kind IN ('payment','credit','reverse','dispute','resolve'))) events
- FROM invoice_balances b WHERE b.tenant_id=$1 AND ($2::text='' OR (b.hotel_id::text=$2 AND b.number IS NOT NULL))
+ FROM invoice_balances b JOIN subscription_drafts d ON d.tenant_id=b.tenant_id AND d.id=b.id
+ WHERE b.tenant_id=$1 AND ($2::text='' OR (b.hotel_id::text=$2 AND b.number IS NOT NULL))
  ORDER BY b.month DESC,b.property_name,b.id`
 
 const InvoiceSummary = `SELECT coalesce(jsonb_agg(r),'[]') FROM (` + invoiceRows + `) r`
@@ -73,12 +78,12 @@ func Owner(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b request.
 		return nil, httpx.Denied()
 	}
 	if op == "owner-invoices" {
-		return database.List(ctx, tx, invoiceRows, s.Tenant, s.Hotel)
+		return database.List(ctx, tx, invoiceRows, s.Tenant, s.Hotel, true)
 	}
 	if b.S("kind") != "dispute" {
 		return nil, httpx.Denied()
 	}
-	return record(ctx, tx, s.Tenant, s.Hotel, s.User.ID, b)
+	return record(ctx, tx, s.Tenant, s.Hotel, s.User.ID, b, false)
 }
 
 func PostInvoice(ctx context.Context, tx pgx.Tx, user, country string, caps map[string]bool, b request.Input) (any, error) {
@@ -99,10 +104,10 @@ func PostInvoice(ctx context.Context, tx pgx.Tx, user, country string, caps map[
 	if !ok {
 		return nil, httpx.Denied()
 	}
-	return record(ctx, tx, tenant, hotel, user, b)
+	return record(ctx, tx, tenant, hotel, user, b, caps[access.CapHotelSalesView])
 }
 
-func record(ctx context.Context, tx pgx.Tx, tenant, hotel, user string, b request.Input) (any, error) {
+func record(ctx context.Context, tx pgx.Tx, tenant, hotel, user string, b request.Input, sales bool) (any, error) {
 	id, key, kind := b.S("id"), b.S("request_id"), b.S("kind")
 	if key == "" || id == "" || !b.B("confirmed") {
 		return nil, httpx.Bad("Review and confirm this action.")
@@ -148,6 +153,9 @@ func record(ctx context.Context, tx pgx.Tx, tenant, hotel, user string, b reques
 		}
 	}
 	if kind == "issue" {
+		if err = verifyDraft(ctx, tx, tenant, hotel, id, sales); err != nil {
+			return nil, err
+		}
 		err = tx.QueryRow(ctx, `INSERT INTO invoice_events(tenant_id,hotel_id,draft_id,actor,request_id,fingerprint,kind,posted,
    issuer,tax_percent,tax,amount,due_date)
    SELECT b.tenant_id,b.hotel_id,b.id,$4,$5,$6,'issue',b.today,s.issuer,s.tax_percent,

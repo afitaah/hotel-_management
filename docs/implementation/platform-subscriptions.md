@@ -2,6 +2,8 @@
 
 For issuing a draft, recording payments and handling corrections, see [Invoices and receipts](platform-invoices.md). The Drafts tab retains the original calculation even after issue.
 
+For a percentage or a combined base and percentage, follow [Phase 4](platform-commission.md). The fixed plan workflow below is unchanged.
+
 ## Operator guide
 
 1. Open **Platform → Subscriptions → Plans → Create plan**. Enter a unique name and monthly fee. The choices follow registered businesses in this platform. The pilot supports ETB and USD. A plan is an immutable price version. Use a new name for a changed price.

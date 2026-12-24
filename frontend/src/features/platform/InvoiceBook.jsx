@@ -24,10 +24,15 @@ export function invoiceQuote(row,settings) {
   return {total:decimal(base+tax),tax:decimal(tax),due};
 }
 
+export function calculationText(c){
+  return "Room sales "+c.base+" × "+c.rate+"% = "+c.commission+" commission · Fixed fee "+c.fixed;
+}
+
 function download(row){
   const text=[
     row.issuer,"Invoice #"+row.number,"Issued "+row.issued+" · Due "+row.due_date,
     "Payer "+row.payer,"Hotel "+row.property_name,"Service month "+row.month,
+    ...(row.calculation?[calculationText(row.calculation),row.calculation.nights+" charged nights"]:[]),
     row.plan_name+" · "+row.currency+" "+row.subtotal,"Tax "+row.tax_percent+"% · "+row.tax,
     "Total "+row.currency+" "+row.total,"","Account activity as of "+row.today,
     ...row.events.filter(e=>["payment","reverse","credit"].includes(e.kind)).map(e=>
@@ -94,14 +99,22 @@ function Details({row,rights,owner,close,save}){
   const enabled=!!rights.settings && row.pilot;
   const activity=row.events;
   const pending=e=>!activity.some(d=>d.target===e.number && ["reverse","credit","reject"].includes(d.kind));
-  return <Modal title={action?labels[action.kind]:row.number?"Invoice #"+row.number:"Draft invoice"}
+  return <Modal title={action?labels[action.kind]:row.number?"Invoice #"+row.number:row.status==="No fee"?"No fee":"Draft invoice"}
     subtitle={row.property_name+" · "+row.month} close={close}>
     {action ? <ActionForm {...{action,row,save}} settings={rights.settings} back={()=>set(null)}/> :
       <div className="modal-body platform-form">
         <strong>{row.payer} · {row.plan_name}</strong>
+        {row.calculation && <>
+          <p>{calculationText(row.calculation)}</p>
+          <details><summary>{row.calculation.nights} charged nights · Daily breakdown</summary>
+            <Table rows={row.calculation.days} columns={[["Night","day"],["Rooms","nights"],["Sales","sales"]]} empty="No billable room nights."/>
+          </details>
+        </>}
         <p>Monthly fee {row.currency} {row.subtotal}</p>
         {!owner && !row.pilot && <p>Billing is disabled for this hotel.</p>}
-        {!row.number ? (enabled && rights.issue ? button("issue") : <p>Awaiting authorized issue.</p>) : <>
+        {row.status==="No fee" ? <p>No invoice or payment is required.</p> :
+        !row.number ? (row.variable_fee && !row.calculation ? <p>Sales access required to issue this draft.</p> :
+          enabled && rights.issue ? button("issue") : <p>Awaiting authorized issue.</p>) : <>
           <p>{row.issuer} · Issued {row.issued} · Due {row.due_date}</p>
           <p>Tax {row.tax_percent}% ({row.tax}) · Invoice total {row.total} · Paid {row.paid} · Credits {row.credited}</p>
           <h3>Outstanding {row.currency} {row.balance}</h3>

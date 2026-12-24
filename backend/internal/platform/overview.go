@@ -31,7 +31,7 @@ func overview(ctx context.Context, tx pgx.Tx, user string, deployment config.Dep
 		"delegate":      caps[access.CapAccessDelegate], "audit": caps[access.CapAuditView]}, nil
 }
 
-func tenantSummaries(ctx context.Context, tx pgx.Tx, country string, excludeTests bool, query string, param any) ([]json.RawMessage, error) {
+func tenantSummaries(ctx context.Context, tx pgx.Tx, country string, excludeTests bool, query string, params ...any) ([]json.RawMessage, error) {
 	rows, err := tx.Query(ctx, "SELECT id::text FROM tenants WHERE country=$1 AND (NOT $2::boolean OR NOT smoke_test) ORDER BY created_at DESC,id", country, excludeTests)
 	if err != nil {
 		return nil, err
@@ -43,7 +43,7 @@ func tenantSummaries(ctx context.Context, tx pgx.Tx, country string, excludeTest
 	var batch pgx.Batch
 	for _, id := range ids {
 		batch.Queue("SELECT set_config('app.tenant_id',$1,true)", id)
-		batch.Queue(query, id, param)
+		batch.Queue(query, append([]any{id}, params...)...)
 	}
 	items := make([]json.RawMessage, 0, len(ids))
 	if len(ids) > 0 {

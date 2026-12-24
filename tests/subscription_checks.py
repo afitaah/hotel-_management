@@ -54,6 +54,104 @@ def check_subscriptions(demo):
     save("subscription-plan", 403, **plan)
     demo.sql(f"UPDATE hotels SET active=true WHERE id='{hotel}'")
     check_invoices(demo, tenant, hotel)
+    check_commission(demo,save,dict(terms,property_name="Renamed"))
+
+
+def check_commission(demo,save,terms):
+    t,h=demo.jigjiga
+    demo.sql("INSERT INTO platform_capabilities SELECT id,'subscriptions.manage' FROM users WHERE email='platform@demo.local'")
+    plan=dict(name="Room share",currency="ETB",model="commission",amount="0",commission_rate="5")
+    for invalid in [dict(amount="100"),dict(model="hybrid"),dict(commission_rate="100.01"),
+                    dict(commission_rate="0"),dict(commission_rate="1.001")]:
+        save("subscription-plan",400,**dict(plan,**invalid))
+    for category in ["ROOM","Tax"]:
+        demo.call("hms/charge",demo.owner,demo.jigjiga,dict(category=category,amount="100",reference="Test",description="manual"),expected=400)
+    def enroll(p,start,end):
+        terms["plan_id"]=save("subscription-plan",**p)["id"]
+        save("agreement",409,**terms)
+        aid=save("agreement",room_basis_confirmed=True,**terms)["id"]
+        demo.sql(f"UPDATE hotel_agreements SET starts='{start}',ends='{end}' WHERE id='{aid}'")
+        return dict(tenant_id=t,hotel_id=h,agreement_id=aid,month=start[:7])
+    share=enroll(plan,"2024-03-01","2024-05-01")
+    hybrid=enroll(dict(plan,name="Plus",model="hybrid",amount="100.00"),"2024-05-01","2024-06-01")
+    quote="subscription-quote"
+    draft="subscription-draft"
+    save(quote,409,**share)
+    demo.sql(f"""
+        INSERT INTO night_audits SELECT '{t}','{h}',d::date,id,now() FROM users
+        CROSS JOIN generate_series(date '2024-03-01',date '2024-05-31',interval '1 day') d
+        WHERE email='platform@demo.local';
+        UPDATE reservations SET arrival='2024-03-30',departure='2024-04-03',checkout_on='2024-04-01',
+            status='CHECKED_OUT',nightly_rate=500.10 WHERE hotel_id='{h}';
+    """)
+    save(quote,409,**share)
+    demo.sql(f"""
+        INSERT INTO folio_entries(tenant_id,hotel_id,folio_id,kind,category,description,amount,business_date,reference,created_by)
+        SELECT f.tenant_id,f.hotel_id,f.id,'CHARGE','ROOM','Accommodation',500.10,d::date,
+          'NIGHT-'||f.reservation_id::text||'-'||d::date::text,u.id FROM folios f CROSS JOIN users u
+          CROSS JOIN generate_series(date '2024-03-30',date '2024-03-31',interval '1 day') d
+        WHERE f.hotel_id='{h}' AND u.email='platform@demo.local';
+        INSERT INTO folio_entries(tenant_id,hotel_id,folio_id,kind,category,description,amount,business_date,reference,created_by)
+        SELECT f.tenant_id,f.hotel_id,f.id,k,c,'Extra',100,'2024-03-31','test-'||c,u.id FROM folios f CROSS JOIN users u
+        CROSS JOIN (VALUES ('CHARGE','FOOD'),('CHARGE','TAX'),('PAYMENT','CASH')) x(k,c)
+        WHERE f.hotel_id='{h}' AND u.email='platform@demo.local';
+    """)
+    def invoices():
+        return demo.call("platform/invoices",demo.platform)
+    def reviewed(term,expected):
+        q=save(quote,**term)
+        assert q["total"]==expected, q
+        save(draft,409,verified=True,quote_id="stale",**term)
+        body=dict(term,verified=True,quote_id=q["quote_id"],amount="999")
+        assert save(draft,**body)==save(draft,**body)
+        return q
+    q=reviewed(share,"50.01")
+    assert q["room_sales"]=="1000.20" and q["charged_nights"]==2 and len(q["daily_sales"])==2
+    reviewed(dict(share,month="2024-04"),"0.00")
+    assert save(quote,**hybrid)["total"]=="100.00"
+    demo.sql(f"""
+      WITH added AS (
+        INSERT INTO reservations(tenant_id,hotel_id,room_id,guest_id,arrival,departure,checkout_on,status,nightly_rate)
+        SELECT tenant_id,hotel_id,room_id,guest_id,'2024-05-01','2024-05-02','2024-05-01','CHECKED_OUT',2000
+        FROM reservations WHERE hotel_id='{h}' RETURNING *
+      ), account AS (
+        INSERT INTO folios(tenant_id,hotel_id,reservation_id)
+        SELECT tenant_id,hotel_id,id FROM added RETURNING *
+      )
+      INSERT INTO folio_entries(tenant_id,hotel_id,folio_id,kind,category,description,amount,business_date,reference,created_by)
+      SELECT f.tenant_id,f.hotel_id,f.id,'CHARGE','ROOM','Accommodation',2000,'2024-05-01',
+       'NIGHT-'||f.reservation_id::text||'-2024-05-01',u.id FROM account f CROSS JOIN users u
+      WHERE u.email='platform@demo.local';
+    """)
+    hybrid_quote=reviewed(hybrid,"200.00")
+    assert hybrid_quote["commission_amount"]=="100.00" and hybrid_quote["charged_nights"]==1
+    data=invoices()
+    rows={r["month"]:r for r in data["businesses"][0]}
+    assert rows["2024-04"]["status"]=="No fee"
+    def issue(month,status):
+        row=rows[month]
+        save("invoices",status,tenant_id=t,hotel_id=h,id=row["id"],version=row["version"],
+             confirmed=True,kind="issue",today=row["today"],request_id=str(uuid4()),**data["settings"])
+    issue("2024-04",409)
+    demo.sql("DELETE FROM platform_capabilities WHERE capability='hotel_sales.view'")
+    save(quote,403,**share)
+    assert invoices()["businesses"][0][0]["calculation"] is None
+    issue("2024-03",403)
+    demo.sql("INSERT INTO platform_capabilities SELECT id,'hotel_sales.view' FROM users WHERE email='platform@demo.local'")
+    demo.sql("UPDATE folio_entries SET amount=501 WHERE business_date='2024-03-31' AND category='ROOM'")
+    issue("2024-03",409)
+    demo.sql("UPDATE folio_entries SET amount=500.10 WHERE business_date='2024-03-31' AND category='ROOM'")
+    issue("2024-03",200)
+    owner=demo.call("hms/owner-invoices",demo.owner,demo.jigjiga)[0]
+    assert owner["total"]=="52.51" and owner["calculation"]["commission"]=="50.01"
+    demo.sql("UPDATE folio_entries SET amount=500 WHERE business_date='2024-03-31' AND category='ROOM'")
+    save(quote,409,**share)
+    demo.sql("""
+      UPDATE folio_entries SET amount=500 WHERE business_date='2024-03-30' AND category='ROOM';
+      UPDATE reservations SET nightly_rate=500 WHERE arrival='2024-03-30';
+    """)
+    assert save(quote,**share)["saved"]==dict(amount="50.01",delta="-0.01",changed=True)
+    assert demo.call("hms/owner-invoices",demo.owner,demo.jigjiga)[0]==owner
 
 
 def check_invoices(demo, tenant, hotel):

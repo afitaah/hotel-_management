@@ -1,4 +1,9 @@
 .platform-home { max-width:1200px; margin:auto; }
+.pricing-models { display:grid; gap:8px; }
+.pricing-models label { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--line); border-radius:10px; cursor:pointer; }
+.pricing-models label:has(:checked) { border-color:var(--teal); background:color-mix(in srgb,var(--teal) 8%,transparent); }
+.pricing-models input { width:16px; height:16px; accent-color:var(--teal); }
+.pricing-models small { display:block; margin-top:3px; }
 .fee-tools label { flex:1 1 195px; min-width:0; }
 .fee-tools input { display:block; width:100%; margin-top:6px; }
 .platform-home .fee-summary { padding:16px; grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr)); }

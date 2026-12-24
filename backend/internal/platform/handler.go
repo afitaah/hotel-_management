@@ -99,11 +99,11 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 			e = err
 			break
 		}
-		items, err := tenantSummaries(c, x, country, true, subscriptions.InvoiceSummary, "")
+		items, err := tenantSummaries(c, x, country, true, subscriptions.InvoiceSummary, "", caps[access.CapHotelSalesView])
 		e = err
 		v = map[string]any{"businesses": items, "settings": settings, "issue": caps[subscriptions.Issue],
 			"collect": caps[subscriptions.Collect], "approve": caps[subscriptions.Approve], "operator": u.ID}
-	case "GET:subscriptions", "POST:subscription-plan", "POST:agreement", "POST:stop-agreement", "POST:subscription-draft":
+	case "GET:subscriptions", "POST:subscription-plan", "POST:agreement", "POST:stop-agreement", "POST:subscription-draft", "POST:subscription-quote":
 		w.Header().Set("Cache-Control", "private, no-store")
 		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
 		if err != nil {
@@ -122,9 +122,9 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 			}
 			items, err := tenantSummaries(c, x, country, true, subscriptions.Summary, country)
 			e = err
-			v = map[string]any{"plans": plans, "businesses": items}
+			v = map[string]any{"plans": plans, "businesses": items, "sales": caps[access.CapHotelSalesView]}
 		} else {
-			v, e = subscriptions.Save(c, x, country, u.ID, op, b)
+			v, e = subscriptions.Save(c, x, country, u.ID, op, b, caps[access.CapHotelSalesView])
 		}
 	case "GET:tenants", "GET:overview":
 		local, err := a.defaults(c, x)

@@ -11,7 +11,15 @@ test("room calendar and departure actions", async (t) => {
     optimizeDeps: { noDiscovery: true },
   });
   t.after(() => server.close());
-  const { invoiceQuote } = await server.ssrLoadModule("/src/features/platform/InvoiceBook.jsx");
+  const { invoiceQuote,calculationText } = await server.ssrLoadModule("/src/features/platform/InvoiceBook.jsx");
+  const {termsPrice}=await server.ssrLoadModule("/src/features/platform/Subscriptions.jsx");
+  await t.test("fee terms distinguish fixed, commission and hybrid pricing",()=>{
+    const p={currency:"ETB",amount:"100.00",commission_rate:"0.00"};
+    assert.equal(termsPrice(p),"ETB 100.00");
+    assert.equal(termsPrice({...p,commission_rate:"5.00",amount:"0.00"}),"5.00% of room sales");
+    assert.equal(termsPrice({...p,commission_rate:"5.00"}),"ETB 100.00 + 5.00% of room sales");
+    assert.match(calculationText({base:"1000",rate:"5",commission:"50",fixed:"100"}),/1000 × 5% = 50 commission · Fixed fee 100/);
+  });
   await t.test("invoice review rounds tax once and uses calendar days across leap day",()=>{
     assert.deepEqual(invoiceQuote({subtotal:"1250.75",today:"2024-02-16"},{tax_percent:"5.00",due_days:14}),
       {total:"1313.29",tax:"62.54",due:"2024-03-01"});

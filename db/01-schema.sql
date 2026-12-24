@@ -322,3 +322,4 @@ ALTER TABLE stay_extensions ADD COLUMN IF NOT EXISTS automatic boolean NOT NULL 
 CREATE INDEX IF NOT EXISTS stay_extensions_history ON stay_extensions(tenant_id,hotel_id,reservation_id,created_at);
 \ir subscriptions.inc
 \ir invoices.inc
+\ir commission.inc

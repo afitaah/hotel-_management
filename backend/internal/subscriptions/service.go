@@ -7,7 +7,6 @@ import (
 	"errors"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -27,34 +26,35 @@ const Summary = `SELECT to_jsonb(s) FROM (
    to_char(a.starts,'YYYY-MM') starts,to_char(a.ends,'YYYY-MM') ends,
    to_char(a.stopped_from,'YYYY-MM') stopped_from,
    to_char(date_trunc('month',now() AT TIME ZONE a.timezone),'YYYY-MM') current_month,
-   p.name plan,p.amount::text amount,p.currency
+   p.name plan,p.amount::text amount,p.currency,p.commission_rate::text
    FROM hotel_agreements a JOIN subscription_plans p ON p.id=a.plan_id AND p.country=$2
    WHERE a.tenant_id=t.id) term) agreements,
  (SELECT coalesce(jsonb_agg(d ORDER BY d.month DESC,d.id),'[]') FROM (
-   SELECT id,hotel_id,agreement_id,property_name,payer,plan_name,currency,amount::text amount,
+   SELECT id,hotel_id,agreement_id,property_name,payer,plan_name,currency,amount::text amount,commission_amount::text,commission_rate::text,
    to_char(service_month,'YYYY-MM') AS month FROM subscription_drafts WHERE tenant_id=t.id) d) drafts
  FROM tenants t WHERE t.id=$1 AND t.country=$2 AND NOT t.smoke_test
 ) s`
 
 func Plans(ctx context.Context, tx pgx.Tx, country string) (json.RawMessage, error) {
-	return database.List(ctx, tx, `SELECT id,name,currency,amount::text amount FROM subscription_plans
+	return database.List(ctx, tx, `SELECT id,name,currency,amount::text amount,commission_rate::text FROM subscription_plans
  WHERE country=$1 ORDER BY currency,name`, country)
 }
 
 var price = regexp.MustCompile(`^[0-9]{1,12}(\.[0-9]{1,2})?$`)
 
-func Save(ctx context.Context, tx pgx.Tx, country, user, op string, b request.Input) (any, error) {
+func Save(ctx context.Context, tx pgx.Tx, country, user, op string, b request.Input, sales bool) (any, error) {
 	var id string
 	var err error
 	if op == "subscription-plan" {
-		name, amount, currency := b.S("name"), b.N("amount"), b.S("currency")
-		if name == "" || len([]rune(name)) > 80 || !price.MatchString(amount) || strings.Trim(amount, "0.") == "" {
-			return nil, httpx.Bad("Enter a plan name and a positive monthly price with up to two decimals.")
+		name, currency := b.S("name"), b.S("currency")
+		amount, rate, valid := planPrice(b)
+		if name == "" || len([]rune(name)) > 80 || !valid {
+			return nil, httpx.Bad("Check the name, fixed fee and commission. Variable rates must be above 0% and at most 100%. Use up to two decimals.")
 		}
-		err = tx.QueryRow(ctx, `INSERT INTO subscription_plans(country,currency,name,amount,created_by)
-   SELECT $1,$2,$3,$4::numeric,$5 WHERE $2::text IN ('ETB','USD') AND EXISTS
+		err = tx.QueryRow(ctx, `INSERT INTO subscription_plans(country,currency,name,amount,created_by,commission_rate)
+   SELECT $1,$2,$3,$4::numeric,$5,$6::numeric WHERE $2::text IN ('ETB','USD') AND EXISTS
    (SELECT FROM tenants WHERE country=$1 AND currency::text=$2 AND NOT smoke_test) RETURNING id::text`,
-			country, currency, name, amount, user).Scan(&id)
+			country, currency, name, amount, user, rate).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, httpx.Bad("Choose a supported currency used by a registered business.")
 		}
@@ -91,10 +91,10 @@ func Save(ctx context.Context, tx pgx.Tx, country, user, op string, b request.In
      JOIN subscription_plans p ON p.id=$3 AND p.country=t.country AND p.currency=t.currency
      WHERE t.id=$1 AND h.id=$2 AND t.active AND h.active
      AND $4::date>date_trunc('month',now() AT TIME ZONE t.timezone)
-     AND t.name=$8 AND h.name=$9 RETURNING id::text`,
-				tenant, hotel, b.S("plan_id"), month, month.AddDate(0, months, 0), evidence, user, b.S("payer"), b.S("property_name")).Scan(&id)
+     AND t.name=$8 AND h.name=$9 AND (p.commission_rate=0 OR $10::boolean) RETURNING id::text`,
+				tenant, hotel, b.S("plan_id"), month, month.AddDate(0, months, 0), evidence, user, b.S("payer"), b.S("property_name"), b.B("room_basis_confirmed")).Scan(&id)
 			if errors.Is(err, pgx.ErrNoRows) {
-				return nil, httpx.Conflict("Check the plan currency, hotel and payer. Start with the next full month or later.")
+				return nil, httpx.Conflict("Check the plan currency, hotel, payer and room sales terms. Start with the next full month or later.")
 			}
 		case "stop-agreement":
 			err = tx.QueryRow(ctx, `UPDATE hotel_agreements SET stopped_from=$4,stopped_at=now(),stopped_by=$5
@@ -104,20 +104,8 @@ func Save(ctx context.Context, tx pgx.Tx, country, user, op string, b request.In
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil, httpx.Conflict("Choose a future month within an agreement that has not already been stopped.")
 			}
-		case "subscription-draft":
-			err = tx.QueryRow(ctx, `INSERT INTO subscription_drafts(tenant_id,hotel_id,agreement_id,service_month,
-    payer,property_name,plan_name,currency,amount,created_by)
-    SELECT a.tenant_id,a.hotel_id,a.id,$4,a.payer,a.property_name,p.name,p.currency,p.amount,$5
-    FROM hotel_agreements a JOIN subscription_plans p ON p.id=a.plan_id
-    WHERE a.tenant_id=$1 AND a.hotel_id=$2 AND a.id=$3 AND a.starts<=$4::date
-    AND $4::date<coalesce(a.stopped_from,a.ends) AND $4::date<date_trunc('month',now() AT TIME ZONE a.timezone)
-    ON CONFLICT(tenant_id,hotel_id,service_month) DO NOTHING RETURNING id::text`, tenant, hotel, b.S("agreement_id"), month, user).Scan(&id)
-			if errors.Is(err, pgx.ErrNoRows) {
-				err = tx.QueryRow(ctx, `SELECT id::text FROM subscription_drafts WHERE tenant_id=$1 AND hotel_id=$2 AND agreement_id=$3 AND service_month=$4`, tenant, hotel, b.S("agreement_id"), month).Scan(&id)
-				if errors.Is(err, pgx.ErrNoRows) {
-					return nil, httpx.Conflict("Only completed months covered by this agreement can be drafted.")
-				}
-			}
+		case "subscription-draft", "subscription-quote":
+			return draft(ctx, tx, tenant, hotel, user, month, b, op == "subscription-quote", sales)
 		default:
 			return nil, httpx.Denied()
 		}

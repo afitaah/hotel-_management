@@ -39,6 +39,9 @@ func PostCharge(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 		return nil, e
 	}
 	kind := "CHARGE"
+	if op != "payment" && (strings.EqualFold(b.S("category"), "ROOM") || strings.EqualFold(b.S("category"), "TAX")) {
+		return nil, httpx.Bad("Room nights and tax lines are posted by the system. Choose another category.")
+	}
 	if op == "payment" {
 		kind = "PAYMENT"
 		switch b.S("category") {

@@ -3,6 +3,12 @@ import {Button, Modal, PageHead, Panel, Table} from "../../shared/ui";
 import {useData} from "../../shared/useData";
 
 const price = p => p.currency+" "+p.amount;
+const variable = p => Number(p?.commission_rate)>0;
+export function termsPrice(p) {
+  if(!variable(p))return price(p);
+  return (Number(p.amount)>0?price(p)+" + ":"")+p.commission_rate+"% of room sales";
+}
+const models=[["fixed","Fixed","One fee each month"],["commission","Commission","Only a share of room sales"],["hybrid","Hybrid","Monthly fee plus commission"]];
 const end = a => a.stopped_from || a.ends;
 
 export function shiftMonth(month, change) {
@@ -33,12 +39,25 @@ const actions = {
   "subscription-draft":"Save draft"
 };
 
-function Editor({selection,close,save}) {
+function Editor({selection,close,save,api}) {
   const {op,business,hotel,term,plans,currency,month}=selection;
-  const [form,setForm]=useState({month,months:"12",currency,accepted:false});
+  const [form,setForm]=useState({month,months:"12",currency,model:"fixed",accepted:false});
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
-  const change=(key,value)=>setForm({...form,accepted:false,[key]:value});
+  const [quote,setQuote]=useState(null);
+  const [attempt,retry]=useState(0);
+  const needsQuote=op==="subscription-draft" && variable(term);
+  React.useEffect(()=>{
+    if (!needsQuote)return;
+    let alive=true;
+    setError("");setQuote(null);
+    api("subscription-quote",{month,tenant_id:business.id,hotel_id:hotel.id,agreement_id:term.id})
+      .then(q=>{if(alive)setQuote(q);})
+      .catch(e=>{if(alive)setError(e.message);});
+    return ()=>{alive=false;};
+  },[api,business,hotel,month,term,needsQuote,attempt]);
+  const change=(key,value)=>setForm({...form,accepted:false,
+    ...(key==="plan_id"?{room_basis_confirmed:false}:{}),[key]:value});
   const chosen=plans?.find(p=>p.id===form.plan_id);
   const field=(label,key,props={})=><label className="field">{label}
     <input required value={form[key]??""} onChange={e=>change(key,e.target.value)} {...props}/>
@@ -51,35 +70,50 @@ function Editor({selection,close,save}) {
     try {
       await save(op, {
         ...form, tenant_id:business?.id, hotel_id:hotel?.id, agreement_id:term?.id,
+        ...(op==="subscription-plan"?{amount:form.model==="commission"?"0":form.amount,
+          commission_rate:form.model==="fixed"?"0":form.commission_rate}:{}),
+        quote_id:quote?.quote_id,
         payer:business?.name,property_name:hotel?.name
       });
     } catch(err) {setError(err.message);setBusy(false);}
   }
-  return <Modal title={actions[op]} subtitle={hotel?hotel.name+" · "+business.name:"Fixed monthly pricing"} close={()=>!busy && close()}>
+  return <Modal title={actions[op]} subtitle={hotel?hotel.name+" · "+business.name:"Monthly pricing · "+currency} close={()=>!busy && close()}>
     <form className="modal-form" onSubmit={submit}>
       <div className="modal-body platform-form">
         {op==="subscription-plan" && <>
           {field("Plan name","name",{maxLength:80,placeholder:"Example · Standard"})}
-          {field("Monthly amount per hotel ("+currency+")","amount",{type:"number",min:"0.01",step:"0.01",max:"999999999999.99"})}
+          <div className="pricing-models" role="group" aria-label="Pricing model">
+            {models.map(([model,title,hint])=><label key={model}>
+              <input type="radio" name="price-model" checked={form.model===model} onChange={()=>change("model",model)}/>
+              <span><b>{title}</b><small>{hint}</small></span>
+            </label>)}
+          </div>
+          {form.model!=="commission" && field("Monthly amount per hotel ("+currency+")","amount",{type:"number",min:"0.01",step:"0.01",max:"999999999999.99"})}
+          {form.model!=="fixed" && <>
+            {field("Room commission (%)","commission_rate",{type:"number",min:"0.01",step:"0.01",max:"100"})}
+            <p>Based on verified room nights after the month closes. Guest payments, extras and separate tax lines are excluded.</p>
+          </>}
           <p>Prices are permanent. Create a new named plan for a different rate. No hotel will be enrolled automatically.</p>
         </>}
         {op==="agreement" && <>
           <strong>Paid by {business.name}</strong>
           <div className="platform-options">{plans.map(p=><label className="check-label" key={p.id}>
             <input type="radio" name="plan" required checked={p.id===form.plan_id} onChange={()=>change("plan_id",p.id)}/>
-            {p.name} · {price(p)} per month
+            {p.name} · {termsPrice(p)} per month
           </label>)}</div>
           {field("First service month","month",{type:"month",min:business.next_month})}
           {field("Duration in months","months",{type:"number",min:1,max:60,step:1})}
           {chosen && form.month && Number(form.months)>=1 && Number(form.months)<=60 &&
-            <div className="notice">First draft · {price(chosen)} for {form.month}, available in {shiftMonth(form.month,1)}.
+            <div className="notice">First draft · {termsPrice(chosen)} for {form.month}, review from {shiftMonth(form.month,1)}.
               Last service month · {shiftMonth(form.month,Number(form.months)-1)}. No automatic renewal.</div>}
+          {variable(chosen) && <label className="check-label"><input type="checkbox" required checked={!!form.room_basis_confirmed} onChange={e=>change("room_basis_confirmed",e.target.checked)}/>
+            The owner agreed to share sales for billing. Room rates exclude taxes and bundled services.</label>}
           {field("Owner acceptance reference","acceptance",{minLength:3,maxLength:200,placeholder:"Signed agreement number"})}
           <label className="check-label"><input type="checkbox" required checked={form.accepted} onChange={e=>change("accepted",e.target.checked)}/>
             I verified that the owner accepted these terms.</label>
         </>}
         {op==="stop-agreement" && <>
-          <p>{term.plan} · {price(term)} per month</p>
+          <p>{term.plan} · {termsPrice(term)} per month</p>
           {field("First month without this fee","month",{type:"month",min:month,max:shiftMonth(term.ends,-1)})}
           <p>{form.month===term.starts?"This cancels the scheduled agreement.":"Earlier months and drafts stay unchanged."} Hotel operations will continue.</p>
         </>}
@@ -87,20 +121,55 @@ function Editor({selection,close,save}) {
           <p>Service month · {month}</p>
           <strong>{term.property_name} · {term.plan}</strong>
           <p>Bill to {term.payer}</p>
-          <h3>Monthly fee · {price(term)}</h3>
-          <p>The draft saves this amount before any software taxes. It creates no debt, sends no invoice and collects no money.</p>
+          {needsQuote && !quote && !error && <p role="status">Checking closed days and room postings…</p>}
+          {quote && <>
+            <p>{quote.charged_nights} charged nights · {term.currency} {quote.room_sales} × {quote.commission_rate}% = {quote.commission_amount}</p>
+            <p>Monthly base {quote.fixed} + commission {quote.commission_amount}</p>
+            {quote.daily_sales.length>0 && <details><summary>Daily room sales</summary>
+              <Table rows={quote.daily_sales} columns={[["Night","day"],["Rooms","nights"],["Sales","sales"]]}/>
+            </details>}
+            <label className="check-label"><input type="checkbox" required checked={!!form.verified} onChange={e=>change("verified",e.target.checked)}/>
+              I reconciled the eligible room sales against the hotel records.</label>
+          </>}
+          {(!needsQuote || quote) && <><h3>Monthly fee · {term.currency} {quote?.total??term.amount}</h3>
+            <p>{quote?.total==="0.00"?"No fee is due. Saving closes this month without issuing an invoice.":"The draft saves the fee before software tax. It creates no debt and collects no money."}</p></>}
         </>}
         {error && <div className="error" role="alert">{error}</div>}
+        {needsQuote && error && <Button kind="secondary" onClick={()=>{change("verified",false);retry(n=>n+1);}}>Recheck month</Button>}
       </div>
       <div className="modal-footer">
         <Button kind="secondary" disabled={busy} onClick={close}>Cancel</Button>
-        <Button type="submit" disabled={busy}>{busy?"Saving…":actions[op]}</Button>
+        <Button type="submit" disabled={busy || (needsQuote && (!quote || !!error))}>{busy?"Saving…":actions[op]}</Button>
       </div>
     </form>
   </Modal>;
 }
 
-function HotelTerms({business,hotel,plans,edit}) {
+function Recheck({row,api,close}) {
+  const [quote,setQuote]=useState(null);
+  const [error,fail]=useState("");
+  React.useEffect(()=>{
+    let alive=true;
+    api("subscription-quote",{tenant_id:row.tenant_id,hotel_id:row.hotel_id,agreement_id:row.agreement_id,month:row.month})
+      .then(q=>{if(alive)setQuote(q);}).catch(e=>{if(alive)fail(e.message);});
+    return ()=>{alive=false;};
+  },[row,api]);
+  return <Modal title="Recheck room sales" subtitle={row.property_name+" · "+row.month} close={close}>
+    <div className="modal-body platform-form">
+      {error ? <div className="error" role="alert">{error}</div> : quote?.saved ? <>
+        <strong>{quote.saved.changed?"Room postings have changed":"Room postings match the saved draft"}</strong>
+        <p>Verified room sales · {row.currency} {quote.room_sales} × {quote.commission_rate}%</p>
+        <p>Saved fee {quote.saved.amount} · Recalculated fee {quote.total}</p>
+        <b>Difference before tax · {row.currency} {quote.saved.delta}</b>
+        {quote.saved.changed && <p>Reconcile the difference before issuing. For an issued invoice, open a dispute under Invoices and review any credit with a second operator.</p>}
+      </> : <p role="status">Checking room postings…</p>}
+      <small>This check leaves the saved draft and invoice unchanged.</small>
+    </div>
+    <div className="modal-footer"><Button onClick={close}>Done</Button></div>
+  </Modal>;
+}
+
+function HotelTerms({business,hotel,plans,edit,sales}) {
   const terms=business.agreements.filter(a=>a.hotel_id===hotel.id);
   const choices=plans.filter(p=>p.currency===business.currency);
   const live=terms.filter(a=>["Active","Scheduled"].includes(termStatus(a)));
@@ -115,13 +184,13 @@ function HotelTerms({business,hotel,plans,edit}) {
       const pending=draftMonths(term,business.drafts);
       const firstStop=term.starts>term.current_month?term.starts:shiftMonth(term.current_month,1);
       return <div key={term.id} className="platform-line">
-        <div><strong>{term.plan} · {price(term)} / month</strong>
+        <div><strong>{term.plan} · {termsPrice(term)} / month</strong>
           <small>{termStatus(term)} · {term.starts===end(term)?term.starts:term.starts+" through "+shiftMonth(end(term),-1)}</small>
           <small>Owner approval · {term.acceptance}</small>
         </div>
-        {pending.length>0 && <Button onClick={()=>edit({op:"subscription-draft",hotel,business,term,month:pending[0]})}>
+        {pending.length>0 && (variable(term) && !sales ? <small>Sales permission required for review</small> : <Button onClick={()=>edit({op:"subscription-draft",hotel,business,term,month:pending[0]})}>
           Review draft · {pending[0]}
-        </Button>}
+        </Button>)}
         {!term.stopped_from && firstStop<term.ends && <Button kind="secondary" onClick={()=>edit({op:"stop-agreement",hotel,business,term,month:firstStop})}>Stop agreement</Button>}
       </div>;
     })}
@@ -138,7 +207,7 @@ export function Subscriptions({api,version,refresh,onBack}) {
   const currencies=[...new Set(businesses.map(b=>b.currency))].sort();
   const hotels=businesses.flatMap(b=>b.hotels.map(h=>({hotel:h,business:b}))).filter(({hotel:h,business:b})=>
     [h.name,h.code,b.name].some(s=>s.toLowerCase().includes(query.trim().toLowerCase())));
-  const drafts=businesses.flatMap(b=>b.drafts).sort((a,b)=>b.month.localeCompare(a.month));
+  const drafts=businesses.flatMap(b=>b.drafts.map(d=>({...d,tenant_id:b.id}))).sort((a,b)=>b.month.localeCompare(a.month));
   async function save(op,body) {
     await api(op,body);
     setNotice({"agreement":"Agreement scheduled.","subscription-plan":"Plan saved. Choose a hotel to assign it.",
@@ -148,7 +217,7 @@ export function Subscriptions({api,version,refresh,onBack}) {
     refresh();
   }
   return <div className="platform-home">
-    <PageHead eyebrow="PLATFORM ADMINISTRATION" title="Subscriptions" description="Set fixed monthly terms per hotel. Drafts are for internal review only."
+    <PageHead eyebrow="PLATFORM ADMINISTRATION" title="Subscriptions" description="Choose fixed, commission or hybrid pricing for each hotel."
       action={<Button kind="secondary" onClick={onBack}>Back to businesses</Button>}/>
     <div className="team-tools"><div className="tabs">{["Hotels","Plans","Drafts"].map(name=>
       <button key={name} aria-pressed={tab===name} className={tab===name?"active":""} onClick={()=>{switchTab(name);setNotice("");}}>{name}</button>)}</div>
@@ -161,18 +230,20 @@ export function Subscriptions({api,version,refresh,onBack}) {
         {currencies.some(c=>!plans.some(p=>p.currency===c)) &&
           <p className="notice">A hotel needs a plan in its own currency. <button className="text-btn" onClick={()=>switchTab("Plans")}>Set up plans</button></p>}
         {!hotels.length && <p className="empty">No matching hotels.</p>}
-        {hotels.map(row=><HotelTerms key={row.hotel.id} {...row} plans={plans} edit={edit}/>)}
+        {hotels.map(row=><HotelTerms key={row.hotel.id} {...row} plans={plans} edit={edit} sales={data.subscriptions.sales}/>)}
       </>}
-      {tab==="Plans" && currencies.map(currency=><Panel key={currency} title={currency+" plans"} subtitle="One monthly price per hotel"
+      {tab==="Plans" && currencies.map(currency=><Panel key={currency} title={currency+" plans"} subtitle="Pricing per hotel per month"
         action={["ETB","USD"].includes(currency)?<Button icon="plus" onClick={()=>edit({op:"subscription-plan",currency})}>Create plan</Button>:<span>Currency unavailable for billing</span>}>
-        <Table rows={plans.filter(p=>p.currency===currency)} columns={[["Plan","name"],["Monthly fee",price]]} empty="No plans yet."/>
+        <Table rows={plans.filter(p=>p.currency===currency)} columns={[["Plan","name"],["Monthly terms",termsPrice]]} empty="No plans yet."/>
       </Panel>)}
       {tab==="Drafts" && <Panel title="Draft history" subtitle="Original fees before tax. Issued invoices and payments are tracked under Invoices.">
         <Table rows={drafts} empty="Review a completed service month under Hotels to save a draft." columns={[
-          ["Month","month"],["Hotel","property_name"],["Payer","payer"],["Plan","plan_name"],["Draft fee",price]
+          ["Month","month"],["Hotel","property_name"],["Payer","payer"],["Plan","plan_name"],["Commission",d=>variable(d)?d.commission_amount:"—"],["Draft fee",price],
+          ["Review",d=>variable(d) && data.subscriptions.sales ? <button className="text-btn" onClick={()=>edit({recheck:d})}>Recheck sales</button>:"—"]
         ]}/>
       </Panel>}
-      {selection && <Editor selection={selection} close={()=>edit(null)} save={save}/>}
+      {selection?.recheck ? <Recheck row={selection.recheck} api={api} close={()=>edit(null)}/> :
+        selection && <Editor selection={selection} close={()=>edit(null)} save={save} api={api}/>}
     </>}
   </div>;
 }

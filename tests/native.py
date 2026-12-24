@@ -27,6 +27,15 @@ def browser_roles(demo):
       INSERT INTO subscription_drafts(tenant_id,hotel_id,agreement_id,service_month,payer,property_name,plan_name,currency,amount,created_by)
       SELECT tenant_id,hotel_id,a.id,starts,payer,property_name,p.name,p.currency,p.amount,a.created_by
       FROM hotel_agreements a JOIN subscription_plans p ON a.plan_id=p.id;
+      WITH p AS (INSERT INTO subscription_plans(country,currency,name,amount,commission_rate,created_by)
+        SELECT 'ET','ETB','Hybrid pilot',200,5,id FROM users WHERE platform_admin RETURNING *)
+      INSERT INTO hotel_agreements(tenant_id,hotel_id,plan_id,payer,property_name,timezone,starts,ends,acceptance,created_by)
+      SELECT t.id,h.id,p.id,t.name,h.name,t.timezone,'2024-02-01','2024-03-01','Pilot 456',p.created_by
+      FROM tenants t JOIN hotels h ON h.tenant_id=t.id CROSS JOIN p WHERE h.code='ADD';
+      INSERT INTO night_audits(tenant_id,hotel_id,business_date,closed_by)
+      SELECT h.tenant_id,h.id,d::date,u.id FROM hotels h CROSS JOIN users u
+      CROSS JOIN generate_series(date '2024-02-01',date '2024-02-29',interval '1 day') d
+      WHERE h.code='ADD' AND u.platform_admin;
     """)
     if not demo.call("hms/context", demo.owner, demo.jigjiga)["permissions"].get("rates.import"):
         owner = next(m for m in demo.settings()["members"] if m["email"] == "owner@demo.local")
@@ -181,10 +190,11 @@ def exercise(work, groups):
             # disposable cluster gets the explicit test operator grant.
             base = (ROOT / "db/01-schema.sql").read_text(encoding="utf8")
             seed = (ROOT / "db/02-demo.sql").read_text(encoding="utf8")
-            run(*sql, input=base.replace(r"\ir subscriptions.inc","").replace(r"\ir invoices.inc","") +
+            run(*sql, input=base.replace(r"\ir subscriptions.inc","").replace(r"\ir invoices.inc","").replace(r"\ir commission.inc","") +
                 seed.replace("('subscriptions.manage'),","").replace("('invoices.view'),('invoices.issue'),('invoices.collect'),('invoices.approve'),",""), text=True)
             run(*sql, "-1", "-v", "site=public", "-f", ROOT / "db/27-subscriptions.sql")
             run(*sql, "-1", "-v", "site=public", "-f", ROOT / "db/28-invoices.sql")
+            run(*sql, "-1", "-v", "site=public", "-f", ROOT / "db/29-commission.sql")
             run(*sql, input="""DO $$ BEGIN
               IF EXISTS (SELECT FROM platform_capabilities WHERE capability='subscriptions.manage')
                 OR EXISTS (SELECT FROM hotel_agreements) OR EXISTS (SELECT FROM subscription_drafts)
