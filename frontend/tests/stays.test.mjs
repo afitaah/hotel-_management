@@ -11,6 +11,27 @@ test("room calendar and departure actions", async (t) => {
     optimizeDeps: { noDiscovery: true },
   });
   t.after(() => server.close());
+  const { estimate, CurrencyReport } = await server.ssrLoadModule("/src/features/platform/Revenue.jsx");
+  await t.test("HotelHub preview excludes tax, extras and payments from commission", () => {
+    const hotel = {active:true, rooms:"1000.00", sales:"1200.00", tax:"180.00", collected:"-10.25"};
+    const [row] = estimate([hotel],"5","0");
+    assert.equal(row.fee,5000n);
+    assert.equal(row.net,115000n);
+    assert.equal(row.collected,-1025n);
+    assert.equal(estimate([hotel],"0","50")[0].fee,5000n);
+    assert.equal(estimate([hotel],"5","50")[0].fee,10000n);
+    assert.equal(estimate([{...hotel,active:false}],"5","50")[0].fee,10000n);
+    assert.equal(estimate([{...hotel,rooms:"0.10"}],"5","0")[0].fee,1n);
+    assert.equal(estimate([hotel],"100.01","0"),null);
+    assert.equal(estimate([hotel],"5","-1"),null);
+    const props={hotels:[{...hotel,name:"Example",closed_days:28,month_days:28}],currency:"ETB",settings:{rate:"5"}};
+    const render=calculator=>renderToStaticMarkup(React.createElement(CurrencyReport,{...props,calculator}));
+    assert.doesNotMatch(render(false),/HotelHub estimate|50\.00/);
+    assert.match(render(false),/Complete/);
+    assert.match(render(true),/50\.00/);
+    props.hotels[0].closed_days=12;
+    assert.match(render(true),/Partial/);
+  });
   const { firstArrival, moveArrival, bookingProblem, nightsBetween } =
     await server.ssrLoadModule("/src/features/reservations/Booking.jsx");
   await t.test("new bookings use hotel today and preserve nights across calendar boundaries", () => {

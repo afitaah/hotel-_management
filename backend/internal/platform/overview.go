@@ -15,7 +15,21 @@ func overview(ctx context.Context, tx pgx.Tx, user string, deployment config.Dep
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, "SELECT id::text FROM tenants WHERE country=$1 ORDER BY created_at DESC,id", deployment.Country)
+	items, err := tenantSummaries(ctx, tx, deployment.Country, false, sqlHandleSelect, caps[access.CapTenantsManage])
+	if err != nil {
+		return nil, err
+	}
+	if legacy {
+		return items, nil
+	}
+	return map[string]any{"defaults": deployment, "businesses": items, "manage": caps[access.CapTenantsManage],
+		"sales":    caps[access.CapHotelSalesView],
+		"enter":    caps[access.CapTenantWorkspaceEnter] && (caps[access.CapTenantConfigManage] || caps[access.CapTenantOperationsManage] || caps[access.CapAccessDelegate] || caps[access.CapAuditView]),
+		"delegate": caps[access.CapAccessDelegate], "audit": caps[access.CapAuditView]}, nil
+}
+
+func tenantSummaries(ctx context.Context, tx pgx.Tx, country string, excludeTests bool, query string, param any) ([]json.RawMessage, error) {
+	rows, err := tx.Query(ctx, "SELECT id::text FROM tenants WHERE country=$1 AND (NOT $2::boolean OR NOT smoke_test) ORDER BY created_at DESC,id", country, excludeTests)
 	if err != nil {
 		return nil, err
 	}
@@ -26,7 +40,7 @@ func overview(ctx context.Context, tx pgx.Tx, user string, deployment config.Dep
 	var batch pgx.Batch
 	for _, id := range ids {
 		batch.Queue("SELECT set_config('app.tenant_id',$1,true)", id)
-		batch.Queue(sqlHandleSelect, id, caps[access.CapTenantsManage])
+		batch.Queue(query, id, param)
 	}
 	items := make([]json.RawMessage, 0, len(ids))
 	if len(ids) > 0 {
@@ -46,10 +60,5 @@ func overview(ctx context.Context, tx pgx.Tx, user string, deployment config.Dep
 			return nil, err
 		}
 	}
-	if legacy {
-		return items, nil
-	}
-	return map[string]any{"defaults": deployment, "businesses": items, "manage": caps[access.CapTenantsManage],
-		"enter":    caps[access.CapTenantWorkspaceEnter] && (caps[access.CapTenantConfigManage] || caps[access.CapTenantOperationsManage] || caps[access.CapAccessDelegate] || caps[access.CapAuditView]),
-		"delegate": caps[access.CapAccessDelegate], "audit": caps[access.CapAuditView]}, nil
+	return items, nil
 }

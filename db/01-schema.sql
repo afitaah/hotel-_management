@@ -200,6 +200,7 @@ CREATE TABLE platform_capabilities (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   capability text NOT NULL CHECK (capability IN (
     'tenants.manage',
+    'hotel_sales.view',
     'tenant_workspace.enter',
     'tenant_config.manage',
     'tenant_operations.manage',

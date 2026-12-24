@@ -153,7 +153,7 @@ try {
           await button("Register Business").click();
           await dialog.getByText(/Billing currency ETB/).waitFor();
           assert.doesNotMatch(await dialog.innerText(),/country|Somalia|Mogadishu|SOS/i);
-          await fill("First hotel tax","0");
+          await fill("Guest tax rate","0");
           await fill("Company name","Browser Hotel Group");
           await fill("Business code","BROWSER01");
           await fill("First hotel name","Browser Inn");

@@ -10,6 +10,7 @@ INSERT INTO platform_capabilities(user_id, capability)
 SELECT '00000000-0000-4000-8000-000000000001'::uuid, c.capability
 FROM (VALUES
   ('tenants.manage'),
+  ('hotel_sales.view'),
   ('tenant_workspace.enter'),
   ('tenant_config.manage'),
   ('tenant_operations.manage'),

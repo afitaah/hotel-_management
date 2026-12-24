@@ -49,7 +49,12 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, e)
 		return
 	}
-	x, e := a.DB.Begin(c)
+	var opts pgx.TxOptions
+	if op == "revenue" {
+		w.Header().Set("Cache-Control", "private, no-store")
+		opts = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	}
+	x, e := a.DB.BeginTx(c, opts)
 	if e != nil {
 		httpx.Fail(w, e)
 		return
@@ -80,6 +85,28 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		v, e = overview(c, x, u.ID, local, op == "tenants")
+	case "GET:revenue":
+		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
+		if err != nil {
+			e = err
+			break
+		}
+		if !caps[access.CapHotelSalesView] {
+			e = httpx.Denied()
+			break
+		}
+		month, err := time.Parse("2006-01", b.S("month"))
+		if err != nil || month.Year() < 1 {
+			e = httpx.Bad("Choose a valid month.")
+			break
+		}
+		var cutoff time.Time
+		if e = x.QueryRow(c, "SELECT transaction_timestamp()").Scan(&cutoff); e != nil {
+			break
+		}
+		rows, err := tenantSummaries(c, x, country, true, sqlRevenue, month)
+		e = err
+		v = map[string]any{"businesses": rows, "as_of": cutoff.UTC(), "month": month.Format("2006-01")}
 	case "GET:activity":
 		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
 		if err != nil {

@@ -38,7 +38,8 @@ export function Registration({defaults,delegate, close, save}) {
           {input("code","Business code","text",{pattern:"[a-zA-Z0-9_\\-]+",placeholder:"Example ROYAL",title:"Use letters, numbers, underscores or hyphens."})}
           {input("hotel_name","First hotel name")}
           <small>Billing currency {defaults?.currency} / Local time {defaults?.timezone}</small>
-          {input("tax_rate","First hotel tax (%)","number",{min:0,max:100,step:0.01,placeholder:"Enter 0 if no tax applies"})}
+          {input("tax_rate","Guest tax rate (%)","number",{min:0,max:100,step:0.01,placeholder:"Enter 0 if no tax applies"})}
+          <small>Staff can add this tax to manual guest charges. HotelHub fees are separate.</small>
         </>}
         {step===1 && <>
           {input("name","Owner name")}
@@ -55,7 +56,7 @@ export function Registration({defaults,delegate, close, save}) {
         </>}
         {step===2 && <>
           <h3>{form.tenant_name} · {form.code.toUpperCase()}</h3>
-          <p>First hotel tax {form.tax_rate}%</p>
+          <p>Guest tax rate {form.tax_rate}%</p>
           <p>{form.hotel_name} · {defaults?.currency} · {defaults?.timezone}</p>
           <p>{form.name} · {form.email}</p>
           <strong>{profile} owner</strong>

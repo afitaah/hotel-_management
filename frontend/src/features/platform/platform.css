@@ -1,4 +1,7 @@
 .platform-home { max-width:1200px; margin:auto; }
+.fee-tools label { flex:1 1 195px; min-width:0; }
+.fee-tools input { display:block; width:100%; margin-top:6px; }
+.platform-home .fee-summary { padding:16px; grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr)); }
 .platform-home .panel { margin-bottom:18px; overflow-wrap:anywhere; }
 .platform-home .panel-head,.platform-home .page-head-actions .row-actions { flex-wrap:wrap; }
 .platform-home .team-tools { padding:0 0 18px; }

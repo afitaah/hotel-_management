@@ -29,5 +29,5 @@ WITH admin AS (
 INSERT INTO somalia.platform_capabilities(user_id,capability)
 SELECT id,capability FROM admin CROSS JOIN (VALUES
  ('tenants.manage'), ('tenant_workspace.enter'), ('tenant_config.manage'),
- ('tenant_operations.manage'), ('access.delegate'), ('audit.view')
+ ('tenant_operations.manage'), ('access.delegate'), ('audit.view'), ('hotel_sales.view')
 ) grants(capability);

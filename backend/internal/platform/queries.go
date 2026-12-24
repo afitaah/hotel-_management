@@ -1,5 +1,25 @@
 package platform
 
+// Signed entries include reversals on their posting date. Return decimal strings
+// so the fee preview can round once per hotel without floating-point arithmetic.
+const sqlRevenue = `SELECT coalesce(jsonb_agg(s ORDER BY s.name,s.id),'[]'::jsonb) FROM (
+ SELECT h.id,h.name,h.code,t.name business,t.currency,h.active AND t.active AS active,
+   h.business_date AS open_day,
+   (SELECT count(*) FROM night_audits a
+      WHERE a.tenant_id=h.tenant_id AND a.hotel_id=h.id
+        AND a.business_date >= $2::date AND a.business_date < $2::date + interval '1 month') AS closed_days,
+   extract(day FROM $2::date + interval '1 month' - interval '1 day')::int AS month_days,
+   coalesce(sum(e.amount) FILTER (WHERE e.kind='CHARGE' AND e.category='ROOM'),0)::text AS rooms,
+   coalesce(sum(e.amount) FILTER (WHERE e.kind='CHARGE' AND e.category<>'TAX'),0)::text AS sales,
+   coalesce(sum(e.amount) FILTER (WHERE e.kind='CHARGE' AND e.category='TAX'),0)::text AS tax,
+   coalesce(sum(e.amount) FILTER (WHERE e.kind='PAYMENT'),0)::text AS collected
+ FROM hotels h JOIN tenants t ON t.id=h.tenant_id
+ LEFT JOIN folio_entries e ON e.tenant_id=h.tenant_id AND e.hotel_id=h.id
+   AND e.business_date >= $2::date AND e.business_date < $2::date + interval '1 month'
+ WHERE h.tenant_id=$1 AND NOT t.smoke_test
+ GROUP BY h.id,t.id
+) s`
+
 // SQL statements for this domain. Parameters are bound through pgx.
 const sqlHandleSelect = `WITH properties AS (
  SELECT h.id,h.code,h.name,h.active,h.business_date,
