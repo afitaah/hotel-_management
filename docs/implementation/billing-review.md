@@ -25,6 +25,38 @@ RETURNING tenant_id, hotel_id, reminders;
 
 Set the flag to false to pause. No worker or delivery queue is required. Refreshing recomputes the current state without creating duplicates or sending messages. Older sites awaiting the column keep reminders off. Leave the column in place when rolling back the application.
 
+## Prepare country drafts
+
+These optional files record decisions for HotelHub software fees only. The running application never loads them. They cannot initiate payments, change a contract or affect guest accounts. No database migration or Railway setup is needed for drafts.
+
+On a new checkout, run the following once from the repository root. Each command creates a separate local file and refuses to overwrite an existing draft.
+
+```sh
+python ops/billing_config.py init ET
+python ops/billing_config.py init SO
+```
+
+Open `.local/billing/ET.json` for Ethiopia or `.local/billing/SO.json` for Somalia. These files are ignored by Git. Defaults are ETB and USD respectively. Confirm the intended invoice currency with the platform administrator before any pilot. Currency selection does not establish provider support.
+
+| Decision | Draft field | Allowed values |
+| --- | --- | --- |
+| Platform currency | `currency` | `ETB` or `USD` |
+| eBirr preparation | `ebirr.provider_review` | `pending`, `sandbox_requested`, `sandbox_available` |
+| Annual discount | `annual_prepayment.discount_basis_points` | Integer from 0 to 10000. Default 0. For example, 500 represents 5%. |
+| Early departure from the annual contract | `annual_prepayment.early_exit_policy` | `pending`, `manual_review`, `unused_full_months` |
+| Partial allocations to individual invoices | `grouped_payments.partial_allocations` | `pending`, `allow`, `reject` |
+
+Leave all other fields unchanged. The proposed annual term covers 12 fixed monthly fees without automatic renewal. Grouping requires explicit allocations within one business, payer, issuer and currency. Disputed invoices and excess payments are excluded. The eBirr draft reserves country-specific environment variable names for a future sandbox integration. Never enter merchant credentials, tokens or passwords in these files.
+
+After editing, validate the relevant country from the repository root.
+
+```sh
+python ops/billing_config.py check ET
+python ops/billing_config.py check SO
+```
+
+A successful check confirms the draft format only. The validator rejects activation and live mode. After approval, use the selected draft to implement and test the applicable workflow against the release checks below. Each feature needs a separate release decision.
+
 ## Exceptions and release limits
 
 - For a mismatch, check the business, currency and provider statement. Review pending reversals with another authorized operator. Use the [correction workflow](platform-invoices.md) for an incorrect posting. Never record a second payment to clear a mismatch.

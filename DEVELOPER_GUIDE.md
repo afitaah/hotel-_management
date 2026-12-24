@@ -173,6 +173,7 @@ Use a fresh terminal for the default Docker proxy. Stop Go and Vite with Ctrl+C 
 | Database | [01-schema.sql](db/01-schema.sql) defines the current schema, roles and row-level security. [02-demo.sql](db/02-demo.sql) seeds demo data. |
 | Platform finance | [Hotel revenue](docs/implementation/platform-revenue.md), [subscriptions](docs/implementation/platform-subscriptions.md), [invoices and receipts](docs/implementation/platform-invoices.md) and [commission and hybrid terms](docs/implementation/platform-commission.md) cover permissions, upgrades and tests. |
 | Billing review | [Phase 5 setup](docs/implementation/billing-review.md) covers opt-in owner reminders, payer statements, annual estimates and manual transfer checks. |
+| Future billing options | [Prepare country drafts](docs/implementation/billing-review.md#prepare-country-drafts) for eBirr, annual prepayment and grouped payments without activating them. |
 
 **Trace a reservation** from `features/reservations/Reservations.jsx` through `shared/api.js` to `POST /api/hms/reservations`. The client sends a bearer token, `X-Tenant`, `X-Hotel` and, when applicable, `X-Management-Session`. The server resolves scope, checks permissions, invokes `reservations/service.go` and runs SQL from `reservations/queries.go`. The tenant handler records the write in the same transaction before commit.
 
