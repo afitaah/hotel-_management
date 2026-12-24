@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   Button,
   Icon,
@@ -8,7 +8,7 @@ import {
   Table,
   fields,
 } from "../../shared/ui";
-import { request } from "../../shared/api";
+import { AccountSecurity } from "../auth/AccountSecurity";
 import { PermissionEditor, RoleSummary } from "./RoleTools";
 import { UserAccess } from "./UserAccess";
 
@@ -72,24 +72,12 @@ export function Settings({
   const [roleSearch, setRoleSearch] = useState("");
   const [selectedTab, setTab] = useState("");
   const tab = tabs.includes(selectedTab) ? selectedTab : tabs[0];
-  const [account, setAccount] = useState(null);
-  const [secMsg, setSecMsg] = useState("");
-  const [secErr, setSecErr] = useState("");
-  const [mfaSetup, setMfaSetup] = useState(null);
   const d = config || {};
   const roles = d.roles || [],
     hotels = d.hotels || [],
     members = d.members || [],
     permissions = d.permissions || [];
   const managedHotel = context?.mode === "platform_management" ? context.info?.hotel_id : null;
-  useEffect(() => {
-    if (!session || tab !== "Security") return;
-    let current = true;
-    request("account", session)
-      .then(result => { if (current) setAccount(result); })
-      .catch(e => { if (current) setSecErr(e.message); });
-    return () => { current = false; };
-  }, [session, tab]);
   const editRole = (r) =>
     open(
       r ? "Edit role" : "Create role",
@@ -442,176 +430,7 @@ export function Settings({
           title="Account security"
           subtitle="Change your password or enroll an authenticator app (TOTP) for sign-in."
         >
-          {secErr && <div className="error">{secErr}</div>}
-          {secMsg && <div className="notice">{secMsg}</div>}
-          <div className="security-grid">
-            <form
-              className="security-card"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setSecErr("");
-                setSecMsg("");
-                const fd = new FormData(e.target);
-                try {
-                  await request("account/password", session, null, {
-                    current_password: fd.get("current_password"),
-                    password: fd.get("password"),
-                  });
-                  setSecMsg("Password updated.");
-                  e.target.reset();
-                } catch (err) {
-                  setSecErr(err.message);
-                }
-              }}
-            >
-              <h3>Change password</h3>
-              <label className="field">
-                Current password
-                <input name="current_password" autoComplete="current-password" type="password" required />
-              </label>
-              <label className="field">
-                New password (at least 12 characters)
-                <input
-                  name="password"
-                  type="password"
-                  required
-                  autoComplete="new-password"
-                  minLength={12}
-                />
-              </label>
-              <Button type="submit">Update password</Button>
-            </form>
-            <form
-              className="security-card"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setSecErr("");
-                setSecMsg("");
-                const fd = new FormData(e.target);
-                try {
-                  if (account?.mfa_enabled) {
-                    await request("account/mfa", session, null, {
-                      enable: false,
-                      password: fd.get("password"),
-                    });
-                    setMfaSetup(null);
-                    setSecMsg("Authenticator MFA disabled.");
-                  } else if (mfaSetup?.secret || account?.mfa_pending) {
-                    await request("account/mfa", session, null, {
-                      enable: true,
-                      code: fd.get("code"),
-                    });
-                    setMfaSetup(null);
-                    setSecMsg(
-                      "Authenticator MFA enabled. Sign-in will require a 6-digit code.",
-                    );
-                  } else {
-                    const result = await request("account/mfa", session, null, {
-                      enable: true,
-                    });
-                    setMfaSetup({
-                      secret: result.secret,
-                      otpauth_url: result.otpauth_url,
-                    });
-                    setSecMsg(
-                      "Add the secret to your authenticator app, then enter a 6-digit code to finish enrollment. MFA stays off until confirmed.",
-                    );
-                  }
-                  setAccount(await request("account", session));
-                  e.target.reset();
-                } catch (err) {
-                  setSecErr(err.message);
-                }
-              }}
-            >
-              <h3>
-                {account?.mfa_enabled
-                  ? "Disable authenticator MFA"
-                  : mfaSetup?.secret || account?.mfa_pending
-                    ? "Confirm authenticator MFA"
-                    : "Enable authenticator MFA"}
-              </h3>
-              <p>
-                Status:{" "}
-                <b>
-                  {account?.mfa_enabled
-                    ? "Enabled"
-                    : mfaSetup?.secret || account?.mfa_pending
-                      ? "Pending confirmation"
-                      : "Not enabled"}
-                </b>
-              </p>
-              {account?.mfa_enabled ? (
-                <label className="field">
-                  Confirm password
-                  <input name="password" type="password" required />
-                </label>
-              ) : mfaSetup?.secret || account?.mfa_pending ? (
-                <>
-                  {mfaSetup?.secret ? (
-                    <p className="muted">
-                      Secret: <code>{mfaSetup.secret}</code>
-                    </p>
-                  ) : (
-                    <p className="muted">
-                      Enrollment is pending. Enter a code from the authenticator
-                      you already configured, or cancel and start again.
-                    </p>
-                  )}
-                  <label className="field">
-                    Authenticator code
-                    <input
-                      name="code"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      required
-                      minLength={6}
-                      maxLength={6}
-                      pattern="[0-9]{6}"
-                    />
-                  </label>
-                </>
-              ) : (
-                <p className="muted">
-                  Setup creates a unique TOTP secret. MFA is not required at
-                  sign-in until you confirm with a valid code.
-                </p>
-              )}
-              <div className="row-actions">
-                <Button type="submit">
-                  {account?.mfa_enabled
-                    ? "Disable MFA"
-                    : mfaSetup?.secret || account?.mfa_pending
-                      ? "Confirm MFA"
-                      : "Start MFA setup"}
-                </Button>
-                {(mfaSetup?.secret || account?.mfa_pending) &&
-                  !account?.mfa_enabled && (
-                    <Button
-                      type="button"
-                      kind="secondary"
-                      onClick={async () => {
-                        setSecErr("");
-                        setSecMsg("");
-                        try {
-                          await request("account/mfa", session, null, {
-                            enable: false,
-                            cancel_pending: true,
-                          });
-                          setMfaSetup(null);
-                          setAccount(await request("account", session));
-                          setSecMsg("Pending MFA enrollment cancelled.");
-                        } catch (err) {
-                          setSecErr(err.message);
-                        }
-                      }}
-                    >
-                      Cancel setup
-                    </Button>
-                  )}
-              </div>
-            </form>
-          </div>
+          <AccountSecurity session={session} />
         </Panel>
       )}
     </>

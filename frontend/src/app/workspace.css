@@ -1,0 +1,155 @@
+/* Keep the product name and workspace navigation on the same baseline. */
+.app .sidebar { padding-top:0; }
+.app .sidebar-top {
+  align-items:center;
+  min-height:70px;
+  margin:0 -15px 26px;
+  padding:0 22px;
+  border-bottom:1px solid #ffffff20;
+}
+.workspace-brand {
+  display:flex;
+  align-items:center;
+  gap:11px;
+  color:white;
+  font-size:23px;
+  font-weight:720;
+  letter-spacing:-.9px;
+}
+.workspace-brand .brand-mark { width:37px; height:37px; border-radius:10px; }
+.app .topbar { background:white; }
+.app .workspace-path { color:#536b70; font-size:14px; gap:11px; }
+.workspace-path svg { flex-shrink:0; }
+.app .workspace-path svg:first-child { color:var(--teal); }
+.app .workspace-path b { font-weight:650; }
+.platform-shell .top-actions { gap:18px; }
+.app .top-actions .icon-btn {
+  display:flex;
+  gap:8px;
+  align-items:center;
+  justify-content:center;
+  background:#fff;
+  border:1px solid #d4e1dd;
+  border-radius:9px;
+  min-height:38px;
+  padding:0 13px;
+  color:#24544e;
+  font-weight:600;
+  font-size:13px;
+}
+.app .top-actions .icon-btn:hover { background:#edf6f2; border-color:#abcfc3; }
+@media(max-width:960px) {
+  .app .sidebar-top { min-height:62px; padding:0 16px; }
+  .app .sidebar-close { margin:0; }
+  .app .topbar-title { font-size:16px; letter-spacing:-.35px; }
+}
+@media(max-width:480px) {
+  .app .top-actions .icon-btn { padding:0; width:38px; }
+  .app .top-actions .icon-btn span { display:none; }
+}
+
+.app .sidebar { scrollbar-width:thin; scrollbar-color:#456066 transparent; }
+.app .sidebar-top { flex-shrink:0; }
+.workspace-business {
+  margin:-7px 10px 19px;
+  font-size:14px;
+  font-weight:600;
+  line-height:1.4;
+  color:#deeee9;
+  overflow-wrap:anywhere;
+}
+.hotel-switch {
+  position:relative;
+  display:flex;
+  align-items:center;
+  min-width:0;
+  color:var(--teal);
+}
+.hotel-emblem, .hotel-caption, .hotel-switch > svg {
+  position:absolute;
+  pointer-events:none;
+  z-index:1;
+}
+.hotel-emblem {
+  display:grid;
+  place-items:center;
+  left:7px;
+  width:32px;
+  height:32px;
+  border-radius:9px;
+  background:var(--teal-soft);
+}
+.hotel-caption {
+  left:49px;
+  top:6px;
+  font-size:10px;
+  line-height:13px;
+  color:var(--teal);
+  font-weight:650;
+  letter-spacing:.6px;
+  text-transform:uppercase;
+  white-space:nowrap;
+}
+.hotel-switch > svg { right:12px; transform:rotate(90deg); }
+.app .hotel-switch select {
+  appearance:none;
+  width:100%;
+  max-width:280px;
+  text-overflow:ellipsis;
+  background:var(--surface-card);
+  color:var(--ink);
+  border:1px solid var(--line);
+  border-radius:13px;
+  font-size:14px;
+  font-weight:650;
+  height:48px;
+  padding:14px 36px 0 49px;
+  cursor:pointer;
+  box-shadow:0 2px 4px #102d3407;
+}
+.app .hotel-switch select:hover { border-color:var(--teal); }
+.hotel-switch select:focus:not(:focus-visible) { outline:none; box-shadow:none; }
+.app:not(.platform-shell) .top-actions > .icon-btn {
+  background:var(--surface);
+  border-color:transparent;
+  border-radius:22px;
+  color:var(--ink);
+}
+.app:not(.platform-shell) .top-actions > .icon-btn:hover { background:var(--teal-soft); color:var(--teal); }
+.app:not(.platform-shell) .account-trigger .account-avatar {
+  color:white;
+  background:linear-gradient(145deg,#208779,#11564f);
+  border:2px solid var(--surface-card);
+  box-shadow:0 0 0 1px var(--line);
+  width:39px;
+  height:39px;
+}
+.app:not(.platform-shell) .account-trigger:is(:hover,[aria-expanded=true]) .account-avatar {
+  box-shadow:0 0 0 2px var(--teal);
+}
+@media(min-width:961px) and (max-width:1250px) {
+  .app:not(.platform-shell) .account-trigger svg { display:block; margin:0; }
+  .app:not(.platform-shell) .account-trigger { gap:7px; }
+}
+@media(max-width:720px) {
+  .hotel-switch .hotel-emblem { display:none; }
+  .app .hotel-switch select { padding-left:11px; padding-right:26px; }
+  .hotel-switch .hotel-caption { left:11px; }
+  .hotel-switch > svg { right:7px; }
+}
+.app .top-left, .app .workspace-path, .app .top-actions { min-width:0; }
+.app .workspace-path b { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+@media(max-width:1250px) {
+  .app:not(.platform-shell) .top-actions .icon-btn { width:38px; flex-shrink:0; padding:0; }
+  .app:not(.platform-shell) .top-actions .icon-btn span { display:none; }
+}
+@media(max-width:620px) {
+  .app .hotel-switch select { max-width:none; }
+}
+@media(max-width:620px) {
+  .top-actions:not(:has(> select)) .hotel-switch .hotel-emblem { display:grid; }
+  .top-actions:not(:has(> select)) .hotel-caption { left:49px; }
+  .app .top-actions:not(:has(> select)) .hotel-switch select { padding-left:49px; }
+}
+.top-actions > select + .hotel-switch .hotel-caption { display:none; }
+.app .top-actions > select + .hotel-switch select { padding-top:0; }

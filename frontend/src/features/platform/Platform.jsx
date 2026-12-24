@@ -13,7 +13,7 @@ export function platformSummary(rows) {
   return {real,hotels,users:active.reduce((n,r)=>n+r.user_count,0),pending:hotels.filter(needsSetup).length};
 }
 
-export function Platform({api,version,open,ask,onManageBusiness,refresh}) {
+export function Platform({api,version,open,ask,onManageBusiness,refresh,onSection}) {
   const {data,loading,error}=useData(api,["overview"],version);
   const info=data.overview || {};
   const rows=info.businesses || [];
@@ -27,6 +27,9 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh}) {
   const [created,mark]=useState("");
   const [failure,fail]=useState("");
   const developer=view==="Developer tools";
+  React.useEffect(()=>{
+    onSection(developer ? "Test businesses" : view);
+  },[view,developer,onSection]);
   const needle=query.trim().toLowerCase();
   const matches=(...fields)=>fields.some(v=>v?.toLowerCase().includes(needle));
   const visible=(developer?rows.filter(b=>b.smoke_test):real).filter(b=>

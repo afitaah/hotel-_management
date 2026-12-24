@@ -50,7 +50,7 @@ test("room calendar and departure actions", async (t) => {
     assert.doesNotMatch(render(false), /Record payment|Extend stay|Unpaid|Switch to flexible/);
     assert.match(render(true), /Record payment/);
     assert.match(render(true), /Switch to flexible/);
-    assert.match(render(true), /Nights stayed<.*?>3</);
+    assert.match(render(true), /Nights since arrival<.*?>3</);
   });
   const { filterOptions } = await server.ssrLoadModule("/src/shared/SearchPicker.jsx");
   await t.test("room and guest searches match partial labels, numbers and contact details", () => {
@@ -170,6 +170,46 @@ test("room calendar and departure actions", async (t) => {
     assert.match(render("2026-12-11"), /ETB 4,400.25.*204.*Flexible renewal/);
     assert.doesNotMatch(render("2026-12-10"), /Estimated new room charges/);
     assert.match(render("2026-12-10"), /disabled/);
+  });
+  await t.test("night audit guards dates, permissions, stale data and guest decisions", () => {
+    const date = "2026-12-11";
+    const render = ({today="2026-12-23", bookings=[], preview={}, close=true, error=""} = {}) =>
+      renderToStaticMarkup(React.createElement(NightAudit, {
+        context:{info:{hotel_today:today,currency:"ETB",timezone:"Africa/Addis_Ababa"}},
+        date, list:key=>key==="reservations" ? bookings : [],
+        has:key=>key!=="night_audit.close" || close, loadError:error,
+        data:{"empty-days":{date,count:0,charges:[],...preview}},
+      }));
+    assert.match(render({today:date}), /Up to date.*disabled/);
+    assert.match(render({today:"2026-12-10"}), /Ahead of today.*disabled/);
+    assert.match(render({error:"Unavailable"}), /Refresh to reload.*disabled/);
+    assert.doesNotMatch(render({close:false}), /Close business date/);
+    const stay = {status:"CHECKED_IN",departure:date,room:"204",id:"1"};
+    assert.match(render({bookings:[stay]}), /Review 1 booking.*204.*disabled/);
+    assert.match(render({bookings:[{status:"CONFIRMED",arrival:date,id:"2"}]}), /no-show.*disabled/);
+    const flexible = render({bookings:[{...stay,flexible:true}]});
+    assert.match(flexible, /Renews for one night/);
+    assert.doesNotMatch(flexible, /disabled/);
+    assert.match(render({bookings:[{...stay,flexible:true,departure:"2026-12-10"}]}), /disabled/);
+    assert.match(render({preview:{count:3,next:"2026-12-14"}}), /Close 3 empty days/);
+    assert.doesNotMatch(render({preview:{count:3,next:"2026-12-25"}}), /Close 3 empty days/);
+  });
+  await t.test("night audit explains later arrivals and separates posted nights from the estimate", () => {
+    const date = "2026-12-12";
+    const bookings = [
+      {id:"1", room:"204", guest:"Fixed guest", status:"CHECKED_IN", departure:date, arrival:"2026-12-09"},
+      {id:"2", room:"104", guest:"Later guest", status:"CHECKED_IN", departure:"2026-12-25", arrival:"2026-12-23"},
+    ];
+    const history = [{business_date:"2026-12-11",closed_at:"2026-12-23T10:00:00Z",
+      rooms:[{room:"204",guest:"Fixed guest",reference:"A",amount:3500}]}];
+    const markup = renderToStaticMarkup(React.createElement(NightAudit, {
+      date, context:{info:{hotel_today:"2026-12-23",currency:"ETB",timezone:"Africa/Addis_Ababa"}},
+      list:key=>key==="reservations"?bookings:history, has:()=>true,
+      data:{"empty-days":{date,count:0,charges:[],posted:[{id:"2",business_date:"2026-12-23",amount:2500}]}},
+    }));
+    assert.match(markup,/12 Dec 2026.*22 Dec 2026.*Tonight/);
+    assert.match(markup,/ETB 0.00.*Departure due.*Later guest.*23 Dec 2026 already posted.*ETB 2,500.00/);
+    assert.match(markup,/Closing history.*Room 204.*Fixed guest.*ETB 3,500.00/);
   });
   const { ReservationTable } = await server.ssrLoadModule("/src/features/reservations/ReservationTable.jsx");
   const { AccountSummary, summarize, openCheckout, PaymentChoice } = await server.ssrLoadModule("/src/features/reservations/Checkout.jsx");

@@ -16,6 +16,9 @@ import (
 func GetNightAudit(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
 	t := s.Tenant
 	h := s.Hotel
+	if access.Has(s, "folios.view") && access.Has(s, "reservations.view") {
+		return database.List(c, x, sqlHistoryWithRooms, t, h)
+	}
 	return database.List(c, x, sqlGetNightAuditSelect, t, h)
 }
 
@@ -34,6 +37,11 @@ func EmptyDays(c context.Context, x pgx.Tx, s access.Scope, op string, b request
 	if op == "empty-days" {
 		result := map[string]any{"date": from, "next": next, "count": count}
 		if count == 0 && access.Has(s, "folios.view") && access.Has(s, "reservations.view") {
+			posted, err := database.List(c, x, sqlPostedStays, t, h, from)
+			if err != nil {
+				return nil, err
+			}
+			result["posted"] = posted
 			charges, err := database.List(c, x, sqlPendingCharges, t, h, from)
 			if err != nil {
 				return nil, err

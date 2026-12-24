@@ -136,7 +136,7 @@ export function StayManagement({ list, context, date, c, api, has, version, open
               <div><dt>Arrival</dt><dd>{row.arrival}</dd></div>
               <div><dt>Planned departure</dt><dd>{row.departure}</dd></div>
               {!active && <div><dt>Actual checkout</dt><dd>{row.checkout_on || "Unrecorded"}</dd></div>}
-              <div><dt>Nights stayed</dt><dd>{nights ?? "Unrecorded"}</dd></div>
+              <div><dt>{active ? "Nights since arrival" : "Nights stayed"}</dt><dd>{nights ?? "Unrecorded"}</dd></div>
               <div><dt>Stay type</dt><dd>{row.flexible ? "Flexible" : "Fixed"}</dd></div>
               {bill && <div><dt>Balance</dt><dd>{money(bill.balance,c)}</dd></div>}
             </dl>

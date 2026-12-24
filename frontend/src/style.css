@@ -35,9 +35,6 @@
 .avail-table td:first-child small{display:block;color:var(--muted)}
 .avail-busy{background:#f8e8e8;color:#8f3b3b;font-weight:700}
 .avail-free{background:#eef7f1;color:#2a6b55}
-.security-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:20px}
-.security-card{border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:12px}
-.security-card h3{margin:0}
 /* Drawer navigation: must come last so it wins over earlier display:none defaults */
 @media (max-width: 960px) {
   .app {
@@ -133,9 +130,6 @@
     grid-template-columns: 1fr;
   }
   .permission-grid {
-    grid-template-columns: 1fr;
-  }
-  .security-grid {
     grid-template-columns: 1fr;
   }
   .login {

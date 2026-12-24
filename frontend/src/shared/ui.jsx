@@ -4,6 +4,9 @@ import { BrandLogo } from "./branding/BrandLogo";
 import { branding } from "./branding/config";
 
 const icons = {
+  lock: "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3",
+  eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+  eyeOff: "M3 3l18 18 M9 5.5A10 10 0 0 1 12 5c6.5 0 10 7 10 7s-1 2-3 3.8 M6 7C3.4 9.1 2 12 2 12s3.5 7 10 7q2 0 4-1 M10 10a3 3 0 0 0 4 4",
   reports: "M4 3v18h17 M8 16v-4 M13 16V5 M18 16V9",
   dashboard: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   front: "M3 20V7l9-4 9 4v13 M3 20h18 M9 20v-6h6v6",

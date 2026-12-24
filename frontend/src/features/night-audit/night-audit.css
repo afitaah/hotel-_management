@@ -1,0 +1,41 @@
+.night-audit { max-width:980px; margin:auto; }
+.night-audit .panel { padding:0; }
+.audit-dates, .audit-close, .audit-total, .audit-stay, .audit-return {
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap; justify-content:space-between;
+}
+.audit-dates, .audit-section, .audit-close, .audit-history summary { padding:20px 24px; }
+.audit-dates { background:var(--teal-soft); }
+.audit-dates > div { display:grid; gap:5px; }
+.audit-dates span, .audit-close strong { font-size:13px; font-weight:600; }
+.audit-dates strong { font-size:clamp(18px,2vw,24px); letter-spacing:-.5px; }
+.audit-dates > div:first-child strong, .audit-total strong { color:var(--teal); }
+.audit-section, .audit-close, .audit-stay { border-top:1px solid var(--line); }
+.night-audit h2 { font-size:17px; margin:0; }
+.audit-summary p { margin:5px 0 0; color:var(--muted); line-height:1.5; font-size:14px; }
+.audit-stay { margin-top:16px; padding-top:16px; overflow-wrap:anywhere; }
+.audit-stay > div { flex:1 1 320px; }
+.audit-stay p { margin-bottom:7px; }
+.audit-total strong { font-size:19px; }
+.audit-close > div { margin-right:auto; }
+.audit-close p { color:var(--ink); }
+.audit-history { margin-top:16px; }
+.audit-history summary { cursor:pointer; font-size:16px; font-weight:650; }
+.audit-history summary span { float:right; color:var(--muted); font-size:14px; font-weight:500; }
+.audit-return { background:var(--teal-soft); border-radius:12px; padding:12px 16px; margin-bottom:16px; }
+@media(max-width:620px) {
+  .audit-dates, .audit-section, .audit-close, .audit-history summary { padding:16px; }
+  .audit-close .btn, .audit-stay .btn { width:100%; }
+  .audit-history summary span { display:block; float:none; margin-top:6px; }
+  .audit-dates { gap:12px; }
+  .audit-dates span { font-size:12px; }
+}
+.audit-range, .audit-night { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px 16px; }
+.audit-range, .audit-history > p { font-size:13px; padding:12px 24px; margin:0; }
+.audit-range b { color:var(--teal); margin-right:5px; }
+.audit-night + .audit-night { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; }
+.audit-summary .table-wrap { margin-top:14px; }
+.audit-night span { overflow-wrap:anywhere; }
+@media(max-width:620px) {
+  .audit-range, .audit-history > p { padding:12px 16px; }
+  .audit-night { flex-direction:column; }
+}

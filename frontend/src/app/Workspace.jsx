@@ -47,7 +47,7 @@ const routes = {
     optional: ["staff"],
   },
   "/laundry": { Screen: Laundry, ops: ["laundry-services"] },
-  "/night-audit": { Screen: NightAudit, ops: ["night-audit"], optional: ["reservations", "empty-days"] },
+  "/night-audit": { Screen: NightAudit, ops: [], optional: ["night-audit", "reservations", "empty-days"] },
   "/settings": { Screen: Settings, ops: ["settings"] },
   "/audit": { Screen: Audit, ops: ["audit"] },
 };
@@ -66,6 +66,14 @@ export function Workspace({
   session,
   dismissForm,
 }) {
+  const [auditReference, setAuditReference] = React.useState("");
+  React.useEffect(() => {
+    if (page !== "/reservations") setAuditReference("");
+  }, [page]);
+  const reviewBooking = reference => {
+    setAuditReference(reference);
+    go("/reservations");
+  };
   const [targetFolio, setTargetFolio] = React.useState("");
   React.useEffect(() => {
     if (page !== "/folios") setTargetFolio("");
@@ -102,7 +110,7 @@ export function Workspace({
     if (op === "empty-days") return permitted("night_audit.close");
     if (op === "night-audit")
       return (
-        permitted("night_audit.view") || permitted("night_audit.close")
+        permitted("night_audit.view")
       );
     if (op === "settings")
       return (
@@ -143,6 +151,9 @@ export function Workspace({
             loading,
             session,
           }}
+          reviewBooking={reviewBooking}
+          auditReference={auditReference}
+          loadError={error}
           showFolio={showFolio}
           targetFolio={targetFolio}
           config={data.settings}

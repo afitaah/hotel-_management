@@ -1,0 +1,97 @@
+.account-options { max-height:calc(100dvh - 86px); overflow:auto; }
+.account-appearance { border-top:1px solid var(--line); margin-top:4px; padding:12px 5px 6px; }
+.account-appearance strong { display:block; font-size:12px; padding:0 6px 8px; }
+.appearance {
+  display:grid; grid-template-columns:repeat(3,1fr); gap:3px;
+  border-radius:12px; padding:4px; background:var(--surface);
+}
+.appearance button, .account-options .appearance button {
+  display:flex; align-items:center; justify-content:center; gap:5px;
+  line-height:1.3; font-family:inherit; font-size:12px; font-weight:600;
+  background:transparent; color:var(--ink); border:1px solid transparent;
+  padding:8px 3px; min-height:37px; border-radius:9px;
+}
+.account-options .appearance button { flex-direction:column; }
+.account-options .appearance button svg { color:inherit; }
+.appearance button:hover { background:var(--teal-soft); }
+.appearance button[aria-pressed=true], .account-options .appearance button[aria-pressed=true] {
+  color:var(--teal); border-color:var(--line); background:var(--surface-card);
+  box-shadow:0 2px 4px #0c252a14;
+}
+.appearance button:focus-visible { outline:2px solid var(--teal); }
+
+@media screen {
+  :root[data-theme=dark] {
+    color-scheme:dark;
+    --surface:#0e1b21;
+    --surface-card:#192c33;
+    --raised:#213940;
+    --ink:#e6f1ef;
+    --muted:#abc0c3;
+    --line:#395059;
+    --teal:#79dfca;
+    --teal-soft:#204440;
+    --accent:var(--teal-soft);
+    --danger:#ffaaa4;
+    --warning:#ffd18d;
+    color:var(--ink);
+    background:var(--surface);
+  }
+  [data-theme=dark] :is(body,.main,.login,.login-main) { background:var(--surface); color:var(--ink); }
+  [data-theme=dark] :is(.metric,.panel,.room-card,.ring>div,.topbar,.app .topbar,
+    .search,.modal,.modal-head,.panel-head,.account-options,.account-dialog,.security-pane,
+    .import-table-wrap,.import-file-control,.platform-options button,.stay-metrics button,
+    .report-tabs button,.report-period button,.search-picker [role=listbox]) {
+    background:var(--surface-card); color:var(--ink); border-color:var(--line);
+  }
+  [data-theme=dark] :is(.field input,.field select,.field textarea,.modal-body .field textarea,
+    .password-entry input,.picker-input input,.top-actions select,input,select,textarea) {
+    background-color:var(--surface); color:var(--ink); border-color:var(--line);
+  }
+  [data-theme=dark] :is(input,textarea)::placeholder { color:#91abad; }
+  [data-theme=dark] :is(.field,.import-file,.security-field label,.overview-values dd) { color:var(--ink); }
+  [data-theme=dark] :is(.tabs button,.app .workspace-path,.account-name small,.account-summary small,
+    .account-trigger svg,.account-profile dt,.profile-person p,.security-switch button,.security-field small,
+    .password-entry button,.security-fields p,.stay-row small,.stay-row dt,.stay-timeline time,.overview-values dt,
+    .overview-values small,.overview-line,.room-card>small,.compact-table td::before,.team-person small,
+    .team-person>div:where(:nth-child(2)) span,.platform-line small,.management-bar small,.platform-form p,
+    .platform-section p,.platform-tools p,th) { color:var(--muted); }
+  [data-theme=dark] :is(.btn.secondary,.app .top-actions .icon-btn,.mobile-toggle,.modal-close,
+    .account-heading button,.authenticator-title span,.check-chip em) {
+    background:var(--raised); color:var(--ink); border-color:var(--line);
+  }
+  [data-theme=dark] :is(.btn.primary,.toggle input:checked,.platform-options button[aria-pressed=true],
+    .report-tabs button[aria-pressed=true],.report-period button[aria-pressed=true],
+    .stay-metrics button[aria-pressed=true],.search-picker [role=option]:hover) { background:#14766b; color:white; }
+  [data-theme=dark] .security-switch button[aria-pressed=true] { color:var(--teal); border-color:var(--teal); }
+  [data-theme=dark] .btn.primary:hover { background:#126359; }
+  [data-theme=dark] :is(th,.reports thead th,tbody tr:hover,.modal-footer,.demo,.inline-create,.import-toolbar,
+    .import-source-bar,.checkout-summary,.booking-rooms,.stay-timeline,.overview-line,.report-period,.report-bar,
+    .check-in-review>div,.team-person:hover,.profile-person,.security-fields code,.security-actions,
+    .platform-actions,.account-trigger:hover,.account-trigger[aria-expanded=true],.account-options button:hover,
+    .password-entry button:hover,.report-tabs button:hover,.report-period button:hover) {
+    background:var(--raised); border-color:var(--line);
+  }
+  [data-theme=dark] :is(.tabs button.active,.metric-icon,.room-icon,.light-avatar,.notice,.avail-free,
+    .import-file-btn,.import-stat,.payment-options label.selected,.stay-choice label:has(:checked),
+    .search-picker [role=option].highlight,.account-avatar,.profile-person .account-avatar,
+    .authenticator-title .enabled,.security-note,.management-bar,.btn.secondary:hover) {
+    color:var(--teal); background:var(--teal-soft); border-color:#3e736c;
+  }
+  [data-theme=dark] :is(.text-btn,.audit-date,.tariff-instructions summary,.booking-rooms strong,
+    .security-switch button[aria-pressed=true],.security-switch button:hover,.service-cards small) { color:var(--teal); }
+  [data-theme=dark] :is(.pill,.checkout-warning,.stay-status[data-kind="Due today"],.team-hint) {
+    color:var(--warning); background:#473621;
+  }
+  [data-theme=dark] .platform-line .setup-needed { color:var(--warning); }
+  [data-theme=dark] :is(.pill.green,.stay-status) { color:#91e8bb; background:#1c4136; }
+  [data-theme=dark] :is(.pill.blue,.stay-status[data-kind="Checked out"]) { color:#a5d3ff; background:#203d55; }
+  [data-theme=dark] :is(.error,.pill.red,.avail-busy,.import-stat.is-error,.stay-status[data-kind=Overdue],
+    .security-note.failed,.account-options .account-logout:hover) { color:var(--danger); background:#492c30; }
+  [data-theme=dark] :is(.account-options .account-logout,.import-errors-head h3,
+    .stay-metrics [data-kind=Overdue][aria-pressed=false] strong) { color:var(--danger); }
+  [data-theme=dark] :is(th,td,tr,.field,.stay-row,.team-person,.account-options,.security-switch,
+    .platform-line,.service-cards article,.account-dialog,.modal-head,.panel-head) { border-color:var(--line); }
+  [data-theme=dark] .account-dialog::backdrop, [data-theme=dark] .overlay { background:#040c10ad; }
+  [data-theme=dark] .account-options .appearance button[aria-pressed=true] { background:var(--teal-soft); color:var(--teal); }
+}

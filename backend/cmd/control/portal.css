@@ -24,3 +24,18 @@ dialog{width:min(455px,94%);color:inherit}dialog::backdrop{background:#0d2d2c80}
 [role=alert]:not(:empty){color:#932e2e;background:#fff2ee;border-radius:9px;padding:12px;margin:12px auto;max-width:600px}
 code{display:block;background:#eff5f3;padding:10px;border-radius:8px}
 @media(max-width:540px){.card,#login{padding:18px}main{padding-top:24px}header span{font-size:13px;padding-left:8px}header button{padding:6px 9px}}
+#appearance{margin:0 0 0 auto;width:auto;background:#214946;color:white;border-color:#648781;font-size:14px}
+header button{margin-left:0}
+@media(max-width:480px){header>div{padding:10px 0;gap:8px}header button{margin-left:auto}header strong{font-size:17px}#appearance{padding:6px}}
+@media screen {
+  :root[data-theme=dark]{color-scheme:dark}
+  [data-theme=dark] body{background:#0e1b21;color:#e4efed}
+  [data-theme=dark] :is(.card,dialog,input,select,.quiet,code){background:#192d34;border-color:#395059;color:#e4efed}
+  [data-theme=dark] :is(input,select,code){background:#102127}
+  [data-theme=dark] :is(p,.person span){color:#abc0c2}
+  [data-theme=dark] :is(.person,#events>div){border-color:#395059}
+  [data-theme=dark] :is(small,.quiet){color:#78ddc7}
+  [data-theme=dark] .site-head span{background:#1b423c;color:#88e3c1}
+  [data-theme=dark] .site-head .pending{background:#473621;color:#ffce83}
+  [data-theme=dark] [role=alert]:not(:empty){background:#47272b;color:#ffa9a5}
+}

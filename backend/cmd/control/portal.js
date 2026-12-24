@@ -1,5 +1,27 @@
 "use strict";
 const el = id => document.getElementById(id);
+const appearance = el("appearance");
+const themeKey = "hotelhub.appearance";
+const darkMode = matchMedia("(prefers-color-scheme: dark)");
+function applyAppearance() {
+  const dark = appearance.value === "dark" || (appearance.value === "system" && darkMode.matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+}
+function readAppearance() {
+  let mode;
+  try { mode = localStorage.getItem(themeKey); } catch { /* Storage disabled */ }
+  appearance.value = ["light", "dark"].includes(mode) ? mode : "system";
+  applyAppearance();
+}
+appearance.onchange = () => {
+  try { localStorage.setItem(themeKey, appearance.value); } catch { /* Tab only */ }
+  applyAppearance();
+};
+darkMode.addEventListener("change", applyAppearance);
+window.addEventListener("storage", event => {
+  if (event.key === themeKey || event.key === null) readAppearance();
+});
+readAppearance();
 const dialog = document.querySelector("dialog");
 const fieldBox = el("fields");
 let token = "", data, saveAction;

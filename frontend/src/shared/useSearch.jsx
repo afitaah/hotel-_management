@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Icon } from "./ui";
-export function useSearch() {
-  const [search, setSearch] = useState("");
+export function useSearch(initial = "") {
+  const [search, setSearch] = useState(initial);
   const searchRows = (rows) =>
     rows.filter((r) =>
       JSON.stringify(r).toLowerCase().includes(search.toLowerCase()),

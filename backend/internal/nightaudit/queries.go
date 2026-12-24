@@ -3,6 +3,34 @@ package nightaudit
 // SQL statements for this domain. Parameters are bound through pgx.
 const sqlGetNightAuditSelect = `SELECT business_date,closed_at FROM night_audits WHERE tenant_id=$1 AND hotel_id=$2 ORDER BY business_date DESC LIMIT 100`
 
+// A charge belongs to its service night, even when posted at check-in before closing.
+const sqlHistoryWithRooms = `WITH recent AS (
+ SELECT business_date,closed_at FROM night_audits WHERE tenant_id=$1 AND hotel_id=$2
+ ORDER BY business_date DESC LIMIT 100
+), nights AS (
+ SELECT e.business_date,jsonb_agg(jsonb_build_object(
+   'room',r.number,'guest',g.name,'amount',e.amount,'reference',b.reference
+ ) ORDER BY r.number,b.reference) AS rooms
+ FROM recent a
+ JOIN folio_entries e ON e.business_date=a.business_date AND e.tenant_id=$1 AND e.hotel_id=$2
+ JOIN folios f ON f.id=e.folio_id AND f.tenant_id=$1 AND f.hotel_id=$2
+ JOIN reservations b ON b.id=f.reservation_id AND b.tenant_id=$1 AND b.hotel_id=$2
+ JOIN rooms r ON r.id=b.room_id
+ JOIN guests g ON g.id=b.guest_id
+ WHERE e.kind='CHARGE' AND e.category='ROOM'
+ AND e.reference='NIGHT-'||b.id::text||'-'||e.business_date::text
+ GROUP BY e.business_date
+)
+SELECT a.business_date,a.closed_at,coalesce(n.rooms,'[]'::jsonb) AS rooms
+FROM recent a LEFT JOIN nights n USING(business_date) ORDER BY a.business_date DESC`
+
+// Show actual postings separately from estimates for the open day.
+const sqlPostedStays = `SELECT b.id, e.business_date, e.amount
+ FROM reservations b JOIN folio_entries e ON e.tenant_id=b.tenant_id AND e.hotel_id=b.hotel_id
+ AND e.reference='NIGHT-'||b.id::text||'-'||greatest(b.arrival,$3::date)::text
+ AND e.business_date=greatest(b.arrival,$3::date) AND e.kind='CHARGE' AND e.category='ROOM'
+ WHERE b.tenant_id=$1 AND b.hotel_id=$2 AND b.status='CHECKED_IN'`
+
 const sqlPostNightAuditSelect = `SELECT h.business_date::text,h.business_date < (now() AT TIME ZONE t.timezone)::date,(SELECT count(*) FROM reservations b WHERE b.tenant_id=$1 AND b.hotel_id=$2 AND ((b.status='CONFIRMED' AND b.arrival<=h.business_date) OR (b.status='CHECKED_IN' AND (b.departure<h.business_date OR (b.departure=h.business_date AND NOT b.flexible))))) FROM hotels h JOIN tenants t ON t.id=h.tenant_id WHERE h.tenant_id=$1 AND h.id=$2`
 
 const sqlPostNightAuditInsert = `INSERT INTO night_audits(tenant_id,hotel_id,business_date,closed_by) VALUES($1,$2,$3::date,$4)`

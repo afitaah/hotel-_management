@@ -1486,7 +1486,12 @@ def flexible_stays(demo):
     assert report("balances")[0]["balance"] == 900
     assert report("stays")[0]["guest"] == "Flexible guest"
     assert hotel("empty-days")["charges"] == []  # Arrival already posted.
+    assert hotel("empty-days")["posted"] == [dict(id=rid, business_date=day(0), amount=900)]
     hotel("night-audit", dict(date=day(0)))
+    closed = hotel("night-audit")[0]
+    assert closed["business_date"] == day(0)
+    assert closed["rooms"] == [dict(room="203", guest="Flexible guest", amount=900, reference=current()["reference"])]
+    assert hotel("empty-days")["posted"] == []
     assert hotel("empty-days")["charges"] == [dict(room="203", renewal=True, amount=900)]
     hotel("night-audit", dict(date=day(1)))
     hotel("night-audit", dict(date=day(1)), 409)

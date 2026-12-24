@@ -16,7 +16,8 @@ import {
   saveScope,
   syncUrl,
 } from "../shared/nav";
-import { Brand, Button, Form, Icon, Modal, branding } from "../shared/ui";
+import { Button, Form, Icon, Modal, branding } from "../shared/ui";
+import { AccountMenu } from "../features/auth/AccountMenu";
 import { Login } from "../features/auth/Login";
 import { ManagementBar } from "../features/platform/HotelAccess";
 import { Platform } from "../features/platform/Platform";
@@ -37,6 +38,7 @@ export function App() {
   const [contextVersion, setContextVersion] = useState(0);
   const [mobile, setMobile] = useState(false);
   const [modal, setModal] = useState(null);
+  const [platformSection, setPlatformSection] = useState("Businesses");
   const [platformHome, resetPlatform] = useState(0);
   const [platformView, setPlatformView] = useState(() =>
     isPlatformPath(normalizePath()) && !!loadSession()?.platform,
@@ -535,7 +537,7 @@ export function App() {
   };
 
   return (
-    <div className="app">
+    <div className={platformView ? "app platform-shell" : "app"}>
       {mobile && (
         <button
           type="button"
@@ -550,19 +552,10 @@ export function App() {
         id="app-sidebar"
       >
         <div className="sidebar-top">
-          {platformView ? (
-            <Brand size="md" />
-          ) : (
-            <div className="brand tenant-brand">
-              <span className="brand-mark">
-                <Icon name="hotel" size={20} />
-              </span>
-              <span className="brand-wordmark">
-                {hotelName || branding.name}
-                <small>HOTEL WORKSPACE</small>
-              </span>
-            </div>
-          )}
+          <div className="workspace-brand">
+            <span className="brand-mark"><Icon name="hotel" size={24} /></span>
+            {branding.name}
+          </div>
           {compactNav && (
             <button
               type="button"
@@ -574,33 +567,8 @@ export function App() {
             </button>
           )}
         </div>
-        <div className="workspace-label">
-          {platformView
-            ? "PLATFORM ADMINISTRATION"
-            : managementMode
-              ? "HOTEL WORKSPACE · MANAGEMENT"
-              : "HOTEL WORKSPACE"}
-        </div>
-        {platformView ? (
-          <div className="workspace-card">
-            <span className="workspace-icon">
-              <Icon name="shield" />
-            </span>
-            <div>
-              <b>Platform Administrator</b>
-              <small>All hotel businesses</small>
-            </div>
-          </div>
-        ) : (
-          <div className="workspace-card">
-            <span className="workspace-icon">
-              <Icon name="hotel" />
-            </span>
-            <div>
-              <b>{hotelName}</b>
-              <small>{businessName || tenant?.name || "No workspace"}</small>
-            </div>
-          </div>
+        {!platformView && businessName && (
+          <div className="workspace-business">{businessName}</div>
         )}
         {managementMode && !platformView && (
           <div className="notice" style={{ margin: "8px 12px" }}>
@@ -706,27 +674,6 @@ export function App() {
               {branding.poweredBy}
             </p>
           )}
-          <div className="user">
-            <span className="avatar">
-              {session.name.slice(0, 2).toUpperCase()}
-            </span>
-            <div>
-              <b>{session.name}</b>
-              <small>
-                {platformView || managementMode
-                  ? "Platform administrator"
-                  : "Hotel team"}
-              </small>
-            </div>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Sign out"
-              onClick={logout}
-            >
-              <Icon name="logout" size={18} />
-            </button>
-          </div>
         </div>
       </aside>
       <main className="main">
@@ -745,16 +692,15 @@ export function App() {
             </button>
             <b className="topbar-title">
               {platformView
-                ? "Businesses"
+                ? platformSection
                 : nav.find((n) => n.route === page)?.title || "Workspace"}
             </b>
-            <span>
-              {platformView ? "Platform" : "Operations"}{" "}
-              <Icon name="arrow" size={14} />{" "}
-              <b>
-                {platformView
-                  ? "Businesses"
-                  : nav.find((n) => n.route === page)?.title || "Workspace"}
+            <span className="workspace-path">
+              <Icon name="dashboard" size={17} />
+              {platformView ? "Platform" : "Operations"}
+              <Icon name="arrow" size={14} />
+              <b aria-current="page">
+                {platformView ? platformSection : nav.find((n) => n.route === page)?.title || "Workspace"}
               </b>
             </span>
           </div>
@@ -779,17 +725,22 @@ export function App() {
                 </select>
               )}
             {!platformView && !managementMode && tenant && (
-              <select
-                aria-label="Hotel"
-                value={scope.hotel}
-                onChange={(e) => choose(scope.tenant, e.target.value)}
-              >
-                {tenant.hotels.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.name}
-                  </option>
-                ))}
-              </select>
+              <div className="hotel-switch" title={hotelName}>
+                <span className="hotel-emblem" aria-hidden="true"><Icon name="hotel" size={19} /></span>
+                <span className="hotel-caption" aria-hidden="true">Current hotel</span>
+                <select
+                  aria-label="Hotel"
+                  value={scope.hotel}
+                  onChange={(e) => choose(scope.tenant, e.target.value)}
+                >
+                  {tenant.hotels.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.name}
+                    </option>
+                  ))}
+                </select>
+                <Icon name="arrow" size={15} />
+              </div>
             )}
             <button
               type="button"
@@ -799,12 +750,13 @@ export function App() {
                 refresh();
               }}
               aria-label="Refresh"
+              title="Refresh page data"
             >
-              <Icon name="refresh" />
+              <Icon name="refresh" size={17} />
+              <span>Refresh</span>
             </button>
-            <span className="online">
-              <i /> Live workspace
-            </span>
+            <AccountMenu session={session} logout={logout}
+              workspace={platformView ? "Platform" : hotelName} />
           </div>
         </header>
         <div className="content">
@@ -827,7 +779,7 @@ export function App() {
             </div>
           )}
           {platformView ? (
-            <Platform key={platformHome}
+            <Platform key={platformHome} onSection={setPlatformSection}
               api={platformApi}
               version={version}
               open={open}

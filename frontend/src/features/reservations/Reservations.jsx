@@ -250,6 +250,7 @@ export function openCheckIn(row, { context, open, go, dismissForm, reservations 
 }
 
 export function Reservations({
+  auditReference,
   list,
   has,
   open,
@@ -264,7 +265,7 @@ export function Reservations({
   c,
   loading,
 }) {
-  const { searchRows, searchBox } = useSearch();
+  const { searchRows, searchBox } = useSearch(auditReference);
   const [filter, setFilter] = useState("All");
   const booking = () => {
     open(
@@ -300,6 +301,10 @@ export function Reservations({
           )
         }
       />
+      {auditReference && <div className="audit-return">
+        <span>Reviewing {auditReference} for night audit</span>
+        <Button kind="secondary" onClick={() => go("/night-audit")}>Back to night audit</Button>
+      </div>}
       <div className="filters">
         {searchBox}
         <div className="tabs">

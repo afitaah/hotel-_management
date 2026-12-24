@@ -30,6 +30,26 @@ try {
         await page.getByLabel("Hotel",{exact:true}).selectOption({label:"Royal Hotel Jigjiga"});
         await page.getByRole("heading",{name:"Royal Hotel Jigjiga",exact:true}).waitFor();
       }
+      const account = page.getByRole("button",{name:/Account menu for/});
+      await account.click();
+      if (role === "owner") {
+        const appearance = page.getByRole("group", {name:"Appearance"});
+        for (const [choice, scheme, expected] of [
+          ["System", "dark", "dark"], ["Light", "dark", "light"],
+          ["Dark", "light", "dark"], ["System", "light", "light"],
+        ]) {
+          await appearance.getByRole("button", {name:choice, exact:true}).click();
+          await page.emulateMedia({colorScheme:scheme});
+          await page.locator('html[data-theme="' + expected + '"]').waitFor();
+        }
+      }
+      await page.getByRole("button",{name:"My profile",exact:true}).click();
+      const profile = page.getByRole("dialog");
+      await profile.getByText(email,{exact:true}).waitFor();
+      await profile.getByRole("button",{name:"Account settings",exact:true}).click();
+      await profile.getByLabel("Current password",{exact:true}).waitFor();
+      await page.keyboard.press("Escape");
+      await profile.waitFor({state:"hidden"});
       const menu = await page.locator("nav button").allTextContents();
       if (role === "desk") menu.unshift(menu.splice(menu.indexOf("Guests"),1)[0]);
       console.log(role, menu.join(", "));
