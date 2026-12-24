@@ -8,7 +8,11 @@ CREATE EXTENSION IF NOT EXISTS btree_gist;
 \set app_role hms_app
 \endif
 SET search_path TO :"app_schema", public;
+\if :{?production_bootstrap}
+-- The production entry point supplies a distinct credential for each site.
+\else
 \getenv hms_app_password HMS_APP_PASSWORD
+\endif
 CREATE ROLE :"app_role" LOGIN PASSWORD :'hms_app_password';
 CREATE TABLE tenants(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), code text UNIQUE NOT NULL CHECK(code ~ '^[A-Z0-9_-]+$'), name text NOT NULL, active boolean NOT NULL DEFAULT true, smoke_test boolean NOT NULL DEFAULT false, country text NOT NULL CHECK (country ~ '^[A-Z]{2}$'), currency char(3) NOT NULL, timezone text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX tenants_country_idx ON tenants(country,created_at);

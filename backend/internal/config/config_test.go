@@ -7,6 +7,25 @@ import (
 	"testing"
 )
 
+func TestProductionRequiresExplicitSiteAndTLS(t *testing.T) {
+	t.Setenv("HMS_ENV", "production")
+	t.Setenv("HMS_COUNTRY", "ET")
+	for _, dsn := range []string{"", "postgres://localhost/hotel", "postgres://localhost/hotel?sslmode=disable"} {
+		t.Setenv("DATABASE_URL", dsn)
+		if _, err := load("missing.env"); err == nil {
+			t.Fatal("accepted unsafe production settings")
+		}
+	}
+	t.Setenv("DATABASE_URL", "postgres://hms_app@db.example.org/hotel?sslmode=verify-full")
+	if _, err := load("missing.env"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HMS_COUNTRY", "")
+	if _, err := load("missing.env"); err == nil {
+		t.Fatal("accepted missing production country")
+	}
+}
+
 func TestLoad(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
 	if _, err := Load(); err == nil {

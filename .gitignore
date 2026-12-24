@@ -11,6 +11,8 @@ playwright-report/
 test-results/
 *.log
 *.dump
+*.dump.gpg
+*.dump.partial
 *.pem
 *.key
 /backend/hms

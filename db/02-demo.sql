@@ -1,4 +1,9 @@
 -- Local development fixtures. Password comes from the container environment.
+DO $$ BEGIN
+ IF EXISTS (SELECT FROM pg_namespace WHERE nspname='control' AND
+            EXISTS (SELECT FROM pg_namespace WHERE nspname='site_et'))
+ THEN RAISE EXCEPTION 'Demo data is forbidden on production installations'; END IF;
+END $$;
 \getenv hms_demo_password HMS_DEMO_PASSWORD
 INSERT INTO users(id,email,name,password_hash,platform_admin) VALUES ('00000000-0000-4000-8000-000000000001','platform@demo.local','Platform operator',crypt(:'hms_demo_password',gen_salt('bf',12)),true),('00000000-0000-4000-8000-000000000002','owner@demo.local','Amina Hassan',crypt(:'hms_demo_password',gen_salt('bf',12)),false),('00000000-0000-4000-8000-000000000003','desk@demo.local','Reception team',crypt(:'hms_demo_password',gen_salt('bf',12)),false);
 INSERT INTO platform_capabilities(user_id, capability)

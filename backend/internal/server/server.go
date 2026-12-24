@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -24,8 +26,17 @@ func New(db *pgxpool.Pool, deployment config.Deployment) *Server {
 }
 func (a *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/live", func(w http.ResponseWriter, r *http.Request) {
+		httpx.Reply(w, 200, map[string]string{"status": "ok"})
+	})
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		if e := a.DB.Ping(r.Context()); e != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		var ready bool
+		err := a.DB.QueryRow(ctx, `SELECT EXISTS(SELECT FROM modules WHERE code='PMS')
+			AND has_table_privilege(current_user,'reservations','SELECT')
+			AND has_table_privilege(current_user,'folio_entries','INSERT')`).Scan(&ready)
+		if err != nil || !ready {
 			httpx.Reply(w, 503, map[string]string{"status": "unavailable"})
 			return
 		}

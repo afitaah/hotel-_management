@@ -22,6 +22,13 @@ func Load() (Config, error) {
 
 func load(localEnvPath string) (Config, error) {
 	c := Config{DatabaseURL: os.Getenv("DATABASE_URL"), Address: os.Getenv("HTTP_ADDR")}
+	if os.Getenv("HMS_ENV") == "production" {
+		u, err := url.Parse(c.DatabaseURL)
+		if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Hostname() == "" ||
+			u.Query().Get("sslmode") != "verify-full" || os.Getenv("HMS_COUNTRY") == "" {
+			return c, errors.New("production requires HMS_COUNTRY and an explicit PostgreSQL URL with sslmode=verify-full")
+		}
+	}
 	var err error
 	c.Deployment, err = deployment()
 	if err != nil {

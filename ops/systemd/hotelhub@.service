@@ -1,0 +1,24 @@
+[Unit]
+Description=HotelHub production %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=hotelops
+Group=hotelops
+UMask=0077
+EnvironmentFile=/etc/hotelhub/%i.env
+WorkingDirectory=/opt/hotelhub
+ExecStart=/usr/bin/python3 /opt/hotelhub/ops/hotelops.py %i
+TimeoutStartSec=2h
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+StateDirectory=hotelops
+Environment=HOME=/var/lib/hotelops
+Environment=PATH=/usr/lib/postgresql/17/bin:/usr/local/bin:/usr/bin:/bin
+Environment=TMPDIR=/var/lib/hotelops
+ReadWritePaths=-/mnt/hotelhub-vault
+RestrictSUIDSGID=yes

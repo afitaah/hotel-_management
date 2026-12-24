@@ -1,6 +1,15 @@
 -- Use psql -1 -v ON_ERROR_STOP=1 as the database owner after both local sites exist.
 \getenv control_key HMS_CONTROL_KEY
 \getenv initial_secret HMS_CONTROL_INITIAL
+\if :{?production_bootstrap}
+\getenv operator_email HMS_CONTROL_EMAIL
+\set et_schema site_et
+\set so_schema site_so
+\else
+\set operator_email super@local.test
+\set et_schema public
+\set so_schema somalia
+\endif
 CREATE ROLE hms_control LOGIN PASSWORD :'control_key';
 CREATE SCHEMA control;
 REVOKE ALL ON SCHEMA control FROM PUBLIC;
@@ -11,7 +20,7 @@ CREATE TABLE control.operators (
  password_hash text NOT NULL, active boolean NOT NULL DEFAULT true
 );
 INSERT INTO control.operators(email,password_hash)
-VALUES ('super@local.test',public.crypt(:'initial_secret',public.gen_salt('bf',12)));
+VALUES (lower(:'operator_email'),public.crypt(:'initial_secret',public.gen_salt('bf',12)));
 CREATE TABLE control.sessions (
  token_hash text PRIMARY KEY, operator_id uuid NOT NULL REFERENCES control.operators(id),
  expires_at timestamptz NOT NULL DEFAULT now()+interval '30 minutes'
@@ -22,8 +31,8 @@ CREATE TABLE control.platforms (
  db_schema name UNIQUE, web_port integer UNIQUE, api_port integer UNIQUE,
  revision integer NOT NULL DEFAULT 1
 );
-INSERT INTO control.platforms VALUES ('ET','ETB','Africa/Addis_Ababa','public',5173,8080,1),
- ('SO','USD','Africa/Mogadishu','somalia',5174,8081,1);
+INSERT INTO control.platforms VALUES ('ET','ETB','Africa/Addis_Ababa',:'et_schema',5173,8080,1),
+ ('SO','USD','Africa/Mogadishu',:'so_schema',5174,8081,1);
 CREATE TABLE control.events (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, recorded_at timestamptz NOT NULL DEFAULT now(),
  operator_id uuid NOT NULL REFERENCES control.operators(id), action text NOT NULL, country text, detail text NOT NULL
@@ -44,8 +53,8 @@ BEGIN
  EXECUTE format('GRANT SELECT ON %I.installation_defaults TO %I',site,app);
 END $$;
 REVOKE ALL ON FUNCTION control.bind_site FROM PUBLIC;
-SELECT control.bind_site('ET','public','hms_app',5173,8080);
-SELECT control.bind_site('SO','somalia','hms_so',5174,8081);
+SELECT control.bind_site('ET',:'et_schema','hms_app',5173,8080);
+SELECT control.bind_site('SO',:'so_schema','hms_so',5174,8081);
 
 CREATE FUNCTION control.admins(code text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE site name; result jsonb;

@@ -1,5 +1,7 @@
 # HotelHub developer guide
 
+For live hotels use the [production initialization, monitoring and recovery runbook](ops/README.md). The local launchers and Compose load demonstration records.
+
 ## Platform setup
 
 Open `/platform` as an administrator. Registration shows the local currency and time zone automatically. Enter the hotel's tax percentage, using zero where appropriate. Existing prices and tax settings are preserved. For managed platforms the Super Admin default overrides the currency shown in the startup configuration table below. Amounts use two decimal places.
