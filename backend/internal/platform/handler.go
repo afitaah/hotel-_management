@@ -51,7 +51,7 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var opts pgx.TxOptions
-	if op == "revenue" || op == "subscriptions" {
+	if op == "revenue" || op == "subscriptions" || (op == "invoices" && r.Method == "GET") {
 		w.Header().Set("Cache-Control", "private, no-store")
 		opts = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 	}
@@ -79,6 +79,30 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch action {
+	case "GET:invoices", "POST:invoices":
+		w.Header().Set("Cache-Control", "private, no-store")
+		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
+		if err != nil {
+			e = err
+			break
+		}
+		if !caps[subscriptions.ViewInvoices] || r.Header.Get("X-Management-Session") != "" {
+			e = httpx.Denied()
+			break
+		}
+		if r.Method == "POST" {
+			v, e = subscriptions.PostInvoice(c, x, u.ID, country, caps, b)
+			break
+		}
+		settings, err := subscriptions.Settings(c, x)
+		if err != nil {
+			e = err
+			break
+		}
+		items, err := tenantSummaries(c, x, country, true, subscriptions.InvoiceSummary, "")
+		e = err
+		v = map[string]any{"businesses": items, "settings": settings, "issue": caps[subscriptions.Issue],
+			"collect": caps[subscriptions.Collect], "approve": caps[subscriptions.Approve], "operator": u.ID}
 	case "GET:subscriptions", "POST:subscription-plan", "POST:agreement", "POST:stop-agreement", "POST:subscription-draft":
 		w.Header().Set("Cache-Control", "private, no-store")
 		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)

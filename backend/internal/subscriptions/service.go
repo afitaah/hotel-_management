@@ -1,5 +1,4 @@
-// Package subscriptions manages platform terms. No operation here issues a bill
-// or touches a guest ledger.
+// Package subscriptions manages platform terms and billing independently of guest ledgers.
 package subscriptions
 
 import (

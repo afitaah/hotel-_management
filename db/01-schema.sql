@@ -321,3 +321,4 @@ ALTER TABLE reservations ADD COLUMN IF NOT EXISTS checked_out_by uuid REFERENCES
 ALTER TABLE stay_extensions ADD COLUMN IF NOT EXISTS automatic boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS stay_extensions_history ON stay_extensions(tenant_id,hotel_id,reservation_id,created_at);
 \ir subscriptions.inc
+\ir invoices.inc

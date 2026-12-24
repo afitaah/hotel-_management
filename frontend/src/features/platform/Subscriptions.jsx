@@ -167,7 +167,7 @@ export function Subscriptions({api,version,refresh,onBack}) {
         action={["ETB","USD"].includes(currency)?<Button icon="plus" onClick={()=>edit({op:"subscription-plan",currency})}>Create plan</Button>:<span>Currency unavailable for billing</span>}>
         <Table rows={plans.filter(p=>p.currency===currency)} columns={[["Plan","name"],["Monthly fee",price]]} empty="No plans yet."/>
       </Panel>)}
-      {tab==="Drafts" && <Panel title="Draft invoices" subtitle="Fixed fees before tax. No invoices have been issued from this screen.">
+      {tab==="Drafts" && <Panel title="Draft history" subtitle="Original fees before tax. Issued invoices and payments are tracked under Invoices.">
         <Table rows={drafts} empty="Review a completed service month under Hotels to save a draft." columns={[
           ["Month","month"],["Hotel","property_name"],["Payer","payer"],["Plan","plan_name"],["Draft fee",price]
         ]}/>

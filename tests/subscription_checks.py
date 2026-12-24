@@ -1,5 +1,6 @@
 """Subscription regressions for the disposable native cluster only."""
 from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
 
 
 def check_subscriptions(demo):
@@ -51,3 +52,74 @@ def check_subscriptions(demo):
     demo.sql("DELETE FROM platform_capabilities WHERE capability='subscriptions.manage'")
     demo.call("platform/subscriptions", demo.platform, expected=403)
     save("subscription-plan", 403, **plan)
+    demo.sql(f"UPDATE hotels SET active=true WHERE id='{hotel}'")
+    check_invoices(demo, tenant, hotel)
+
+
+def check_invoices(demo, tenant, hotel):
+    endpoint = "platform/invoices"
+    demo.call(endpoint,demo.platform,expected=403)
+    demo.sql("""
+        INSERT INTO platform_capabilities SELECT id,unnest(ARRAY['invoices.view','invoices.issue',
+            'invoices.collect','invoices.approve']) FROM users WHERE platform_admin;
+        INSERT INTO users(email,name,password_hash,platform_admin)
+            SELECT 'review@demo.local','Review',password_hash,true FROM users WHERE email='platform@demo.local';
+        INSERT INTO platform_capabilities SELECT id,unnest(ARRAY['invoices.view','invoices.approve'])
+            FROM users WHERE email='review@demo.local';
+    """)
+    reviewer=demo.login("review@demo.local",demo.password)
+    def read():
+        return demo.call(endpoint,demo.platform)["businesses"][0][0]
+
+    def payload(kind,**kw):
+        row=read()
+        return dict(tenant_id=tenant,hotel_id=hotel,id=row["id"],version=row["version"],
+                    kind=kind,confirmed=True,request_id=str(uuid4()),**kw)
+
+    def send(body,status=200,token=None):
+        return demo.call(endpoint,token or demo.platform,payload=body,expected=status)
+
+    assert read()["status"]=="Draft"
+    send(payload("issue"),409)
+    demo.sql(f"INSERT INTO invoice_pilots VALUES('{tenant}','{hotel}')")
+    send(payload("issue"),409)
+    demo.sql("INSERT INTO invoice_settings(issuer,tax_percent,due_days,enabled) VALUES ('Test issuer',5,14,true)")
+    settings=demo.call(endpoint,demo.platform)["settings"]
+    issue=payload("issue",today=read()["today"],**settings)
+    send(issue,403,reviewer)
+    send(dict(issue,tax_percent="7.00"),409)
+    assert demo.call("hms/owner-invoices",demo.owner,demo.jigjiga)==[]
+    assert send(issue)==send(issue)
+    assert read()["total"]=="1313.29"
+    demo.call("hms/owner-invoices",demo.desk,demo.jigjiga,expected=403)
+    assert demo.call("hms/owner-invoices",demo.owner,demo.hotels["ADD"])==[]
+    demo.call("hms/owner-dispute",demo.owner,demo.jigjiga,
+              payload("dispute",reason="Please verify the price"))
+    send(payload("payment",amount="100",method="CASH"),409)
+    send(payload("resolve",reason="Confirmed signed terms"))
+    send(payload("payment",amount="1400",method="BANK"),409)
+    pay=payload("payment",amount="500",method="CASH")
+    with ThreadPoolExecutor(2) as pool:
+        receipts=list(pool.map(send,[pay,pay]))
+    assert receipts[0]==receipts[1]
+    send(dict(pay, request_id=str(uuid4())),409)
+    send(dict(pay,amount="505"),409)
+    assert read()["balance"]=="813.29" and read()["status"]=="Partial"
+    req=send(payload("credit_request",amount="100",reason="Review this credit"))
+    send(payload("reject",target=req["number"],reason="No supporting record"),200,reviewer)
+    assert read()["balance"]=="813.29"
+    send(payload("approve",target=req["number"],reason="Already rejected"),409,reviewer)
+    req=send(payload("credit_request",amount="13.29",reason="Service allowance"))
+    approval=payload("approve",target=req["number"],reason="Verified adjustment")
+    send(approval,403)
+    send(approval,200,reviewer)
+    assert read()["balance"]=="800.00"
+    req=send(payload("reverse_request",target=receipts[0]["number"],reason="Incorrect cash entry"))
+    send(payload("approve",target=req["number"],reason="Verified correction"),200,reviewer)
+    assert read()["balance"]=="1300.00"
+    send(payload("reverse_request",target=receipts[0]["number"],reason="Duplicate request"),409)
+    send(payload("payment",amount="1300",method="BANK",reference="Verified transfer"))
+    assert read()["status"]=="Settled"
+    owner=demo.call("hms/owner-invoices",demo.owner,demo.jigjiga)
+    assert len(owner)==1 and owner[0]["balance"]=="0.00"
+    assert all(e["actor"] is None and e["reference"] is None for e in owner[0]["events"])

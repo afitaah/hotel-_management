@@ -12,6 +12,7 @@ FROM (VALUES
   ('tenants.manage'),
   ('hotel_sales.view'),
   ('subscriptions.manage'),
+  ('invoices.view'),('invoices.issue'),('invoices.collect'),('invoices.approve'),
   ('tenant_workspace.enter'),
   ('tenant_config.manage'),
   ('tenant_operations.manage'),

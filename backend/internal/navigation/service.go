@@ -10,6 +10,7 @@ import (
 	"hms.local/backend/internal/access"
 	"hms.local/backend/internal/database"
 	"hms.local/backend/internal/request"
+	"hms.local/backend/internal/subscriptions"
 )
 
 func GetContext(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
@@ -21,7 +22,12 @@ func GetContext(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 	}
 	filtered := FilterMenus(ms, s.Perm, s.Mode == access.ModePlatformManagement)
 	info, e := database.Object(c, x, sqlGetContextSelect2, t, h)
+	if e != nil {
+		return nil, e
+	}
+	owner, e := subscriptions.IsOwner(c, x, s)
 	out := map[string]any{"menus": filtered, "permissions": s.Perm, "info": info, "mode": s.Mode}
+	out["owner_invoices"] = owner
 	if s.Mode == access.ModePlatformManagement {
 		// Index every authorized routed page from the registry load, not the
 		// parent-filtered sidebar list (nested/orphaned parents must not hide pages).

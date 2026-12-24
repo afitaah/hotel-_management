@@ -26,6 +26,7 @@ import (
 	"hms.local/backend/internal/roles"
 	"hms.local/backend/internal/rooms"
 	"hms.local/backend/internal/settings"
+	"hms.local/backend/internal/subscriptions"
 )
 
 type operation func(context.Context, pgx.Tx, access.Scope, string, request.Input) (any, error)
@@ -36,10 +37,12 @@ type endpoint struct {
 }
 
 var endpoints = map[string]endpoint{
-	"GET:context":   {run: navigation.GetContext},
-	"GET:reports":   {permission: "dashboard.view", run: dashboard.GetReport},
-	"GET:dashboard": {permission: "dashboard.view", run: dashboard.GetDashboard},
-	"GET:rooms":     {permission: "rooms.view", run: rooms.GetRooms},
+	"GET:owner-invoices": {permission: "dashboard.view", run: subscriptions.Owner},
+	"POST:owner-dispute": {permission: "dashboard.view", run: subscriptions.Owner},
+	"GET:context":        {run: navigation.GetContext},
+	"GET:reports":        {permission: "dashboard.view", run: dashboard.GetReport},
+	"GET:dashboard":      {permission: "dashboard.view", run: dashboard.GetDashboard},
+	"GET:rooms":          {permission: "rooms.view", run: rooms.GetRooms},
 	"GET:room-types": {anyOf: []string{
 		"room_types.view", "rooms.view", "rates.view", "rates.update",
 	}, run: rooms.GetRoomTypes},

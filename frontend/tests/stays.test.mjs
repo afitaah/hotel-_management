@@ -11,6 +11,12 @@ test("room calendar and departure actions", async (t) => {
     optimizeDeps: { noDiscovery: true },
   });
   t.after(() => server.close());
+  const { invoiceQuote } = await server.ssrLoadModule("/src/features/platform/InvoiceBook.jsx");
+  await t.test("invoice review rounds tax once and uses calendar days across leap day",()=>{
+    assert.deepEqual(invoiceQuote({subtotal:"1250.75",today:"2024-02-16"},{tax_percent:"5.00",due_days:14}),
+      {total:"1313.29",tax:"62.54",due:"2024-03-01"});
+    assert.equal(invoiceQuote({subtotal:"0.10",today:"2024-02-16"},{tax_percent:"5.00",due_days:0}).tax,"0.01");
+  });
   const { shiftMonth, termStatus, draftMonths } = await server.ssrLoadModule("/src/features/platform/Subscriptions.jsx");
   await t.test("subscription periods start and end at whole month boundaries", () => {
     const term={id:"a",starts:"2025-12",ends:"2026-04",current_month:"2026-03"};

@@ -76,6 +76,20 @@ try {
               .slice(0,4).map(e=>e.className))]);
         }
         const screen = new URL(page.url()).pathname;
+        if(screen==="/dashboard" && role==="owner"){
+          await button("HotelHub invoices").click();
+          await button("Review").click();
+          await dialog.getByText(/Outstanding ETB 800.00/).waitFor();
+          assert.equal(await button("Record payment").count(),0);
+          await button("Open dispute").click();
+          await fill("Reason","Check this invoice");
+          await dialog.getByRole("checkbox").check();
+          await submit();
+          await button("Disputes").click();
+          await button("Review").waitFor();
+          await button("Back to overview").click();
+          console.log("PASS owner account and dispute");
+        }
         if (screen === "/settings" || screen === "/reports") {
           const tabs = page.locator(screen === "/settings" ? ".settings-tabs button" : ".report-tabs button");
           assert(await tabs.count() > 0);
@@ -141,6 +155,23 @@ try {
         }
         if (role === "cashier" && screen === "/reservations") assert.equal(await button("Check out").count(),0);
         if (role === "platform") {
+          await button("Invoices").click();
+          await button("Review").click();
+          await button("Issue invoice").click();
+          await dialog.getByText(/Total ETB 1050.00/).waitFor();
+          await dialog.getByRole("checkbox").check();
+          await submit();
+          await button("Review").click();
+          await button("Record payment").click();
+          await fill("Amount","250");
+          await dialog.getByRole("checkbox").check();
+          await submit();
+          await button("Receipts").click();
+          await button("Review").click();
+          await dialog.getByText(/Outstanding ETB 800.00/).waitFor();
+          await page.keyboard.press("Escape");
+          await button("Back to businesses").click();
+          console.log("PASS issue, partial cash payment and receipt");
           await button("Subscriptions").click();
           await button("Plans").click();
           await button("Create plan").click();
@@ -150,7 +181,7 @@ try {
           await button("Hotels").click();
           await page.getByLabel("Find hotel or business").fill("Jigjiga");
           await button("Assign plan").click();
-          await dialog.getByRole("radio").check();
+          await dialog.getByRole("radio",{name:/Starter/}).check();
           await fill("Owner acceptance reference","Browser contract");
           await dialog.getByRole("checkbox").check();
           await submit();
@@ -163,7 +194,7 @@ try {
           await submit();
           await page.getByText(/Cancelled ·/).waitFor();
           await button("Drafts").click();
-          await page.getByText(/Review a completed service month/).waitFor();
+          await page.getByText("Browser pilot",{exact:true}).first().waitFor();
           await button("Back to businesses").click();
           console.log("PASS fixed plans, assignment, mobile layout, cancellation and drafts");
           await button("Services").click();

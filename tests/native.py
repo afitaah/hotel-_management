@@ -16,6 +16,18 @@ from subscription_checks import check_subscriptions
 
 
 def browser_roles(demo):
+    demo.sql("""
+      INSERT INTO invoice_settings(issuer,tax_percent,due_days,enabled) VALUES ('Test issuer',5,14,true);
+      INSERT INTO invoice_pilots SELECT tenant_id,id FROM hotels WHERE code='JIG';
+      WITH p AS (INSERT INTO subscription_plans(country,currency,name,amount,created_by)
+        SELECT 'ET','ETB','Browser pilot',1000,id FROM users WHERE platform_admin RETURNING *)
+      INSERT INTO hotel_agreements(tenant_id,hotel_id,plan_id,payer,property_name,timezone,starts,ends,acceptance,created_by)
+      SELECT t.id,h.id,p.id,t.name,h.name,t.timezone,'2024-01-01','2024-02-01','Trial 123',p.created_by
+      FROM tenants t JOIN hotels h ON h.tenant_id=t.id CROSS JOIN p WHERE h.code='JIG';
+      INSERT INTO subscription_drafts(tenant_id,hotel_id,agreement_id,service_month,payer,property_name,plan_name,currency,amount,created_by)
+      SELECT tenant_id,hotel_id,a.id,starts,payer,property_name,p.name,p.currency,p.amount,a.created_by
+      FROM hotel_agreements a JOIN subscription_plans p ON a.plan_id=p.id;
+    """)
     if not demo.call("hms/context", demo.owner, demo.jigjiga)["permissions"].get("rates.import"):
         owner = next(m for m in demo.settings()["members"] if m["email"] == "owner@demo.local")
         demo.manage_access("user-grant", {
@@ -169,9 +181,10 @@ def exercise(work, groups):
             # disposable cluster gets the explicit test operator grant.
             base = (ROOT / "db/01-schema.sql").read_text(encoding="utf8")
             seed = (ROOT / "db/02-demo.sql").read_text(encoding="utf8")
-            run(*sql, input=base.replace(r"\ir subscriptions.inc","") +
-                seed.replace("('subscriptions.manage'),",""), text=True)
+            run(*sql, input=base.replace(r"\ir subscriptions.inc","").replace(r"\ir invoices.inc","") +
+                seed.replace("('subscriptions.manage'),","").replace("('invoices.view'),('invoices.issue'),('invoices.collect'),('invoices.approve'),",""), text=True)
             run(*sql, "-1", "-v", "site=public", "-f", ROOT / "db/27-subscriptions.sql")
+            run(*sql, "-1", "-v", "site=public", "-f", ROOT / "db/28-invoices.sql")
             run(*sql, input="""DO $$ BEGIN
               IF EXISTS (SELECT FROM platform_capabilities WHERE capability='subscriptions.manage')
                 OR EXISTS (SELECT FROM hotel_agreements) OR EXISTS (SELECT FROM subscription_drafts)

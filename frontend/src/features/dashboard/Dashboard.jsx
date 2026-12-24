@@ -1,8 +1,11 @@
-import React from "react";
+import React, {useState} from "react";
+import {InvoiceBook} from "../platform/InvoiceBook";
 import { Button, PageHead, Panel } from "../../shared/ui";
 import { money } from "../../shared/format";
 
-export function Dashboard({ data, context, has, go, c, loading }) {
+export function Dashboard({ data, context, has, go, c, loading,api,version }) {
+  const [billing,showBilling]=useState(false);
+  if (billing && context.owner_invoices) return <InvoiceBook key={context.info.hotel_id} owner api={api} version={version} onBack={()=>showBilling(false)}/>;
   const d = data.dashboard;
   const menus = [...context.menus, ...(context.management_index || [])];
   const can = route => menus.some(m => m.route === route);
@@ -25,6 +28,7 @@ export function Dashboard({ data, context, has, go, c, loading }) {
     <PageHead eyebrow="HOTEL OVERVIEW" title={context.info.hotel}
       description={"Today " + today + "  /  Business date " + day}
       action={<div className="overview-actions">
+        {context.owner_invoices && <Button kind="secondary" onClick={()=>showBilling(true)}>HotelHub invoices</Button>}
         {can("/reports") && <Button kind="secondary" icon="reports" onClick={() => go("/reports")}>Reports</Button>}
         {can("/reservations") && <Button icon="calendar" onClick={() => go("/reservations")}>Reservations</Button>}
       </div>} />

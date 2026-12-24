@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"hms.local/backend/internal/access"
 	"hms.local/backend/internal/config"
+	"hms.local/backend/internal/subscriptions"
 )
 
 // Batch the tenant-local reads in a single round trip. Each query still runs
@@ -25,6 +26,7 @@ func overview(ctx context.Context, tx pgx.Tx, user string, deployment config.Dep
 	return map[string]any{"defaults": deployment, "businesses": items, "manage": caps[access.CapTenantsManage],
 		"sales":         caps[access.CapHotelSalesView],
 		"subscriptions": caps[access.CapSubscriptionsManage],
+		"invoices":      caps[subscriptions.ViewInvoices],
 		"enter":         caps[access.CapTenantWorkspaceEnter] && (caps[access.CapTenantConfigManage] || caps[access.CapTenantOperationsManage] || caps[access.CapAccessDelegate] || caps[access.CapAuditView]),
 		"delegate":      caps[access.CapAccessDelegate], "audit": caps[access.CapAuditView]}, nil
 }

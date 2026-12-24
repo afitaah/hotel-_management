@@ -4,6 +4,7 @@ import {useData} from "../../shared/useData";
 import {ModuleRegistry} from "./ModuleRegistry";
 import {Revenue} from "./Revenue";
 import {Subscriptions} from "./Subscriptions";
+import {InvoiceBook} from "./InvoiceBook";
 import {Registration} from "./Registration";
 import {Activity,BusinessServices,HotelAccess,needsSetup} from "./HotelAccess";
 import "./platform.css";
@@ -53,6 +54,7 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh,onSectio
   }
   if(view==="Services")return <ModuleRegistry {...{api,version,open}} onBack={()=>navigate("Businesses")}/>;
   if(view==="Subscriptions" && info.subscriptions)return <Subscriptions {...{api,version,refresh}} onBack={()=>navigate("Businesses")}/>;
+  if(view==="Invoices" && info.invoices)return <InvoiceBook {...{api,version}} onBack={()=>navigate("Businesses")}/>;
   if(view==="Revenue" && info.sales)return <Revenue {...{api,version,refresh}} zone={info.defaults.timezone} onBack={()=>navigate("Businesses")}/>;
   return <div className="platform-home">
     <PageHead eyebrow="PLATFORM ADMINISTRATION" title={developer?"Test businesses":"Hotel businesses"}
@@ -60,6 +62,7 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh,onSectio
       action={<div className="row-actions">{developer?<Button kind="secondary" onClick={()=>navigate("Businesses")}>Back to businesses</Button>:<>
         {info.sales && <Button kind="secondary" onClick={()=>navigate("Revenue")}>Hotel revenue</Button>}
         {info.subscriptions && <Button kind="secondary" onClick={()=>navigate("Subscriptions")}>Subscriptions</Button>}
+        {info.invoices && <Button kind="secondary" onClick={()=>navigate("Invoices")}>Invoices</Button>}
         <Button kind="secondary" onClick={()=>navigate("Services")}>Services</Button>
         {info.manage && <Button icon="plus" onClick={()=>show(true)}>Register Business</Button>}
       </>}</div>}/>
