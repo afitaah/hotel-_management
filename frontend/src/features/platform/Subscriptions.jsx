@@ -1,6 +1,7 @@
 import React, {useState} from "react";
 import {Button, Modal, PageHead, Panel, Table} from "../../shared/ui";
 import {useData} from "../../shared/useData";
+import {cents,decimal} from "./BillingReview";
 
 const price = p => p.currency+" "+p.amount;
 const variable = p => Number(p?.commission_rate)>0;
@@ -22,6 +23,11 @@ export function termStatus(a) {
   if (a.starts===end(a)) return "Cancelled";
   if (a.current_month>=end(a)) return "Ended";
   return a.starts>a.current_month ? "Scheduled" : "Active";
+}
+
+export function renewalDue(term,terms){
+  return termStatus(term)==="Active" && end(term)===shiftMonth(term.current_month,1)
+    && !terms.some(next=>next.starts===end(term) && next.starts<end(next));
 }
 
 export function draftMonths(a, drafts) {
@@ -103,6 +109,9 @@ function Editor({selection,close,save,api}) {
           </label>)}</div>
           {field("First service month","month",{type:"month",min:business.next_month})}
           {field("Duration in months","months",{type:"number",min:1,max:60,step:1})}
+          <button className="text-btn" type="button" onClick={()=>change("months","12")}>Use one year · billed monthly</button>
+          {chosen && Number(form.months)===12 && <strong>Annual fixed fees before tax · {chosen.currency} {decimal(cents(chosen.amount)*12n)}
+            {variable(chosen) && " plus monthly room commission based on actual sales"}</strong>}
           {chosen && form.month && Number(form.months)>=1 && Number(form.months)<=60 &&
             <div className="notice">First draft · {termsPrice(chosen)} for {form.month}, review from {shiftMonth(form.month,1)}.
               Last service month · {shiftMonth(form.month,Number(form.months)-1)}. No automatic renewal.</div>}
@@ -187,6 +196,7 @@ function HotelTerms({business,hotel,plans,edit,sales}) {
         <div><strong>{term.plan} · {termsPrice(term)} / month</strong>
           <small>{termStatus(term)} · {term.starts===end(term)?term.starts:term.starts+" through "+shiftMonth(end(term),-1)}</small>
           <small>Owner approval · {term.acceptance}</small>
+          {renewalDue(term,terms) && <b>Ends this month · No follow-on agreement</b>}
         </div>
         {pending.length>0 && (variable(term) && !sales ? <small>Sales permission required for review</small> : <Button onClick={()=>edit({op:"subscription-draft",hotel,business,term,month:pending[0]})}>
           Review draft · {pending[0]}

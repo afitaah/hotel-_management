@@ -22,6 +22,16 @@ const Issue = "invoices.issue"
 const Collect = "invoices.collect"
 const Approve = "invoices.approve"
 
+// Reading the pilot as JSON keeps reminders off on sites awaiting migration 30.
+const reminderEligible = `b.number IS NOT NULL AND b.balance>0 AND NOT b.disputed AND b.due_date<=b.today+3
+ AND EXISTS(SELECT FROM invoice_settings WHERE enabled)
+ AND EXISTS(SELECT FROM invoice_pilots p JOIN tenants t ON t.id=p.tenant_id
+ JOIN hotels h ON h.tenant_id=p.tenant_id AND h.id=p.hotel_id
+ WHERE p.tenant_id=b.tenant_id AND p.hotel_id=b.hotel_id AND t.active AND h.active
+ AND to_jsonb(p)->>'reminders'='true')`
+
+const OwnerReminderCount = `SELECT count(*) FROM invoice_balances b WHERE b.tenant_id=$1 AND b.hotel_id=$2 AND ` + reminderEligible
+
 // Monetary values stay decimal strings in transit. Owner responses omit
 // pending internal corrections, operator identities and payment references.
 const invoiceRows = `SELECT b.id,b.tenant_id,b.hotel_id,b.month,b.property_name,b.payer,b.plan_name,b.currency,
@@ -30,6 +40,7 @@ const invoiceRows = `SELECT b.id,b.tenant_id,b.hotel_id,b.month,b.property_name,
   'rate',d.commission_rate::text,'base',d.room_sales::text,'commission',d.commission_amount::text,
   'fixed',(d.amount-d.commission_amount)::text,'nights',d.charged_nights,'days',d.daily_sales) END calculation,
  EXISTS(SELECT FROM invoice_pilots p WHERE p.tenant_id=b.tenant_id AND p.hotel_id=b.hotel_id) AS pilot,
+ CASE WHEN ` + reminderEligible + ` THEN b.due_date-b.today END AS reminder_days,
  b.subtotal::text,b.number::text,b.issuer,b.issued,b.tax_percent::text,b.tax::text,b.today,b.due_date,
  b.total::text,b.paid::text,b.credited::text,b.balance::text,b.version::text,b.disputed,
  CASE WHEN b.subtotal=0 THEN 'No fee' WHEN b.number IS NULL THEN 'Draft' WHEN b.balance=0 AND b.credited>0 THEN 'Settled'

@@ -28,6 +28,11 @@ func GetContext(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 	owner, e := subscriptions.IsOwner(c, x, s)
 	out := map[string]any{"menus": filtered, "permissions": s.Perm, "info": info, "mode": s.Mode}
 	out["owner_invoices"] = owner
+	if e == nil && owner && s.Perm["dashboard.view"] {
+		var count int
+		e = x.QueryRow(c, subscriptions.OwnerReminderCount, t, h).Scan(&count)
+		out["invoice_reminders"] = count
+	}
 	if s.Mode == access.ModePlatformManagement {
 		// Index every authorized routed page from the registry load, not the
 		// parent-filtered sidebar list (nested/orphaned parents must not hide pages).

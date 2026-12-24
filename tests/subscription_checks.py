@@ -181,7 +181,7 @@ def check_invoices(demo, tenant, hotel):
     send(payload("issue"),409)
     demo.sql(f"INSERT INTO invoice_pilots VALUES('{tenant}','{hotel}')")
     send(payload("issue"),409)
-    demo.sql("INSERT INTO invoice_settings(issuer,tax_percent,due_days,enabled) VALUES ('Test issuer',5,14,true)")
+    demo.sql("INSERT INTO invoice_settings(issuer,tax_percent,due_days,enabled) VALUES ('Test issuer',5,3,true)")
     settings=demo.call(endpoint,demo.platform)["settings"]
     issue=payload("issue",today=read()["today"],**settings)
     send(issue,403,reviewer)
@@ -189,11 +189,19 @@ def check_invoices(demo, tenant, hotel):
     assert demo.call("hms/owner-invoices",demo.owner,demo.jigjiga)==[]
     assert send(issue)==send(issue)
     assert read()["total"]=="1313.29"
+    assert read()["reminder_days"] is None
+    demo.sql(f"UPDATE invoice_pilots SET reminders=true WHERE tenant_id='{tenant}' AND hotel_id='{hotel}'")
+    assert read()["reminder_days"]==3
+    assert demo.call("hms/owner-invoices",demo.owner,demo.jigjiga)[0]["reminder_days"]==3
+    demo.sql("UPDATE invoice_settings SET enabled=false")
+    assert read()["reminder_days"] is None
+    demo.sql("UPDATE invoice_settings SET enabled=true")
     demo.call("hms/owner-invoices",demo.desk,demo.jigjiga,expected=403)
     assert demo.call("hms/owner-invoices",demo.owner,demo.hotels["ADD"])==[]
     demo.call("hms/owner-dispute",demo.owner,demo.jigjiga,
               payload("dispute",reason="Please verify the price"))
     send(payload("payment",amount="100",method="CASH"),409)
+    assert read()["reminder_days"] is None
     send(payload("resolve",reason="Confirmed signed terms"))
     send(payload("payment",amount="1400",method="BANK"),409)
     pay=payload("payment",amount="500",method="CASH")
@@ -203,6 +211,7 @@ def check_invoices(demo, tenant, hotel):
     send(dict(pay, request_id=str(uuid4())),409)
     send(dict(pay,amount="505"),409)
     assert read()["balance"]=="813.29" and read()["status"]=="Partial"
+    assert read()["reminder_days"]==3
     req=send(payload("credit_request",amount="100",reason="Review this credit"))
     send(payload("reject",target=req["number"],reason="No supporting record"),200,reviewer)
     assert read()["balance"]=="813.29"
@@ -218,6 +227,7 @@ def check_invoices(demo, tenant, hotel):
     send(payload("reverse_request",target=receipts[0]["number"],reason="Duplicate request"),409)
     send(payload("payment",amount="1300",method="BANK",reference="Verified transfer"))
     assert read()["status"]=="Settled"
+    assert read()["reminder_days"] is None
     owner=demo.call("hms/owner-invoices",demo.owner,demo.jigjiga)
     assert len(owner)==1 and owner[0]["balance"]=="0.00"
     assert all(e["actor"] is None and e["reference"] is None for e in owner[0]["events"])

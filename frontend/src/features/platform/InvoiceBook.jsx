@@ -3,19 +3,13 @@ import {Button,Metric,Modal,PageHead,Panel,Table} from "../../shared/ui";
 import {useData} from "../../shared/useData";
 import {nextDate,pretty} from "../../shared/format";
 import "./platform.css";
+import {cents,decimal,reminder,Statements,ReceiptCheck} from "./BillingReview";
 
 const labels={
   issue:"Issue invoice",payment:"Record payment",credit_request:"Request credit",
   reverse_request:"Request reversal",approve:"Approve correction",reject:"Reject correction",
   dispute:"Open dispute",resolve:"Resolve dispute"
 };
-function cents(value){
-  const [whole,part=""]=String(value??"0").split(".");
-  return BigInt(whole)*100n+BigInt(part.padEnd(2,"0"));
-}
-function decimal(amount){
-  return (amount<0n?"−":"")+(amount<0n?-amount:amount).toString().padStart(3,"0").replace(/(..)$/,".$1");
-}
 export function invoiceQuote(row,settings) {
   const base=cents(row.subtotal);
   const tax=(base*cents(settings.tax_percent)+5000n)/10000n;
@@ -118,6 +112,8 @@ function Details({row,rights,owner,close,save}){
           <p>{row.issuer} · Issued {row.issued} · Due {row.due_date}</p>
           <p>Tax {row.tax_percent}% ({row.tax}) · Invoice total {row.total} · Paid {row.paid} · Credits {row.credited}</p>
           <h3>Outstanding {row.currency} {row.balance}</h3>
+          {row.reminder_days!=null && <strong>{reminder(row.reminder_days)}</strong>}
+          {!owner && rights.collect && <ReceiptCheck row={row}/>}
           <div className="row-actions">
             <Button kind="secondary" onClick={()=>download(row)}>Download statement</Button>
             {enabled && rights.collect && due && !row.disputed && button("payment")}
@@ -156,7 +152,8 @@ export function InvoiceBook({api,version,owner=false,onBack}){
   const cash=tab==="Receipts";
   const filtered=rows.filter(r=>[r.property_name,r.payer,r.number].some(v=>v?.toLowerCase().includes(query.trim().toLowerCase())));
   const visible=cash ? filtered.flatMap(r=>r.events.filter(e=>["payment","reverse"].includes(e.kind)&&e.posted.startsWith(month))
-      .map(e=>({...r,entry:e}))) : filtered.filter(r=>r.month.startsWith(month) && (tab==="Invoices"||r.disputed));
+      .map(e=>({...r,entry:e}))) : filtered.filter(r=>r.month.startsWith(month) &&
+        (tab==="Disputes"?r.disputed:tab==="Reminders"?r.reminder_days!=null:true));
   async function save(body){
     const result=await api(owner?"owner-dispute":"invoices",body);
     message("Saved · "+pretty(body.kind)+" #"+result.number);
@@ -167,7 +164,7 @@ export function InvoiceBook({api,version,owner=false,onBack}){
       description="Hotel software fees and payments. Guest accounts are separate."
       action={<Button kind="secondary" onClick={onBack}>{owner?"Back to overview":"Back to businesses"}</Button>}/>
     <div className="team-tools">
-      <div className="tabs">{["Invoices","Receipts","Disputes"].map(name=>
+      <div className="tabs">{["Invoices","Receipts","Disputes","Reminders",...(owner?[]:["Statements"])].map(name=>
         <button key={name} aria-pressed={tab===name} className={tab===name?"active":""} onClick={()=>show(name)}>{name}</button>)}</div>
       <label>{cash?"Receipt month":"Service month"}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label>
       <input type="search" aria-label="Search invoices" placeholder="Hotel, payer or invoice number" value={query} onChange={e=>search(e.target.value)}/>
@@ -176,8 +173,9 @@ export function InvoiceBook({api,version,owner=false,onBack}){
     {notice && <p className="notice" role="status">{notice}</p>}
     {loading ? <div className="loading-line"/> : error ? <p role="alert" className="error">{error}</p> : <>
       {!owner && !rights.settings && <p className="notice">Billing is disabled. You can review existing records.</p>}
-      {!visible.length && <p className="empty">No matching records.</p>}
-      {[...new Set(visible.map(r=>r.currency))].map(currency=>{
+      {tab==="Reminders" && <p>In-app reminders start three days before payment is due. Disputed invoices are paused.</p>}
+      {tab==="Statements" ? <Statements rows={visible} review={select}/> : !visible.length ?
+        <p className="empty">No matching records.</p> : [...new Set(visible.map(r=>r.currency))].map(currency=>{
         const group=visible.filter(r=>r.currency===currency);
         const total=fn=>decimal(group.reduce((sum,r)=>sum+fn(r),0n));
         const view=r=><Button kind="secondary" onClick={()=>select(r.id)}>Review</Button>;
@@ -197,7 +195,8 @@ export function InvoiceBook({api,version,owner=false,onBack}){
             ["Invoice",r=>r.number?"#"+r.number:"Draft"],
             ...(cash?[["Receipt",r=>"#"+r.entry.number],["Date",r=>r.entry.posted],
               ["Method",r=>pretty(r.entry.method||r.entry.kind)],["Amount",r=>(r.entry.kind==="reverse"?"−":"")+r.entry.amount]] :
-              [["Month","month"],["Total",r=>r.total||r.subtotal],["Balance","balance"],["Status",r=>r.status+(r.disputed?" · Disputed":"")]]),
+              [["Month","month"],["Total",r=>r.total||r.subtotal],["Balance","balance"],
+                ["Status",r=><div>{r.status+(r.disputed?" · Disputed":"")}{r.reminder_days!=null && <div><b>{reminder(r.reminder_days)}</b> · {r.due_date}</div>}</div>]]),
             ["Action",r=>view(r.invoice)]
           ]}/>
         </Panel>;

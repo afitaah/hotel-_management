@@ -132,6 +132,8 @@ The current evidence is repository code and earlier screenshots. The live accoun
 | 4. Variable pricing | Verified room basis, late adjustments, commission then hybrid | Independent recalculation matches every pilot line through a complete cycle, including reversals |
 | 5. Optional automation | Reminders, provider integration, grouped billing, annual terms | Separate approval, provider sandbox and settlement tests, support and recovery procedures |
 
+The [Phase 5 implementation guide](implementation/billing-review.md) covers the in-app tools. Live provider payments, group allocations and annual prepayment remain pending separate approval and reconciliation testing.
+
 ### Critical test cases
 
 | Scenario | Required result |

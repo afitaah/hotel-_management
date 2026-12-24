@@ -32,6 +32,8 @@ export function Dashboard({ data, context, has, go, c, loading,api,version }) {
         {can("/reports") && <Button kind="secondary" icon="reports" onClick={() => go("/reports")}>Reports</Button>}
         {can("/reservations") && <Button icon="calendar" onClick={() => go("/reservations")}>Reservations</Button>}
       </div>} />
+    {context.owner_invoices && context.invoice_reminders>0 &&
+      <button className="text-btn" onClick={()=>showBilling(true)}>Review HotelHub invoices due within 3 days or overdue ({context.invoice_reminders})</button>}
     <Panel title="Rooms now" action={link("/rooms","Room board")}>
       <dl className="overview-values">
         {[["Active rooms", d.rooms], ["Occupied", d.occupied], ["Ready", d.clean], ["Occupancy", occupancy]]

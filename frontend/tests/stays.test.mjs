@@ -12,7 +12,34 @@ test("room calendar and departure actions", async (t) => {
   });
   t.after(() => server.close());
   const { invoiceQuote,calculationText } = await server.ssrLoadModule("/src/features/platform/InvoiceBook.jsx");
-  const {termsPrice}=await server.ssrLoadModule("/src/features/platform/Subscriptions.jsx");
+  const {termsPrice,renewalDue}=await server.ssrLoadModule("/src/features/platform/Subscriptions.jsx");
+  const {statements,reminder,checkReceipt}=await server.ssrLoadModule("/src/features/platform/BillingReview.jsx");
+  await t.test("reminder dates and year-end renewal gaps",()=>{
+    assert.deepEqual([null,-2,-1,0,1,3].map(reminder),["","2 days overdue","1 day overdue","Due today","Due in 1 day","Due in 3 days"]);
+    const term={starts:"2026-01",ends:"2027-01",current_month:"2026-12"};
+    assert.ok(renewalDue(term,[term]));
+    assert.ok(!renewalDue(term,[term,{starts:"2027-01",ends:"2028-01"}]));
+    assert.ok(renewalDue(term,[{starts:"2027-01",stopped_from:"2027-01"}]));
+  });
+  await t.test("statements separate payer identities, issuers, currencies and disputed balances",()=>{
+    const row={tenant_id:"a",payer:"Group",issuer:"Hub",number:"1",balance:"0.11",currency:"USD"};
+    const groups=statements([row,{...row,number:null},{...row,number:"2",disputed:true},
+      {...row,number:"3",balance:"0.12"},{...row,tenant_id:"b"},{...row,currency:"ETB"},{...row,issuer:"Other"}]);
+    assert.equal(groups.length,4);
+    assert.equal(groups[0].open,23n);
+    assert.equal(groups[0].held,11n);
+  });
+  await t.test("receipt checks reject wrong method, currency, amount and pending or reversed payments",()=>{
+    const input={currency:"USD",amount:"12.1",method:"MOBILE_MANUAL",reference:" abc "};
+    const row={currency:"USD",events:[{...input,number:"5",kind:"payment",reference:"ABC",amount:"12.10"}]};
+    assert.equal(checkReceipt(row,input),"Matches receipt #5");
+    for(const change of [{currency:"ETB"},{amount:"12.11"},{method:"BANK"},{reference:""},{amount:"1e1"}])
+      assert.doesNotMatch(checkReceipt(row,{...input,...change}),/Matches/);
+    row.events.push({number:"6",target:"5",kind:"reverse_request"});
+    assert.equal(checkReceipt(row,input),"Reversal pending");
+    row.events.push({number:"7",target:"6",kind:"reverse"});
+    assert.equal(checkReceipt(row,input),"Receipt reversed");
+  });
   await t.test("fee terms distinguish fixed, commission and hybrid pricing",()=>{
     const p={currency:"ETB",amount:"100.00",commission_rate:"0.00"};
     assert.equal(termsPrice(p),"ETB 100.00");

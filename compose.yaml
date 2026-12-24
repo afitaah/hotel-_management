@@ -16,6 +16,7 @@ services:
       - ./db/subscriptions.inc:/docker-entrypoint-initdb.d/subscriptions.inc:ro
       - ./db/invoices.inc:/docker-entrypoint-initdb.d/invoices.inc:ro
       - ./db/commission.inc:/docker-entrypoint-initdb.d/commission.inc:ro
+      - ./db/reminders.inc:/docker-entrypoint-initdb.d/reminders.inc:ro
       - ./db/02-demo.sql:/docker-entrypoint-initdb.d/02-demo.sql:ro
     healthcheck:
       test: [CMD-SHELL, 'pg_isready -U hms_owner -d hms']

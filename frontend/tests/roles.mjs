@@ -77,7 +77,11 @@ try {
         }
         const screen = new URL(page.url()).pathname;
         if(screen==="/dashboard" && role==="owner"){
+          await page.getByText(/Review HotelHub invoices due within/).waitFor();
           await button("HotelHub invoices").click();
+          await button("Reminders").click();
+          await page.getByText("Due today",{exact:true}).waitFor();
+          assert.equal(await button("Statements").count(),0);
           await button("Review").click();
           await dialog.getByText(/Outstanding ETB 800.00/).waitFor();
           assert.equal(await button("Record payment").count(),0);
@@ -88,6 +92,7 @@ try {
           await button("Disputes").click();
           await button("Review").waitFor();
           await button("Back to overview").click();
+          await page.getByText(/Review HotelHub invoices due within/).waitFor({state:"detached"});
           console.log("PASS owner account and dispute");
         }
         if (screen === "/settings" || screen === "/reports") {
@@ -169,7 +174,17 @@ try {
           await button("Receipts").click();
           await button("Review").click();
           await dialog.getByText(/Outstanding ETB 800.00/).waitFor();
+          await dialog.getByText("Compare a bank or mobile transfer").click();
+          await dialog.getByLabel("Statement reference").fill("Missing");
+          await dialog.getByLabel("Statement currency").fill("ETB");
+          await dialog.getByLabel("Statement amount").fill("250");
+          await button("Compare receipt").click();
+          await dialog.getByText(/No unique receipt/).waitFor();
           await page.keyboard.press("Escape");
+          await button("Statements").click();
+          await page.getByText("Open balance 800.00").waitFor();
+          await button("Reminders").click();
+          await page.getByText("Due today",{exact:true}).waitFor();
           await button("Back to businesses").click();
           console.log("PASS issue, partial cash payment and receipt");
           await button("Subscriptions").click();

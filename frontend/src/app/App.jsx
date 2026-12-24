@@ -284,7 +284,9 @@ export function App() {
       const pending = request("hms/" + op, session, scope, b);
       if (scope?.managementToken && b === undefined) managementReads.current.add(pending);
       try {
-        return await pending;
+        const result = await pending;
+        if (op === "owner-dispute") setContextVersion(v => v + 1);
+        return result;
       } catch (error) {
         if (error.status === 403 && op !== "context") {
           setContextVersion((version) => version + 1);
