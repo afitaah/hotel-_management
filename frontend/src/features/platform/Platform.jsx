@@ -3,6 +3,7 @@ import {Button,PageHead,Panel,Metric,Pill} from "../../shared/ui";
 import {useData} from "../../shared/useData";
 import {ModuleRegistry} from "./ModuleRegistry";
 import {Revenue} from "./Revenue";
+import {Subscriptions} from "./Subscriptions";
 import {Registration} from "./Registration";
 import {Activity,BusinessServices,HotelAccess,needsSetup} from "./HotelAccess";
 import "./platform.css";
@@ -51,12 +52,14 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh,onSectio
     catch(err){fail(err.message);}
   }
   if(view==="Services")return <ModuleRegistry {...{api,version,open}} onBack={()=>navigate("Businesses")}/>;
+  if(view==="Subscriptions" && info.subscriptions)return <Subscriptions {...{api,version,refresh}} onBack={()=>navigate("Businesses")}/>;
   if(view==="Revenue" && info.sales)return <Revenue {...{api,version,refresh}} zone={info.defaults.timezone} onBack={()=>navigate("Businesses")}/>;
   return <div className="platform-home">
     <PageHead eyebrow="PLATFORM ADMINISTRATION" title={developer?"Test businesses":"Hotel businesses"}
       description={developer?"Isolated from the overview totals. Changes here still affect stored test records.":"Select a hotel to manage it or continue setup."}
       action={<div className="row-actions">{developer?<Button kind="secondary" onClick={()=>navigate("Businesses")}>Back to businesses</Button>:<>
         {info.sales && <Button kind="secondary" onClick={()=>navigate("Revenue")}>Hotel revenue</Button>}
+        {info.subscriptions && <Button kind="secondary" onClick={()=>navigate("Subscriptions")}>Subscriptions</Button>}
         <Button kind="secondary" onClick={()=>navigate("Services")}>Services</Button>
         {info.manage && <Button icon="plus" onClick={()=>show(true)}>Register Business</Button>}
       </>}</div>}/>

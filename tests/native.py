@@ -12,6 +12,7 @@ from urllib.request import urlopen
 
 from regression import Demo, GROUPS, ROOT
 import json
+from subscription_checks import check_subscriptions
 
 
 def browser_roles(demo):
@@ -64,6 +65,11 @@ def shared_database(demo, api_path, env, run, sql):
                     name="Test owner",email="owner@demo.local",password=demo.fixture_password)
         created = so.call("platform/tenants", token, payload=form)
         assert so.call("platform/overview",token)["businesses"][0]["currency"] == "USD"
+        so.call("platform/subscription-plan", token, payload={"name":"Mogadishu","amount":"15.00","currency":"USD"})
+        plans = so.call("platform/subscriptions", token)["plans"]
+        assert len(plans) == 1 and plans[0]["currency"] == "USD"
+        assert not demo.call("platform/subscriptions", demo.platform)["plans"]
+        so.call("platform/subscriptions",demo.platform,expected=401)
         demo.call("platform/business-detail",demo.platform,payload={"id":created["id"]},expected=403)
         assert all(t["code"]!="MOG" for t in demo.call("platform/overview",demo.platform)["businesses"])
         owner = so.login(form["email"],demo.fixture_password)
@@ -158,7 +164,25 @@ def exercise(work, groups):
     try:
         sql = ["psql", "-X", "-q", "-w", "-h", "127.0.0.1", "-p", db_port,
                "-U", "hms_owner", "-d", "postgres", "-v", "ON_ERROR_STOP=1"]
-        run(*sql, "-f", ROOT / "db/01-schema.sql", "-f", ROOT / "db/02-demo.sql")
+        if "subscriptions" in groups:
+            # Rehearse upgrading a populated pre-subscription schema. Only the
+            # disposable cluster gets the explicit test operator grant.
+            base = (ROOT / "db/01-schema.sql").read_text(encoding="utf8")
+            seed = (ROOT / "db/02-demo.sql").read_text(encoding="utf8")
+            run(*sql, input=base.replace(r"\ir subscriptions.inc","") +
+                seed.replace("('subscriptions.manage'),",""), text=True)
+            run(*sql, "-1", "-v", "site=public", "-f", ROOT / "db/27-subscriptions.sql")
+            run(*sql, input="""DO $$ BEGIN
+              IF EXISTS (SELECT FROM platform_capabilities WHERE capability='subscriptions.manage')
+                OR EXISTS (SELECT FROM hotel_agreements) OR EXISTS (SELECT FROM subscription_drafts)
+                OR has_table_privilege('hms_app','subscription_drafts','UPDATE,DELETE')
+                OR has_table_privilege('hms_app','subscription_plans','UPDATE,DELETE')
+              THEN RAISE EXCEPTION 'Unexpected subscription grants or records'; END IF;
+            END $$;
+            INSERT INTO platform_capabilities SELECT id,'subscriptions.manage' FROM users WHERE platform_admin;
+            """, text=True)
+        else:
+            run(*sql, "-f", ROOT / "db/01-schema.sql", "-f", ROOT / "db/02-demo.sql")
 
         class LocalDemo(Demo):
             def sql(self, statement):
@@ -198,6 +222,8 @@ def exercise(work, groups):
                         GROUPS["countries"](demo,"SO")
                     elif group == "browser":
                         browser_roles(demo)
+                    elif group == "subscriptions":
+                        check_subscriptions(demo)
                     else:
                         GROUPS[group](demo)
                     print("PASS", group, flush=True)
@@ -210,7 +236,7 @@ def exercise(work, groups):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=(*GROUPS, "browser", "somalia", "shared-db", "all"), default="all", nargs="?")
+    parser.add_argument("group", choices=(*GROUPS, "browser", "somalia", "shared-db", "subscriptions", "all"), default="all", nargs="?")
     group = parser.parse_args().group
     local = ROOT / ".local"
     local.mkdir(exist_ok=True)

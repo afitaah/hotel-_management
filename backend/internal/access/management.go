@@ -22,6 +22,7 @@ const (
 	CapAccessDelegate         = "access.delegate"
 	CapAuditView              = "audit.view"
 	CapHotelSalesView         = "hotel_sales.view"
+	CapSubscriptionsManage    = "subscriptions.manage"
 )
 
 // Configuration allowlist: hotel/org setup without day-to-day guest ops.

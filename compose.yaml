@@ -13,6 +13,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/01-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/subscriptions.inc:/docker-entrypoint-initdb.d/subscriptions.inc:ro
       - ./db/02-demo.sql:/docker-entrypoint-initdb.d/02-demo.sql:ro
     healthcheck:
       test: [CMD-SHELL, 'pg_isready -U hms_owner -d hms']

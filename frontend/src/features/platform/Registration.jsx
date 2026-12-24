@@ -57,6 +57,7 @@ export function Registration({defaults,delegate, close, save}) {
         {step===2 && <>
           <h3>{form.tenant_name} · {form.code.toUpperCase()}</h3>
           <p>Guest tax rate {form.tax_rate}%</p>
+          <p>No subscription is assigned at registration.</p>
           <p>{form.hotel_name} · {defaults?.currency} · {defaults?.timezone}</p>
           <p>{form.name} · {form.email}</p>
           <strong>{profile} owner</strong>

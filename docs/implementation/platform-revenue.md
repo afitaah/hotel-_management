@@ -6,7 +6,7 @@ Open **Platform → Hotel revenue → Posted sales**. Choose a business month. S
 
 ## Enable access
 
-Fresh local demo installations grant the demo platform operator access. Existing installations require the constraint upgrade in [26-hotel-sales.sql](../../db/26-hotel-sales.sql) and a separate explicit grant. Production administrators receive no automatic grant. Only grant to someone authorized to view **every real hotel's sales in that country**. Defer enablement where some hotels have not agreed to that visibility.
+Fresh local demo installations grant the demo platform operator access. Existing installations require a capability constraint upgrade and a separate explicit grant. For Phase 2 use [the subscriptions upgrade](platform-subscriptions.md) directly. It includes the Phase 1 constraint. Skip the older upgrade below if Phase 2 is installed. Production administrators receive no automatic grant. Only grant to someone authorized to view **every real hotel's sales in that country**. Defer enablement where some hotels have not agreed to that visibility.
 
 Run as the database owner using an already configured connection after backup and a recovery test. Check the target database, schema and administrator identity first. Use one approved schema at a time. Local development uses public or somalia. Production uses site_et or site_so. Never run demo scripts in production.
 

@@ -19,6 +19,7 @@ import (
 	"hms.local/backend/internal/httpx"
 	"hms.local/backend/internal/modules"
 	"hms.local/backend/internal/request"
+	"hms.local/backend/internal/subscriptions"
 )
 
 type Service struct {
@@ -50,7 +51,7 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var opts pgx.TxOptions
-	if op == "revenue" {
+	if op == "revenue" || op == "subscriptions" {
 		w.Header().Set("Cache-Control", "private, no-store")
 		opts = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 	}
@@ -78,6 +79,29 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch action {
+	case "GET:subscriptions", "POST:subscription-plan", "POST:agreement", "POST:stop-agreement", "POST:subscription-draft":
+		w.Header().Set("Cache-Control", "private, no-store")
+		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
+		if err != nil {
+			e = err
+			break
+		}
+		if !caps[access.CapSubscriptionsManage] || r.Header.Get("X-Management-Session") != "" {
+			e = httpx.Denied()
+			break
+		}
+		if r.Method == http.MethodGet {
+			plans, err := subscriptions.Plans(c, x, country)
+			if err != nil {
+				e = err
+				break
+			}
+			items, err := tenantSummaries(c, x, country, true, subscriptions.Summary, country)
+			e = err
+			v = map[string]any{"plans": plans, "businesses": items}
+		} else {
+			v, e = subscriptions.Save(c, x, country, u.ID, op, b)
+		}
 	case "GET:tenants", "GET:overview":
 		local, err := a.defaults(c, x)
 		if err != nil {

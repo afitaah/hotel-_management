@@ -141,6 +141,31 @@ try {
         }
         if (role === "cashier" && screen === "/reservations") assert.equal(await button("Check out").count(),0);
         if (role === "platform") {
+          await button("Subscriptions").click();
+          await button("Plans").click();
+          await button("Create plan").click();
+          await fill("Plan name","Starter");
+          await fill("Monthly amount","1250.75");
+          await submit();
+          await button("Hotels").click();
+          await page.getByLabel("Find hotel or business").fill("Jigjiga");
+          await button("Assign plan").click();
+          await dialog.getByRole("radio").check();
+          await fill("Owner acceptance reference","Browser contract");
+          await dialog.getByRole("checkbox").check();
+          await submit();
+          await page.getByText(/Scheduled ·/).waitFor();
+          for (const width of [360,768,1440]) {
+            await page.setViewportSize({width,height:750});
+            assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+          }
+          await button("Stop agreement").click();
+          await submit();
+          await page.getByText(/Cancelled ·/).waitFor();
+          await button("Drafts").click();
+          await page.getByText(/Review a completed service month/).waitFor();
+          await button("Back to businesses").click();
+          console.log("PASS fixed plans, assignment, mobile layout, cancellation and drafts");
           await button("Services").click();
           await page.getByRole("heading",{name:"Billing",exact:true}).waitFor();
           await page.setViewportSize({width:390,height:720});

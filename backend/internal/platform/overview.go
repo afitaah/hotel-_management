@@ -23,9 +23,10 @@ func overview(ctx context.Context, tx pgx.Tx, user string, deployment config.Dep
 		return items, nil
 	}
 	return map[string]any{"defaults": deployment, "businesses": items, "manage": caps[access.CapTenantsManage],
-		"sales":    caps[access.CapHotelSalesView],
-		"enter":    caps[access.CapTenantWorkspaceEnter] && (caps[access.CapTenantConfigManage] || caps[access.CapTenantOperationsManage] || caps[access.CapAccessDelegate] || caps[access.CapAuditView]),
-		"delegate": caps[access.CapAccessDelegate], "audit": caps[access.CapAuditView]}, nil
+		"sales":         caps[access.CapHotelSalesView],
+		"subscriptions": caps[access.CapSubscriptionsManage],
+		"enter":         caps[access.CapTenantWorkspaceEnter] && (caps[access.CapTenantConfigManage] || caps[access.CapTenantOperationsManage] || caps[access.CapAccessDelegate] || caps[access.CapAuditView]),
+		"delegate":      caps[access.CapAccessDelegate], "audit": caps[access.CapAuditView]}, nil
 }
 
 func tenantSummaries(ctx context.Context, tx pgx.Tx, country string, excludeTests bool, query string, param any) ([]json.RawMessage, error) {

@@ -11,6 +11,18 @@ test("room calendar and departure actions", async (t) => {
     optimizeDeps: { noDiscovery: true },
   });
   t.after(() => server.close());
+  const { shiftMonth, termStatus, draftMonths } = await server.ssrLoadModule("/src/features/platform/Subscriptions.jsx");
+  await t.test("subscription periods start and end at whole month boundaries", () => {
+    const term={id:"a",starts:"2025-12",ends:"2026-04",current_month:"2026-03"};
+    assert.equal(shiftMonth(term.starts,1),"2026-01");
+    assert.equal(shiftMonth("2026-01",-1),"2025-12");
+    assert.equal(termStatus(term),"Active");
+    assert.equal(termStatus({...term,current_month:term.ends}),"Ended");
+    assert.equal(termStatus({...term,current_month:"2025-11"}),"Scheduled");
+    assert.equal(termStatus({...term,stopped_from:term.starts}),"Cancelled");
+    assert.deepEqual(draftMonths(term,[{agreement_id:"a",month:"2026-01"}]),["2025-12","2026-02"]);
+    assert.deepEqual(draftMonths({...term,stopped_from:"2026-01"},[]),["2025-12"]);
+  });
   const { estimate, CurrencyReport } = await server.ssrLoadModule("/src/features/platform/Revenue.jsx");
   await t.test("HotelHub preview excludes tax, extras and payments from commission", () => {
     const hotel = {active:true, rooms:"1000.00", sales:"1200.00", tax:"180.00", collected:"-10.25"};

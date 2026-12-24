@@ -171,6 +171,7 @@ Use a fresh terminal for the default Docker proxy. Stop Go and Vite with Ctrl+C 
 | Backend domains | `backend/internal/` groups services and SQL by domain. Examples include rooms, reservations, rates, guests, billing, housekeeping, laundry and nightaudit. Administration spans hotels, settings, members, roles, grants, modules, menus and navigation. |
 | Shared backend | `auth`, `platform`, `access`, `audit`, `database`, `request` and `httpx` handle identity, platform operations, permissions, audit records, database helpers and HTTP input/output. |
 | Database | [01-schema.sql](db/01-schema.sql) defines the current schema, roles and row-level security. [02-demo.sql](db/02-demo.sql) seeds demo data. |
+| Platform finance | [Hotel revenue](docs/implementation/platform-revenue.md) and [fixed subscriptions](docs/implementation/platform-subscriptions.md) cover permissions, upgrades, draft review and tests. |
 
 **Trace a reservation** from `features/reservations/Reservations.jsx` through `shared/api.js` to `POST /api/hms/reservations`. The client sends a bearer token, `X-Tenant`, `X-Hotel` and, when applicable, `X-Management-Session`. The server resolves scope, checks permissions, invokes `reservations/service.go` and runs SQL from `reservations/queries.go`. The tenant handler records the write in the same transaction before commit.
 
