@@ -20,8 +20,19 @@ const Summary = `SELECT to_jsonb(s) FROM (
  SELECT t.id,t.name,t.code,t.currency,t.active,t.timezone,
  to_char(date_trunc('month',now() AT TIME ZONE t.timezone)+interval '1 month','YYYY-MM') next_month,
  (SELECT coalesce(jsonb_agg(hot ORDER BY hot.name,hot.id),'[]') FROM
-   (SELECT id,name,code,active FROM hotels WHERE tenant_id=t.id) hot) hotels,
- (SELECT coalesce(jsonb_agg(m ORDER BY m.name,m.user_id),'[]') FROM billing_members m WHERE m.tenant_id=t.id) members,
+   (SELECT h.id,h.name,h.code,h.active,
+    (EXISTS(SELECT FROM hotel_agreements a WHERE a.tenant_id=t.id AND a.hotel_id=h.id
+      AND coalesce(a.stopped_from,a.ends)>a.starts AND coalesce(a.stopped_from,a.ends)>(now() AT TIME ZONE a.timezone)::date)
+     OR EXISTS(SELECT FROM invoice_balances b WHERE b.tenant_id=t.id AND b.hotel_id=h.id AND b.balance>0)) manager_required
+    FROM hotels h WHERE h.tenant_id=t.id) hot) hotels,
+ (SELECT coalesce(jsonb_agg(m ORDER BY m.name,m.user_id),'[]') FROM (
+   SELECT bm.*,coalesce(grant_event.inherited,false) AS inherited,
+          grant_event.changed_at,grant_event.change_reason
+   FROM billing_members bm LEFT JOIN LATERAL (
+     SELECT e.actor IS NULL AS inherited,e.created_at AS changed_at,e.reason AS change_reason
+     FROM billing_access_events e WHERE e.tenant_id=bm.tenant_id AND e.hotel_id=bm.hotel_id
+       AND e.user_id=bm.user_id AND e.contact_email IS NULL ORDER BY e.id DESC LIMIT 1
+   ) grant_event ON true WHERE bm.tenant_id=t.id) m) members,
  (SELECT coalesce(jsonb_agg(term ORDER BY term.starts DESC,term.id),'[]') FROM (
    SELECT a.id,a.hotel_id,a.plan_id,a.payer,a.property_name,a.acceptance,a.coverage,a.group_id,a.grace_days,
    to_char(a.starts,'YYYY-MM') starts,to_char(a.ends,'YYYY-MM') ends,

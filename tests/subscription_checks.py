@@ -37,6 +37,9 @@ def check_subscriptions(demo):
     payload=dict(email="billing@demo.local",revision=contact["revision"])
     demo.call("hms/owner-contact",demo.owner,demo.jigjiga,payload)
     demo.call("hms/owner-contact",demo.owner,demo.jigjiga,payload,expected=409)
+    inherited=next(m for m in read()["businesses"][0]["members"]
+                   if m["email"]=="owner@demo.local" and m["hotel_id"]==hotel)
+    assert inherited["inherited"] and inherited["change_reason"]=="Existing owner access"
     access("hidden")
     demo.call("hms/owner-terms",demo.owner,demo.jigjiga,expected=403)
     demo.call("hms/owner-invoices",demo.owner,demo.jigjiga,expected=403)
@@ -51,6 +54,9 @@ def check_subscriptions(demo):
     save("agreement",400,**dict(group,grace_days=91))
     group_id=save("agreement",**group)["id"]
     saved=read()["businesses"][0]["agreements"]
+    current=read()["businesses"][0]
+    assert all(h["manager_required"] for h in current["hotels"])
+    assert not next(m for m in current["members"] if m["user_id"]==inherited["user_id"] and m["hotel_id"]==hotel)["inherited"]
     assert len(saved)==2 and sorted(t["amount"] for t in saved)==["625.37","625.38"]
     assert len({t["group_id"] for t in saved})==1
     access("hidden",409)
@@ -58,6 +64,7 @@ def check_subscriptions(demo):
     stop=dict(tenant_id=tenant,hotel_id=hotel,month=terms["month"],agreement_id=group_id)
     save("stop-agreement",409,**stop)
     save("stop-agreement",group_id=saved[0]["group_id"],**stop)
+    assert not any(h["manager_required"] for h in read()["businesses"][0]["hotels"])
     assert all(a["stopped_from"]==a["starts"] for a in read()["businesses"][0]["agreements"])
     aid = save("agreement", **terms)["id"]
     save("agreement", 409, **terms)

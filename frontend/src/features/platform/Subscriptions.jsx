@@ -1,7 +1,7 @@
 import React, {useState} from "react";
 import {Button, Modal, PageHead, Panel, Table} from "../../shared/ui";
 import {useData} from "../../shared/useData";
-import {BillingAccess} from "./BillingAccess";
+import {AccessReview,BillingAccess} from "./BillingAccess";
 import {cents,decimal} from "./BillingReview";
 
 const price = p => p.currency+" "+p.amount;
@@ -253,13 +253,14 @@ export function Subscriptions({api,version,refresh,onBack,initialCode=""}) {
   return <div className="platform-home">
     <PageHead eyebrow="PLATFORM ADMINISTRATION" title="Subscriptions" description="Choose fixed, commission or hybrid pricing for each hotel."
       action={<Button kind="secondary" onClick={onBack}>Back to businesses</Button>}/>
-    <div className="team-tools"><div className="tabs">{["Hotels","Plans","Drafts"].map(name=>
+    <div className="team-tools"><div className="tabs">{["Hotels","Plans","Drafts","Access review"].map(name=>
       <button key={name} aria-pressed={tab===name} className={tab===name?"active":""} onClick={()=>{switchTab(name);setNotice("");}}>{name}</button>)}</div>
       {tab==="Hotels" && <input type="search" aria-label="Find hotel or business" placeholder="Find hotel or business" value={query} onChange={e=>search(e.target.value)}/>}
     </div>
     {notice && <p className="notice" role="status">{notice}</p>}
     {loading ? <div className="loading-line"/> : error ? <p className="error" role="alert">{error}</p> :
       !businesses.length ? <p className="empty">Register a business first.</p> : <>
+      {tab==="Access review" && <AccessReview businesses={businesses} edit={edit}/>}
       {tab==="Hotels" && <>
         {currencies.some(c=>!plans.some(p=>p.currency===c)) &&
           <p className="notice">A hotel needs a plan in its own currency. <button className="text-btn" onClick={()=>switchTab("Plans")}>Set up plans</button></p>}

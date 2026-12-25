@@ -2,6 +2,12 @@
 
 ## Operator workflow
 
+Open **Platform → Subscriptions → Access review** to check current assignments before changing them. Search by company, hotel, member name or login email. **Can see billing** lists managers and viewers. **Include hidden** also lists eligible dashboard members with no billing access. Counts always refer to the whole branch. Suspended businesses and inactive branches retain assignments for review.
+
+**Needs review** shows branches without a manager and branches where someone still has the original owner grant from migration 31. Updating a contact address does not change the origin of a grant. The flag describes the assignment and remains until the permission changes. Opening a review never changes permissions.
+
+Choose **Review access** to preview the old and new level for each affected branch. Leave the multi-branch checkbox off for a single hotel. If a branch has a current or scheduled agreement or unpaid balance, assign a replacement manager before hiding or downgrading the last one. Save only after checking the branch list and entering a reason.
+
 Open **Platform → Subscriptions → Hotels** with the subscriptions.manage capability. Select **Billing access** beside the hotel. Search for an active member who has a dashboard role at that branch. Choose **Edit access**, check the affected branches and confirm a reason. The option for all accessible branches applies only to the current list. Repeat when adding branches.
 
 | Level | What appears under Overview → HotelHub invoices |

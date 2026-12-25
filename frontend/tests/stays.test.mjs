@@ -13,6 +13,20 @@ test("room calendar and departure actions", async (t) => {
   t.after(() => server.close());
   const { invoiceQuote,calculationText } = await server.ssrLoadModule("/src/features/platform/InvoiceBook.jsx");
   const {termsPrice,renewalDue}=await server.ssrLoadModule("/src/features/platform/Subscriptions.jsx");
+  const {accessRows}=await server.ssrLoadModule("/src/features/platform/BillingAccess.jsx");
+  await t.test("billing access filters show inherited grants, missing managers and hidden members separately",()=>{
+    const businesses=[{name:"Royal",hotels:[{id:"1"},{id:"2"},{id:"3"}],members:[
+      {hotel_id:"1",level:"manager",inherited:true,name:"A"},
+      {hotel_id:"1",level:"hidden",email:"desk@example.test"},
+      {hotel_id:"2",level:"manager",name:"B"}
+    ]}];
+    assert.deepEqual(accessRows(businesses,"","review").map(r=>r.hotel.id),["1","3"]);
+    assert.equal(accessRows(businesses,"desk").length,0);
+    const [row]=accessRows(businesses,"DESK","all");
+    assert.equal(row.listed.length,1);
+    assert.equal(row.hidden,1);
+    assert.equal(row.managers,1);
+  });
   const {statements,reminder,checkReceipt}=await server.ssrLoadModule("/src/features/platform/BillingReview.jsx");
   await t.test("reminder dates and year-end renewal gaps",()=>{
     assert.deepEqual([null,-2,-1,0,1,3].map(reminder),["","2 days overdue","1 day overdue","Due today","Due in 1 day","Due in 3 days"]);

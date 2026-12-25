@@ -229,6 +229,15 @@ try {
           await dialog.getByRole("checkbox").check();
           await submit();
           await page.getByText(/Scheduled ·/).waitFor();
+          await button("Access review").click();
+          await page.getByLabel("Search billing access").fill("Jigjiga");
+          await button("Review access").click();
+          await dialog.getByRole("radio",{name:/Hidden/}).check();
+          await dialog.getByText("Billing manager → Hidden").waitFor();
+          assert(await button("Save access").isDisabled());
+          await dialog.getByText(/Assign a replacement/).waitFor();
+          await page.keyboard.press("Escape");
+          await button("Hotels").click();
           for (const width of [360,768,1440]) {
             await page.setViewportSize({width,height:750});
             assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));

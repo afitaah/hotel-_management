@@ -5,18 +5,68 @@ import {Button,Modal,Panel} from "../../shared/ui";
 const levels=[["hidden","Hidden","Hotel operations only"],["view","View only","Terms and invoices"],["manager","Billing manager","Also reminders and disputes"]];
 const label=level=>levels.find(l=>l[0]===level)?.[1];
 
-export function BillingAccess({business,hotel,close,save}){
+export function accessRows(businesses,query="",filter="visible"){
+  const needle=query.trim().toLowerCase();
+  const matches=(...values)=>values.some(v=>v?.toLowerCase().includes(needle));
+  return businesses.flatMap(business=>{
+    const byHotel=new Map(business.hotels.map(h=>[h.id,[]]));
+    for(const m of business.members)byHotel.get(m.hotel_id)?.push(m);
+    return business.hotels.flatMap(hotel=>{
+      const members=byHotel.get(hotel.id);
+      const visible=members.filter(m=>m.level!=="hidden");
+      const managers=visible.filter(m=>m.level==="manager").length;
+      const branchMatch=matches(business.name,business.code,hotel.name,hotel.code);
+      const listed=(filter==="all"?members:visible).filter(m=>branchMatch||matches(m.name,m.email));
+      if(!branchMatch && !listed.length)return [];
+      if(filter==="review" && managers && !visible.some(m=>m.inherited))return [];
+      return [{business,hotel,listed,managers,visible:visible.length,hidden:members.length-visible.length}];
+    });
+  });
+}
+
+export function AccessReview({businesses,edit}){
+  const [query,search]=useState("");
+  const [filter,choose]=useState("visible");
+  const rows=accessRows(businesses,query,filter);
+  return <>
+    <div className="team-tools">
+      <input type="search" aria-label="Search billing access" placeholder="Business, hotel, name or email" value={query} onChange={e=>search(e.target.value)}/>
+      <div className="tabs">{[["visible","Can see billing"],["review","Needs review"],["all","Include hidden"]].map(([id,title])=>
+        <button key={id} aria-pressed={filter===id} className={filter===id?"active":""} onClick={()=>choose(id)}>{title}</button>)}</div>
+    </div>
+    <p className="notice">New members start hidden. Review access carried over from previous owner roles. Counts include all eligible members at each branch.</p>
+    {!rows.length && <p className="empty">No matching branches.</p>}
+    {rows.map(({business,hotel,listed,managers,visible,hidden})=>
+      <Panel key={business.id+hotel.id} title={hotel.name} subtitle={business.name+" · "+visible+" with billing access · "+hidden+" hidden"}
+        action={<Button kind="secondary" onClick={()=>edit({op:"billing-access",business,hotel})}>Manage access</Button>}>
+        {(!business.active||!hotel.active) && <p className="notice">Inactive branch or business. These assignments are currently suspended.</p>}
+        {!managers && <p className="notice">{hotel.manager_required?"Billing manager missing. Assign a replacement.":"Assign a billing manager before scheduling a plan."}</p>}
+        {listed.map(m=><div className="platform-line" key={m.user_id}>
+          <div><strong>{m.name}</strong><small>{m.email}</small></div>
+          <div><b>{label(m.level)}</b>
+            {m.inherited && <small>Carried over from owner access</small>}
+            {!m.inherited && m.changed_at && <small>{new Date(m.changed_at).toLocaleDateString()} · {m.change_reason}</small>}
+          </div>
+          <Button kind="secondary" onClick={()=>edit({op:"billing-access",business,hotel,initial:m})}>Review access</Button>
+        </div>)}
+      </Panel>)}
+  </>;
+}
+
+export function BillingAccess({business,hotel,initial=null,close,save}){
   const members=business.members.filter(m=>m.hotel_id===hotel.id);
-  const [member,pick]=useState(null);
-  const [level,choose]=useState("hidden");
+  const [member,pick]=useState(initial);
+  const [level,choose]=useState(initial?.level||"hidden");
   const [search,filter]=useState("");
   const [error,fail]=useState("");
   const [busy,wait]=useState(false);
   const [all,spread]=useState(false);
   const targets=member?business.members.filter(m=>m.user_id===member.user_id && (all||m.hotel_id===hotel.id) && m.level!==level):[];
+  const blocked=targets.some(t=>t.level==="manager" && business.hotels.find(h=>h.id===t.hotel_id)?.manager_required &&
+    !business.members.some(m=>m.hotel_id===t.hotel_id && m.user_id!==t.user_id && m.level==="manager"));
   async function submit(e){
     e.preventDefault();
-    if(busy || !targets.length)return;
+    if(busy || blocked || !targets.length)return;
     wait(true);
     try{
       await save("billing-access",{tenant_id:business.id,hotel_id:hotel.id,user_id:member.user_id,
@@ -34,17 +84,21 @@ export function BillingAccess({business,hotel,close,save}){
               <Button kind="secondary" onClick={()=>{pick(m);choose(m.level);}}>Edit access</Button></div>)}
           {!members.length && <p>Add a member with dashboard access first.</p>}</>:<>
           <strong>{member.name} · {member.email}</strong>
+          <small>Current access · {label(member.level)}{member.inherited?" · Carried over from owner access":""}</small>
           <div className="pricing-models">{levels.map(([id,title,hint])=><label key={id}>
             <input type="radio" name="level" checked={level===id} onChange={()=>choose(id)}/><span><b>{title}</b><small>{hint}</small></span></label>)}</div>
           <label className="check-label"><input type="checkbox" checked={all} onChange={e=>spread(e.target.checked)}/>Apply across current branches this member can access</label>
-          <p>Changes · {targets.map(t=>business.hotels.find(h=>h.id===t.hotel_id)?.name).join(", ")||"None"}</p>
+          {!targets.length && <small>No changes selected.</small>}
+          {targets.map(t=><div key={t.hotel_id}><strong>{business.hotels.find(h=>h.id===t.hotel_id)?.name}</strong>
+            <p>{label(t.level)} → {label(level)}</p></div>)}
+          {blocked && <p className="error" role="alert">Assign a replacement before removing the last billing manager for a branch with an agreement or outstanding balance.</p>}
           <label className="field">Reason<input name="reason" required minLength={3} maxLength={200}/></label>
           <label className="check-label" key={level+all}><input required type="checkbox"/>I confirm this change for the listed branches.</label>
           {error && <p role="alert" className="error">{error}</p>}
         </>}
       </div>
       <div className="modal-footer"><Button kind="secondary" disabled={busy} onClick={close}>Close</Button>
-        {member && <Button type="submit" disabled={busy||!targets.length}>Save access</Button>}</div>
+        {member && <Button type="submit" disabled={busy||blocked||!targets.length}>Save access</Button>}</div>
     </form>
   </Modal>;
 }
