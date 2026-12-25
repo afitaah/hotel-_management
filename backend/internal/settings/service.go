@@ -31,7 +31,7 @@ func GetSettings(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 		return nil
 	}
 	legacyAdmin := access.Has(s, "admin.manage") && access.PermissionTenantWide(s, "admin.manage")
-	if e := add("modules", sqlGetSettingsSelect, legacyAdmin || access.Has(s, "modules.view") || access.Has(s, "modules.manage"), t); e != nil {
+	if e := add("modules", sqlGetSettingsSelect, legacyAdmin || access.Has(s, "modules.view") || access.Has(s, "modules.manage"), t, s.Hotel); e != nil {
 		return nil, e
 	}
 	if e := add("menus", navigation.MenuRowsSQL, legacyAdmin || access.Has(s, "menus.view") || access.Has(s, "menus.manage"), t); e != nil {

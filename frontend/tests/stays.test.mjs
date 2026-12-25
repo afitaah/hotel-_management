@@ -232,6 +232,36 @@ test("room calendar and departure actions", async (t) => {
     assert.equal(summary.users,2);
   });
   const { settingsTabs } = await server.ssrLoadModule("/src/features/administration/Settings.jsx");
+  await t.test("services group by availability and explain both directions of a dependency",async()=>{
+    const {moduleGroups,blockedReason}=await server.ssrLoadModule("/src/features/administration/BusinessModules.jsx");
+    const service={code:"HK",title:"Housekeeping",ready:true,entitled:true,enabled:true};
+    const child={code:"X",title:"Room cleaning",dependencies:["HK"],ready:true,entitled:true,enabled:true};
+    const all=[service,child,{code:"ADMIN",core:true},{code:"HR",ready:false},{code:"LAUNDRY",ready:true,entitled:false}];
+    const groups=moduleGroups(all);
+    assert.deepEqual(groups.included,[service,child]);
+    assert.equal(groups.core[0].code,"ADMIN");
+    assert.equal(groups.planned[0].code,"HR");
+    assert.equal(groups.outside[0].code,"LAUNDRY");
+    assert.equal(blockedReason(service,all),"Turn off Room cleaning first.");
+    assert.equal(blockedReason({...child,enabled:false},[{...service,enabled:false}]),"Turn on Housekeeping first.");
+    assert.equal(blockedReason({...child,enabled:false},all),"");
+  });
+  const { moveMenu,menuChanges } = await server.ssrLoadModule("/src/features/administration/SidebarEditor.jsx");
+  await t.test("menu ordering resolves ties within a section and preserves customizations",()=>{
+    const menu=[
+      {code:"FRONT",sort_order:5},
+      {code:"ROOMS",parent_code:"FRONT",sort_order:10,icon:"bed",translations:{so:"Qolalka"}},
+      {code:"ADMIN",sort_order:10},
+      {code:"GUESTS",parent_code:"FRONT",sort_order:10},
+    ];
+    const moved=moveMenu(menu,"GUESTS","ROOMS");
+    assert.deepEqual(moved.map(m=>m.code),["FRONT","GUESTS","ADMIN","ROOMS"]);
+    assert.equal(moved[3].translations.so,"Qolalka");
+    assert.equal(moved[3].sort_order,20);
+    assert.deepEqual(menuChanges(menu,moved).map(m=>m.code),["ROOMS"]);
+    assert.equal(moveMenu(menu,"ROOMS","ADMIN"),menu);
+    assert.deepEqual(menuChanges(menu,menu),[]);
+  });
   await t.test("administration starts on a permitted section", () => {
     assert.deepEqual(settingsTabs(code => code === "hotels.view"), ["Hotels","Security"]);
     assert.deepEqual(settingsTabs(code => code === "modules.view"), ["Modules","Security"]);

@@ -46,7 +46,11 @@ Test local registration and startup mismatch rejection with `python tests/native
 
 Use **Continue setup → Initial setup → Enter hotel** to configure rooms and rates. The checklist reads saved room types, active rooms and an active member's booking role. It does not certify readiness for production. Verify tax, services, staff permissions and business date before taking bookings. **Exit hotel** closes the audited two-hour session.
 
-**Services** shows global capabilities. **Business services** controls which services the company can enable. **Settings → Modules** controls activation across the business. **Activity history** shows up to 100 recent platform events for that company. Global registry changes are logged separately on the server.
+**Services** shows global capabilities. **Business services** controls which services the company can enable. **Settings → Modules** opens **This branch** for the hotel selected in the header. Use **Company settings** to control availability across the business. Both changes require business-wide `modules.manage`. New branches inherit company settings. A branch can turn off an optional service and its choice survives company-wide changes. Finish open cleaning tasks before disabling Housekeeping. Staff with room readiness access can then mark rooms clean from the room board.
+
+For existing databases, back up and verify the target first. Run `psql -X -1 -v ON_ERROR_STOP=1 -v site=public -f db/32-branch-services.sql` against the intended Ethiopia database. Use the correct schema name for other deployments. Sites awaiting migration retain company-wide controls. Fresh installs include the column.
+
+ **Activity history** shows up to 100 recent platform events for that company. Global registry changes are logged separately on the server.
 
 Codes beginning with `SMOKE_` identify test businesses. They are excluded from overview totals and listed in **Developer tools**. This filter does not isolate databases. Use the disposable native test runner for automated testing.
 

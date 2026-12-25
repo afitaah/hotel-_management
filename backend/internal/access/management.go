@@ -34,12 +34,12 @@ var managementConfigAllowlist = map[string]bool{
 	"POST:rates-import-preview": true, "POST:rates-import-commit": true, "POST:rates-retire": true,
 	"GET:laundry-services": true, "POST:laundry-services": true,
 	"POST:laundry-service-update": true, "POST:laundry-service-status": true,
-	"POST:menu": true, "POST:module": true, "POST:member": true,
+	"POST:menu": true, "POST:module": true, "POST:branch-module": true, "POST:member": true,
 }
 
 var managementDelegationAllowlist = map[string]bool{
 	"POST:role-access": true,
-	"GET:context": true, "GET:settings": true, "GET:user-access": true,
+	"GET:context":      true, "GET:settings": true, "GET:user-access": true,
 	"POST:role": true, "POST:assignment": true, "POST:revoke": true,
 	"POST:member": true, "POST:user-grant": true, "POST:user-grant-revoke": true,
 	"POST:user-grant-reset": true, "POST:user-delegation": true,
@@ -222,7 +222,7 @@ func ResolveManagement(ctx context.Context, tx pgx.Tx, u Identity, managementTok
 	if len(perms) == 0 {
 		return s, httpx.Problem{Code: 403, Message: "No Manage Business capabilities are granted for this administrator."}
 	}
-	perms, err = filterPermsByTenantModules(ctx, tx, tenant, perms)
+	perms, err = filterPermsByTenantModules(ctx, tx, tenant, s.Hotel, perms)
 	if err != nil {
 		return s, err
 	}
@@ -240,8 +240,8 @@ func ResolveManagement(ctx context.Context, tx pgx.Tx, u Identity, managementTok
 }
 
 // filterPermsByTenantModules keeps only permissions whose modules are ready, entitled, and enabled.
-func filterPermsByTenantModules(ctx context.Context, tx pgx.Tx, tenant string, perms map[string]bool) (map[string]bool, error) {
-	rows, err := tx.Query(ctx, sqlTenantActivePermissionCodes, tenant)
+func filterPermsByTenantModules(ctx context.Context, tx pgx.Tx, tenant, hotel string, perms map[string]bool) (map[string]bool, error) {
+	rows, err := tx.Query(ctx, sqlTenantActivePermissionCodes, tenant, hotel)
 	if err != nil {
 		return nil, err
 	}

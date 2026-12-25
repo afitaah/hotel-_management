@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -23,6 +24,9 @@ func PostModule(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 	if code == "" {
 		return nil, httpx.Bad("Module code is required.")
 	}
+	if value := string(b["enabled"]); value != "true" && value != "false" {
+		return nil, httpx.Bad("Choose whether to turn this service on or off.")
+	}
 	if err := LockRegistry(c, x); err != nil {
 		return nil, err
 	}
@@ -37,6 +41,21 @@ func PostModule(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 	}
 	if core {
 		return nil, httpx.Bad("Core modules cannot be disabled.")
+	}
+	if op == "branch-module" {
+		if b.S("hotel_id") != s.Hotel || s.Hotel == "" {
+			return nil, httpx.Denied()
+		}
+		if !ready || !entitled || !currentlyEnabled {
+			return nil, httpx.Bad("Enable this service for the company first.")
+		}
+		return changeBranch(c, x, s, b, code, enabled)
+	}
+	if _, ok := b["hotel_id"]; ok {
+		return nil, httpx.Bad("Use branch settings to change a single hotel.")
+	}
+	if expected, ok := b["expected_enabled"]; ok && string(expected) != strconv.FormatBool(currentlyEnabled) {
+		return nil, httpx.Conflict("This service changed. Refresh the page to see its current status.")
 	}
 	if !ready {
 		return nil, httpx.Bad("Planned modules cannot be activated until they are ready.")
@@ -63,7 +82,7 @@ func PostModule(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 			return nil, err
 		}
 		if len(missing) > 0 {
-			return nil, httpx.Bad("Enable required dependencies first: " + strings.Join(missing, ", ") + ".")
+			return nil, httpx.Bad("Turn on " + strings.Join(missing, ", ") + " first.")
 		}
 	} else if currentlyEnabled {
 		if err := AssertSafeToDeactivate(c, x, t, code); err != nil {

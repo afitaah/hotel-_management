@@ -901,7 +901,23 @@ def modules(demo):
 
     # Pending cleaning work must block disable and entitlement revoke.
     call("hms/module", owner, scope, status)
+    call("hms/module", owner, scope, {"code":"HOUSEKEEPING"}, expected=400)
+    call("hms/module", owner, scope, dict(status, enabled=False, expected_enabled=False), expected=409)
     check_module_registry(demo)
+    addis = demo.hotels["ADD"]
+    off = dict(status, hotel_id=addis[1], enabled=False, expected_enabled=True)
+    call("hms/branch-module", owner, scope, off, expected=403)
+    call("hms/branch-module", demo.desk, scope, dict(off, hotel_id=scope[1]), expected=403)
+    call("hms/branch-module", owner, addis, dict(off, code="PMS"), expected=400)
+    call("hms/branch-module", owner, addis, off)
+    call("hms/branch-module", owner, addis, off, expected=409)
+    call("hms/housekeeping", owner, addis, expected=403)
+    assert not call("hms/context", owner, addis)["info"]["housekeeping_enabled"]
+    assert call("hms/context", owner, scope)["info"]["housekeeping_enabled"]
+    mod = find_row(call("hms/settings", owner, addis)["modules"], "code", "HOUSEKEEPING")
+    assert mod["enabled"] and mod["branch_off"] and mod["branch_supported"]
+    call("hms/branch-module", owner, addis, dict(off, enabled=True, expected_enabled=False))
+    call("hms/housekeeping", owner, addis)
     open_tasks = [task for task in call("hms/housekeeping", owner, scope) if task.get("status") != "DONE"]
     if not open_tasks:
         context = call("hms/context", owner, scope)
@@ -944,6 +960,15 @@ def modules(demo):
     call("hms/module", owner, scope, status)
 
     rooms_menu = {"code": "ROOMS", "title": "Room board", "sort_order": 10, "visible": True}
+    original = call("hms/settings", owner, scope)["menus"]
+    renamed = {**rooms_menu, "title": "Temporary room label"}
+    hide_admin = dict(code="ADMIN", title="Administration", sort_order=90, visible=False)
+    call("hms/menu", owner, scope, dict(expected=original, changes=[renamed, hide_admin]), expected=400)
+    assert call("hms/settings", owner, scope)["menus"] == original
+    draft = dict(expected=original, changes=[renamed, dict(code="RATES",title="Tariffs",sort_order=20,visible=True)])
+    call("hms/menu", owner, scope, draft)
+    assert find_row(call("hms/context", owner, scope)["menus"], "code", "ROOMS")["title"] == renamed["title"]
+    call("hms/menu", owner, scope, draft, expected=409)
     call("hms/menu", owner, scope, {**rooms_menu, "title": "Rooms custom", "sort_order": 15})
     assert find_row(call("hms/context", owner, scope)["menus"], "code", "ROOMS")["title"] == "Rooms custom"
     call("hms/menu", owner, scope, {

@@ -16,7 +16,7 @@ import (
 func GetContext(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
 	t := s.Tenant
 	h := s.Hotel
-	ms, e := LoadMenus(c, x, t, s.LanguageHeader)
+	ms, e := LoadMenus(c, x, t, h, s.LanguageHeader)
 	if e != nil {
 		return nil, e
 	}
@@ -42,8 +42,8 @@ func GetContext(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 	return out, e
 }
 
-func LoadMenus(c context.Context, x pgx.Tx, tenant, languageHeader string) ([]map[string]any, error) {
-	raw, err := database.List(c, x, MenuRowsSQL, tenant)
+func LoadMenus(c context.Context, x pgx.Tx, tenant, hotel, languageHeader string) ([]map[string]any, error) {
+	raw, err := database.List(c, x, branchMenuSQL, tenant, hotel)
 	if err != nil {
 		return nil, err
 	}

@@ -4,6 +4,7 @@ import { BrandLogo } from "./branding/BrandLogo";
 import { branding } from "./branding/config";
 
 const icons = {
+  laundry: "M5 2h14a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1ZM4 7h16M7 4.5h2m7 0h1M7 14a5 5 0 1 0 10 0 5 5 0 0 0-10 0Zm0 0q2-2 5 0t5 0",
   lock: "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3",
   eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
   eyeOff: "M3 3l18 18 M9 5.5A10 10 0 0 1 12 5c6.5 0 10 7 10 7s-1 2-3 3.8 M6 7C3.4 9.1 2 12 2 12s3.5 7 10 7q2 0 4-1 M10 10a3 3 0 0 0 4 4",

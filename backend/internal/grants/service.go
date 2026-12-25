@@ -100,7 +100,7 @@ func GetUserAccess(c context.Context, x pgx.Tx, s access.Scope, op string, b req
 		effective[code] = append(effective[code], map[string]string{"kind": "grant", "detail": "Additional · " + hotel})
 		wide[code] = wide[code] || row["hotel_id"] == nil
 	}
-	modState, e := loadPermissionModuleState(c, x, t)
+	modState, e := loadPermissionModuleState(c, x, t, scopeHotel)
 	if e != nil {
 		return nil, e
 	}
@@ -127,6 +127,7 @@ func GetUserAccess(c context.Context, x pgx.Tx, s access.Scope, op string, b req
 			blocked[code] = "Module disabled"
 		}
 	}
+	s.Hotel = scopeHotel
 	previewMenus, previewOps, e := buildAccessPreview(c, x, s, workspaceBlock, activePerm, wide, blocked)
 	if e != nil {
 		return nil, e
@@ -178,8 +179,8 @@ type moduleState struct {
 	ready, enabled, entitled bool
 }
 
-func loadPermissionModuleState(c context.Context, x pgx.Tx, tenant string) (map[string]*moduleState, error) {
-	rs, err := x.Query(c, sqlPermissionModuleState, tenant)
+func loadPermissionModuleState(c context.Context, x pgx.Tx, tenant, hotel string) (map[string]*moduleState, error) {
+	rs, err := x.Query(c, sqlPermissionModuleState, tenant, hotel)
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +198,7 @@ func loadPermissionModuleState(c context.Context, x pgx.Tx, tenant string) (map[
 }
 
 func buildAccessPreview(c context.Context, x pgx.Tx, s access.Scope, workspaceBlock string, perm, wide map[string]bool, blocked map[string]string) ([]map[string]any, []map[string]any, error) {
-	rows, err := navigation.LoadMenus(c, x, s.Tenant, s.LanguageHeader)
+	rows, err := navigation.LoadMenus(c, x, s.Tenant, s.Hotel, s.LanguageHeader)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -355,7 +356,7 @@ func validateGrantDestination(c context.Context, x pgx.Tx, tenant, code, hotel s
 		return httpx.Bad("This permission can only be granted business-wide.")
 	}
 	var ok bool
-	if err := x.QueryRow(c, sqlPermissionAvailable, tenant, code).Scan(&ok); err != nil {
+	if err := x.QueryRow(c, sqlPermissionAvailable, tenant, code, hotel).Scan(&ok); err != nil {
 		return err
 	}
 	if !ok {

@@ -22,6 +22,7 @@ JOIN tenant_modules tm ON tm.tenant_id=a.tenant_id AND tm.module_code=p.module_c
 JOIN modules m ON m.code=p.module_code
 WHERE a.tenant_id=$1 AND a.user_id=$2
   AND tm.enabled AND tm.entitled AND m.ready
+  AND NOT EXISTS (SELECT 1 FROM hotels h WHERE h.tenant_id=$1 AND h.id=$3 AND coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? p.module_code)
   AND (p.code NOT IN ('admin.manage','audit.view') OR a.hotel_id IS NULL)`
 
 const sqlResolveGrantScopes = `SELECT p.code, g.hotel_id::text
@@ -31,6 +32,7 @@ JOIN tenant_modules tm ON tm.tenant_id=g.tenant_id AND tm.module_code=p.module_c
 JOIN modules m ON m.code=p.module_code
 WHERE g.tenant_id=$1 AND g.user_id=$2 AND g.revoked_at IS NULL
   AND tm.enabled AND tm.entitled AND m.ready
+  AND NOT EXISTS (SELECT 1 FROM hotels h WHERE h.tenant_id=$1 AND h.id=$3 AND coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? p.module_code)
   AND (p.code NOT IN ('admin.manage','audit.view') OR g.hotel_id IS NULL)`
 
 // Active permission codes for a tenant under readiness + entitlement + activation policy.
@@ -38,4 +40,5 @@ const sqlTenantActivePermissionCodes = `SELECT p.code
 FROM permissions p
 JOIN modules m ON m.code=p.module_code
 JOIN tenant_modules tm ON tm.module_code=p.module_code AND tm.tenant_id=$1::uuid
-WHERE tm.enabled AND tm.entitled AND m.ready`
+WHERE tm.enabled AND tm.entitled AND m.ready
+  AND NOT EXISTS (SELECT 1 FROM hotels h WHERE h.tenant_id=$1 AND h.id=$2 AND coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? p.module_code)`

@@ -74,7 +74,7 @@ func MemberCanEnterHotel(ctx context.Context, tx pgx.Tx, tenant, user, hotel str
 }
 
 func loadPermScopes(ctx context.Context, tx pgx.Tx, s *Scope, q, tenant, userID string) error {
-	rs, err := tx.Query(ctx, q, tenant, userID)
+	rs, err := tx.Query(ctx, q, tenant, userID, s.Hotel)
 	if err != nil {
 		return err
 	}

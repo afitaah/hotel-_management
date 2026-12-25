@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import {
   Button,
-  Icon,
   PageHead,
   Panel,
   Pill,
@@ -12,38 +11,8 @@ import { AccountSecurity } from "../auth/AccountSecurity";
 import { PermissionEditor } from "./RoleTools";
 import { RoleAccess } from "./RoleAccess";
 import { UserAccess } from "./UserAccess";
-
-function MenuTranslations({ entries, onChange }) {
-  const change = (index, key, value) =>
-    onChange(entries.map((entry, i) => (i === index ? { ...entry, [key]: value } : entry)));
-  return (
-    <div className="wide form-grid">
-      <h3 className="wide">Translated menu titles</h3>
-      {entries.map((entry, index) => (
-        <React.Fragment key={index}>
-          <label className="field">
-            <span>Language tag</span>
-            <input required placeholder="Language code" value={entry.locale} onChange={(e) => change(index, "locale", e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Translated title</span>
-            <input required value={entry.title} onChange={(e) => change(index, "title", e.target.value)} />
-          </label>
-          <div className="wide">
-            <Button kind="secondary" onClick={() => onChange(entries.filter((_, i) => i !== index))}>
-              Remove translation
-            </Button>
-          </div>
-        </React.Fragment>
-      ))}
-      <div className="wide">
-        <Button kind="secondary" onClick={() => onChange([...entries, { locale: "", title: "" }])}>
-          Add translation
-        </Button>
-      </div>
-    </div>
-  );
-}
+import { SidebarEditor } from "./SidebarEditor";
+import { BusinessModules } from "./BusinessModules";
 
 export function settingsTabs(has) {
   const sections = {
@@ -111,7 +80,7 @@ export function Settings({
             key={t}
             aria-pressed={tab === t}
             onClick={() => {
-              if(t===tab || (dirty && !window.confirm("Discard pending role changes?")))return;
+              if(t===tab || (dirty && !window.confirm("Discard unsaved changes?")))return;
               setDirty(false);
               setTab(t);
             }}
@@ -139,165 +108,9 @@ export function Settings({
           version={version}
         />
       )}
-      {tab === "Modules" && (
-        <Panel
-          title="Modules & Services"
-          subtitle="To turn on a service, check that it is ready, included in your plan and has its required services enabled."
-        >
-          <Table compact
-            rows={d.modules || []}
-            columns={[
-              ["Module", (r) => <b>{r.title}</b>],
-              ["Status", r => r.core ? "Always on" : !r.ready ? "Planned" : !r.entitled ? "Outside plan" : r.enabled ? "Enabled" : "Disabled"],
-              ["Requires", r => r.dependencies?.map(code => d.modules.find(m => m.code === code)?.title || code).join(", ") || "None"],
-              [
-                "Action",
-                (r) =>
-                  !r.core && r.ready && r.entitled && (
-                    d.can_manage_modules && (
-                      <label className="toggle">
-                        <input
-                          type="checkbox"
-                          aria-label={"Enable " + r.title}
-                          checked={!!r.enabled}
-                          onChange={(e) =>
-                            action("module", {
-                              code: r.code,
-                              enabled: e.target.checked,
-                            })
-                          }
-                        />
-                        <span /> {r.enabled ? "Enabled" : "Disabled"}
-                      </label>
-                    )
-                  ),
-              ],
-            ]}
-          />
-        </Panel>
-      )}
-      {tab === "Menus" && (
-        <Panel
-          title="Menu management"
-          subtitle="Change sidebar labels, order and visibility. Use Roles to change what staff can do."
-        >
-          <Table compact
-            rows={[...(d.menus || [])].sort(
-              (a, b) =>
-                (a.sort_order || 0) - (b.sort_order || 0) ||
-                String(a.code).localeCompare(String(b.code)),
-            )}
-            columns={[
-              [
-                "Menu",
-                (r) => (
-                  <div className="cell-stack">
-                    <b>
-                      {r.parent_code ? "↳ " : ""}
-                      {r.title}
-                    </b>
-                    <small>{r.code}</small>
-                  </div>
-                ),
-              ],
-              ["Icon", (r) => <Icon name={r.icon} />],
-              ["Route", (r) => r.route || "—"],
-              ["Order", "sort_order"],
-              ["Visibility", (r) => (r.visible ? "Visible" : "Hidden")],
-              [
-                "Action",
-                (r) =>
-                  d.can_manage_menus && (
-                    <div className="row-actions">
-                      <Button
-                        kind="secondary"
-                        onClick={() =>
-                          action("menu", {
-                            code: r.code,
-                            title: r.title,
-                            sort_order: Math.max(0, (r.sort_order || 0) - 5),
-                            visible: r.visible !== false,
-                          })
-                        }
-                      >
-                        Up
-                      </Button>
-                      <Button
-                        kind="secondary"
-                        onClick={() =>
-                          action("menu", {
-                            code: r.code,
-                            title: r.title,
-                            sort_order: (r.sort_order || 0) + 5,
-                            visible: r.visible !== false,
-                          })
-                        }
-                      >
-                        Down
-                      </Button>
-                      <Button
-                        kind="secondary"
-                        onClick={() =>
-                          open(
-                            "Edit menu",
-                            "Changes apply to this business navigation only.",
-                            fields(
-                              ["title", "Display title"],
-                              ["sort_order", "Display order", "number"],
-                              ...(r.route && r.code !== "ADMIN" ? [[
-                                "parent_code", "Parent menu", "text", [
-                                  { value: "REGISTRY_DEFAULT", label: "Registry default" },
-                                  { value: "TOP_LEVEL", label: "Top level" },
-                                  ...(d.menus || [])
-                                    .filter((menu) => !menu.route && !menu.parent_code)
-                                    .map((menu) => ({ value: menu.code, label: menu.title })),
-                                ],
-                              ]] : []),
-                              ["icon", "Sidebar icon", "text", [
-                                { value: "REGISTRY_DEFAULT", label: "Registry default" },
-                                ...(d.menu_icons || []).map(({ icon }) => ({
-                                  value: icon,
-                                  label: icon.charAt(0).toUpperCase() + icon.slice(1),
-                                })),
-                              ]],
-                            ),
-                            {
-                              ...r,
-                              parent_code: r.code === "ADMIN" ? "TOP_LEVEL" : r.parent_setting,
-                              icon: r.icon_override || "REGISTRY_DEFAULT",
-                              translations: Object.entries(r.translations || {}).map(([locale, title]) => ({ locale, title })),
-                              visible: r.visible !== false,
-                            },
-                            "menu",
-                            "Save menu",
-                            false,
-                            (data, update) => (
-                              <>
-                                {r.code !== "ADMIN" && (
-                                  <label className="wide check-label">
-                                    <input
-                                      type="checkbox"
-                                      checked={data.visible}
-                                      onChange={(e) => update("visible", e.target.checked)}
-                                    />{" "}
-                                    Visible in sidebar
-                                  </label>
-                                )}
-                                <MenuTranslations entries={data.translations} onChange={(entries) => update("translations", entries)} />
-                              </>
-                            ),
-                          )
-                        }
-                      >
-                        Edit
-                      </Button>
-                    </div>
-                  ),
-              ],
-            ]}
-          />
-        </Panel>
-      )}
+      {tab === "Modules" && <BusinessModules modules={d.modules||[]} manage={d.can_manage_modules}
+        key={context.info.hotel_id} hotel={context.info} business={context.info.tenant} {...{loading,mutate,ask}}/>}
+      {tab === "Menus" && <SidebarEditor config={d} {...{mutate,loading,setDirty}}/>}
       {tab === "Roles" && <RoleAccess config={d} hotel={context.info.hotel_id} hotelName={context.info.hotel}
         {...{has,mutate,editRole,loading,dirty,setDirty}}/>}
       {tab === "Hotels" && (

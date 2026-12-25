@@ -33,16 +33,16 @@ func AssertSafeToDeactivate(c context.Context, x pgx.Tx, tenant, code string) er
 		return err
 	}
 	if len(blockers) > 0 {
-		return httpx.Bad("Disable dependent modules first: " + strings.Join(blockers, ", ") + ".")
+		return httpx.Bad("Turn off " + strings.Join(blockers, ", ") + " first.")
 	}
-	return assertNoPendingWork(c, x, tenant, code)
+	return assertNoPendingWork(c, x, tenant, code, nil)
 }
 
-func assertNoPendingWork(c context.Context, x pgx.Tx, tenant, code string) error {
+func assertNoPendingWork(c context.Context, x pgx.Tx, tenant, code string, hotel *string) error {
 	switch code {
 	case "HOUSEKEEPING":
 		var open int
-		if err := x.QueryRow(c, sqlOpenHousekeepingTasks, tenant).Scan(&open); err != nil {
+		if err := x.QueryRow(c, sqlOpenHousekeepingTasks, tenant, hotel).Scan(&open); err != nil {
 			return err
 		}
 		if open > 0 {

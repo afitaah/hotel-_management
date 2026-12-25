@@ -38,6 +38,7 @@ const sqlPermissionAvailable = `SELECT EXISTS(
   JOIN modules m ON m.code=p.module_code
   JOIN tenant_modules tm ON tm.module_code=m.code AND tm.tenant_id=$1
   WHERE p.code=$2 AND p.code NOT LIKE 'platform.%' AND m.ready AND tm.entitled AND tm.enabled
+ AND NOT EXISTS (SELECT 1 FROM hotels h WHERE h.tenant_id=$1 AND h.id=nullif($3,'')::uuid AND coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? p.module_code)
 )`
 
 const sqlMembershipActive = `SELECT EXISTS(
@@ -86,7 +87,7 @@ const sqlDelegationDelete = `DELETE FROM user_delegations WHERE tenant_id=$1 AND
 RETURNING delegate_user_id::text, recipient_user_id::text, permission_code, coalesce(hotel_id::text,''), action`
 
 const sqlPermissionModuleState = `SELECT p.code, p.module_code, md.ready,
-  coalesce(tm.enabled,false) enabled,
+  coalesce(tm.enabled,false) AND NOT EXISTS (SELECT 1 FROM hotels h WHERE h.tenant_id=$1 AND h.id=$2 AND coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? p.module_code) enabled,
   coalesce(tm.entitled,false) entitled
 FROM permissions p
 JOIN modules md ON md.code=p.module_code

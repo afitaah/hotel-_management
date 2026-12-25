@@ -26,6 +26,7 @@ CREATE INDEX password_resets_pending_user ON password_resets(user_id) WHERE used
 CREATE INDEX mfa_challenges_user ON mfa_challenges(user_id);
 CREATE TABLE memberships(tenant_id uuid REFERENCES tenants(id), user_id uuid REFERENCES users(id), active boolean NOT NULL DEFAULT true, display_name text NOT NULL DEFAULT '', PRIMARY KEY(tenant_id,user_id));
 CREATE TABLE hotels(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL REFERENCES tenants(id), code text NOT NULL, name text NOT NULL, active boolean NOT NULL DEFAULT true, business_date date NOT NULL DEFAULT CURRENT_DATE, tax_rate numeric(5,2) NOT NULL DEFAULT 0 CHECK(tax_rate>=0 AND tax_rate<=100), UNIQUE(tenant_id,id), UNIQUE(tenant_id,code));
+ALTER TABLE hotels ADD COLUMN disabled_modules text[] NOT NULL DEFAULT '{}';
 CREATE TABLE modules(code text PRIMARY KEY, title text NOT NULL, core boolean NOT NULL DEFAULT false, ready boolean NOT NULL DEFAULT true);
 CREATE TABLE tenant_modules(tenant_id uuid REFERENCES tenants(id), module_code text REFERENCES modules(code), enabled boolean NOT NULL DEFAULT true, entitled boolean NOT NULL DEFAULT false, PRIMARY KEY(tenant_id,module_code));
 CREATE TABLE module_dependencies(module_code text NOT NULL REFERENCES modules(code), depends_on text NOT NULL REFERENCES modules(code), PRIMARY KEY(module_code,depends_on), CHECK(module_code<>depends_on));

@@ -1,7 +1,7 @@
 package housekeeping
 
 // SQL statements for this domain. Parameters are bound through pgx.
-const sqlPostRoomReadyUpdate = `UPDATE rooms SET housekeeping='CLEAN' WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3 AND housekeeping='DIRTY' AND NOT EXISTS(SELECT 1 FROM tenant_modules tm WHERE tm.tenant_id=$1 AND tm.module_code='HOUSEKEEPING' AND tm.enabled)`
+const sqlPostRoomReadyUpdate = `UPDATE rooms SET housekeeping='CLEAN' WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3 AND housekeeping='DIRTY' AND NOT EXISTS(SELECT 1 FROM tenant_modules tm WHERE tm.tenant_id=$1 AND tm.module_code='HOUSEKEEPING' AND tm.enabled AND NOT EXISTS (SELECT 1 FROM hotels h WHERE h.tenant_id=$1 AND h.id=$2 AND coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? tm.module_code))`
 
 const sqlPostRoomReadyUpdate2 = `UPDATE housekeeping_tasks SET status='DONE' WHERE tenant_id=$1 AND hotel_id=$2 AND room_id=$3 AND status<>'DONE'`
 

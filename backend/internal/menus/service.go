@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -12,6 +14,7 @@ import (
 	"hms.local/backend/internal/access"
 	"hms.local/backend/internal/database"
 	"hms.local/backend/internal/httpx"
+	"hms.local/backend/internal/navigation"
 	"hms.local/backend/internal/request"
 )
 
@@ -20,6 +23,52 @@ func PostMenu(c context.Context, x pgx.Tx, s access.Scope, op string, b request.
 	if !access.PermissionTenantWide(s, "menus.manage") {
 		return nil, httpx.Bad("Business-wide menus.manage is required to change navigation.")
 	}
+	if err := database.LockTenant(c, x, t); err != nil {
+		return nil, err
+	}
+	if _, ok := b["changes"]; ok {
+		return saveLayout(c, x, t, b)
+	}
+	return saveItem(c, x, t, b)
+}
+
+// Apply a sidebar draft in the caller's transaction. A single failed edit
+// rolls back the whole layout, including all sibling order changes.
+func saveLayout(c context.Context, x pgx.Tx, t string, b request.Input) (any, error) {
+	var changes []request.Input
+	if json.Unmarshal(b["changes"], &changes) != nil || len(changes) == 0 {
+		return nil, httpx.Bad("Choose at least one sidebar change.")
+	}
+	raw, err := database.List(c, x, navigation.MenuRowsSQL, t)
+	if err != nil {
+		return nil, err
+	}
+	var current, expected []map[string]any
+	if err := json.Unmarshal(raw, &current); err != nil {
+		return nil, err
+	}
+	if json.Unmarshal(b["expected"], &expected) != nil || !reflect.DeepEqual(current, expected) {
+		return nil, httpx.Conflict("The sidebar changed. Refresh and review the latest layout before saving.")
+	}
+	before, after := map[string]any{}, map[string]any{}
+	for _, change := range changes {
+		code := change.S("code")
+		_, duplicate := before[code]
+		order, err := strconv.ParseInt(change.N("sort_order"), 10, 32)
+		visible := string(change["visible"])
+		if duplicate || err != nil || order < 0 || (visible != "true" && visible != "false") {
+			return nil, httpx.Bad("Invalid sidebar change. Review the order and visibility.")
+		}
+		result, err := saveItem(c, x, t, change)
+		if err != nil {
+			return nil, err
+		}
+		before[code], after[code] = result["before"], result["after"]
+	}
+	return map[string]any{"ok": true, "reference": "Sidebar layout", "before": before, "after": after}, nil
+}
+
+func saveItem(c context.Context, x pgx.Tx, t string, b request.Input) (map[string]any, error) {
 	code := strings.TrimSpace(b.S("code"))
 	title := strings.TrimSpace(b.S("title"))
 	if code == "" {
@@ -27,9 +76,6 @@ func PostMenu(c context.Context, x pgx.Tx, s access.Scope, op string, b request.
 	}
 	if title == "" {
 		return nil, httpx.Bad("Menu title required.")
-	}
-	if err := database.LockTenant(c, x, t); err != nil {
-		return nil, err
 	}
 	var route, effectiveParent string
 	e := x.QueryRow(c, sqlMenuMeta, t, code).Scan(&route, &effectiveParent)

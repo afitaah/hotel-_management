@@ -2,10 +2,13 @@ package settings
 
 // SQL statements for this domain. Parameters are bound through pgx.
 const sqlGetSettingsSelect = `SELECT m.code,m.title,m.core,m.ready,
+  to_jsonb(h) ? 'disabled_modules' branch_supported,
+  coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? m.code branch_off,
   coalesce(tm.entitled,false) entitled,
   coalesce(tm.enabled,false) enabled,
   coalesce((SELECT jsonb_agg(d.depends_on ORDER BY d.depends_on) FROM module_dependencies d WHERE d.module_code=m.code),'[]'::jsonb) dependencies
 FROM modules m
+JOIN hotels h ON h.tenant_id=$1 AND h.id=$2
 LEFT JOIN tenant_modules tm ON tm.module_code=m.code AND tm.tenant_id=$1
 ORDER BY m.core DESC,m.title`
 
