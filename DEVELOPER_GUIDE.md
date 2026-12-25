@@ -172,6 +172,7 @@ Use a fresh terminal for the default Docker proxy. Stop Go and Vite with Ctrl+C 
 | Shared backend | `auth`, `platform`, `access`, `audit`, `database`, `request` and `httpx` handle identity, platform operations, permissions, audit records, database helpers and HTTP input/output. |
 | Database | [01-schema.sql](db/01-schema.sql) defines the current schema, roles and row-level security. [02-demo.sql](db/02-demo.sql) seeds demo data. |
 | Platform finance | [Hotel revenue](docs/implementation/platform-revenue.md), [subscriptions](docs/implementation/platform-subscriptions.md), [invoices and receipts](docs/implementation/platform-invoices.md) and [commission and hybrid terms](docs/implementation/platform-commission.md) cover permissions, upgrades and tests. |
+| Billing access and coverage | [Assign billing contacts, restrict owner access and schedule shared fees](docs/implementation/billing-access.md). Existing sites require migration 31 after 30. |
 | Billing review | [Phase 5 setup](docs/implementation/billing-review.md) covers opt-in owner reminders, payer statements, annual estimates and manual transfer checks. |
 | Future billing options | [Prepare country drafts](docs/implementation/billing-review.md#prepare-country-drafts) for eBirr, annual prepayment and grouped payments without activating them. |
 

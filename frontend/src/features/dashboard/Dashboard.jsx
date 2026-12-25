@@ -5,7 +5,7 @@ import { money } from "../../shared/format";
 
 export function Dashboard({ data, context, has, go, c, loading,api,version }) {
   const [billing,showBilling]=useState(false);
-  if (billing && context.owner_invoices) return <InvoiceBook key={context.info.hotel_id} owner api={api} version={version} onBack={()=>showBilling(false)}/>;
+  if (billing && context.owner_invoices) return <InvoiceBook key={context.info.hotel_id} owner manager={context.billing_level==="manager"} api={api} version={version} onBack={()=>showBilling(false)}/>;
   const d = data.dashboard;
   const menus = [...context.menus, ...(context.management_index || [])];
   const can = route => menus.some(m => m.route === route);

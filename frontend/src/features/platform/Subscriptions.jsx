@@ -1,6 +1,7 @@
 import React, {useState} from "react";
 import {Button, Modal, PageHead, Panel, Table} from "../../shared/ui";
 import {useData} from "../../shared/useData";
+import {BillingAccess} from "./BillingAccess";
 import {cents,decimal} from "./BillingReview";
 
 const price = p => p.currency+" "+p.amount;
@@ -47,7 +48,7 @@ const actions = {
 
 function Editor({selection,close,save,api}) {
   const {op,business,hotel,term,plans,currency,month}=selection;
-  const [form,setForm]=useState({month,months:"12",currency,model:"fixed",accepted:false});
+  const [form,setForm]=useState({month,months:"12",currency,model:"fixed",accepted:false,coverage:"hotel",grace_days:"0",hotel_ids:hotel?[hotel.id]:[]});
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [quote,setQuote]=useState(null);
@@ -65,6 +66,8 @@ function Editor({selection,close,save,api}) {
   const change=(key,value)=>setForm({...form,accepted:false,
     ...(key==="plan_id"?{room_basis_confirmed:false}:{}),[key]:value});
   const chosen=plans?.find(p=>p.id===form.plan_id);
+  const branches=business?.hotels.filter(h=>h.active && (form.coverage==="company"||form.hotel_ids.includes(h.id))).sort((a,b)=>a.id.localeCompare(b.id))||[];
+  const missing=branches.filter(h=>!business.members.some(m=>m.hotel_id===h.id && m.level==="manager"));
   const field=(label,key,props={})=><label className="field">{label}
     <input required value={form[key]??""} onChange={e=>change(key,e.target.value)} {...props}/>
   </label>;
@@ -75,7 +78,7 @@ function Editor({selection,close,save,api}) {
     setError("");
     try {
       await save(op, {
-        ...form, tenant_id:business?.id, hotel_id:hotel?.id, agreement_id:term?.id,
+        ...form,group_id:term?.group_id,replace_id:selection.replace?.id,hotel_ids:branches.map(h=>h.id), tenant_id:business?.id, hotel_id:hotel?.id, agreement_id:term?.id,
         ...(op==="subscription-plan"?{amount:form.model==="commission"?"0":form.amount,
           commission_rate:form.model==="fixed"?"0":form.commission_rate}:{}),
         quote_id:quote?.quote_id,
@@ -103,11 +106,27 @@ function Editor({selection,close,save,api}) {
         </>}
         {op==="agreement" && <>
           <strong>Paid by {business.name}</strong>
+          {selection.replace?<p>Replace {selection.replace.plan} from the first service month below. Both changes will be saved together.</p>:
+          <div className="pricing-models">{[["hotel","This hotel"],["selected","Selected branches"],["company","All active branches"]].map(([value,title])=>
+            <label key={value}><input type="radio" name="coverage" checked={form.coverage===value}
+              onChange={()=>setForm({...form,coverage:value,hotel_ids:[hotel.id],accepted:false})}/><b>{title}</b></label>)}</div>}
+          {form.coverage==="selected" && business.hotels.filter(h=>h.active).map(h=>
+            <label key={h.id} className="check-label"><input type="checkbox" disabled={h.id===hotel.id} checked={form.hotel_ids.includes(h.id)}
+            onChange={e=>change("hotel_ids",e.target.checked?[...form.hotel_ids,h.id]:form.hotel_ids.filter(id=>id!==h.id))}/>{h.name}</label>)}
+          {form.coverage!=="hotel" && <p>One fixed fee split equally across current branches. Commission uses each branch’s room sales. Future branches need separate approval.</p>}
+          {missing.length>0 && <p role="alert" className="error">Assign a billing manager first · {missing.map(h=>h.name).join(", ")}</p>}
+          {form.coverage!=="hotel" && branches.length<2 && <p>Choose at least two active branches.</p>}
           <div className="platform-options">{plans.map(p=><label className="check-label" key={p.id}>
             <input type="radio" name="plan" required checked={p.id===form.plan_id} onChange={()=>change("plan_id",p.id)}/>
             {p.name} · {termsPrice(p)} per month
           </label>)}</div>
-          {field("First service month","month",{type:"month",min:business.next_month})}
+          {chosen && form.coverage!=="hotel" && branches.map((h,i)=>{
+            const base=cents(chosen.amount),n=BigInt(branches.length);
+            return <small key={h.id}>{h.name} · {chosen.currency} {decimal(base/n+(BigInt(i)<base%n?1n:0n))} {variable(chosen)&&"+ "+chosen.commission_rate+"%"}</small>;
+          })}
+          {field("First service month","month",{type:"month",min:business.next_month,...(selection.replace?{max:shiftMonth(selection.replace.ends,-1)}:{})})}
+          {field("Grace days after due date","grace_days",{type:"number",min:0,max:90,step:1})}
+          <small>Pauses overdue reminders only. Hotel access continues.</small>
           {field("Duration in months","months",{type:"number",min:1,max:60,step:1})}
           <button className="text-btn" type="button" onClick={()=>change("months","12")}>Use one year · billed monthly</button>
           {chosen && Number(form.months)===12 && <strong>Annual fixed fees before tax · {chosen.currency} {decimal(cents(chosen.amount)*12n)}
@@ -122,6 +141,7 @@ function Editor({selection,close,save,api}) {
             I verified that the owner accepted these terms.</label>
         </>}
         {op==="stop-agreement" && <>
+          {term.group_id && <p className="notice">Stops this shared agreement for all covered branches · {business.agreements.filter(t=>t.group_id===term.group_id).map(t=>t.property_name).join(", ")}</p>}
           <p>{term.plan} · {termsPrice(term)} per month</p>
           {field("First month without this fee","month",{type:"month",min:month,max:shiftMonth(term.ends,-1)})}
           <p>{form.month===term.starts?"This cancels the scheduled agreement.":"Earlier months and drafts stay unchanged."} Hotel operations will continue.</p>
@@ -148,7 +168,7 @@ function Editor({selection,close,save,api}) {
       </div>
       <div className="modal-footer">
         <Button kind="secondary" disabled={busy} onClick={close}>Cancel</Button>
-        <Button type="submit" disabled={busy || (needsQuote && (!quote || !!error))}>{busy?"Saving…":actions[op]}</Button>
+        <Button type="submit" disabled={busy || (op==="agreement" && (missing.length>0 || (form.coverage!=="hotel" && branches.length<2))) || (needsQuote && (!quote || !!error))}>{busy?"Saving…":actions[op]}</Button>
       </div>
     </form>
   </Modal>;
@@ -188,6 +208,7 @@ function HotelTerms({business,hotel,plans,edit,sales}) {
       <Button kind="secondary" onClick={()=>edit({op:"agreement",hotel,business,plans:choices,month:start})}>
         {live.length?"Schedule next term":"Assign plan"}
       </Button> : null}>
+    <div className="platform-line"><small>Billing managers · {business.members.filter(m=>m.hotel_id===hotel.id&&m.level==="manager").map(m=>m.name).join(", ")||"None assigned"}</small><Button kind="secondary" onClick={()=>edit({op:"billing-access",business,hotel})}>Billing access</Button></div>
     {!live.length && <div className="platform-line">No active or scheduled agreement.</div>}
     {terms.map(term=>{
       const pending=draftMonths(term,business.drafts);
@@ -195,32 +216,35 @@ function HotelTerms({business,hotel,plans,edit,sales}) {
       return <div key={term.id} className="platform-line">
         <div><strong>{term.plan} · {termsPrice(term)} / month</strong>
           <small>{termStatus(term)} · {term.starts===end(term)?term.starts:term.starts+" through "+shiftMonth(end(term),-1)}</small>
-          <small>Owner approval · {term.acceptance}</small>
+          <small>Owner approval · {term.acceptance} · {term.grace_days} grace days</small>
+          {term.group_id && <small>Shared fee · {business.agreements.filter(t=>t.group_id===term.group_id).map(t=>t.property_name).join(", ")}</small>}
           {renewalDue(term,terms) && <b>Ends this month · No follow-on agreement</b>}
         </div>
         {pending.length>0 && (variable(term) && !sales ? <small>Sales permission required for review</small> : <Button onClick={()=>edit({op:"subscription-draft",hotel,business,term,month:pending[0]})}>
           Review draft · {pending[0]}
         </Button>)}
+        {!term.group_id && !term.stopped_from && termStatus(term)==="Active" && firstStop<term.ends &&
+          <Button kind="secondary" onClick={()=>edit({op:"agreement",hotel,business,plans:choices,month:firstStop,replace:term})}>Change plan</Button>}
         {!term.stopped_from && firstStop<term.ends && <Button kind="secondary" onClick={()=>edit({op:"stop-agreement",hotel,business,term,month:firstStop})}>Stop agreement</Button>}
       </div>;
     })}
   </Panel>;
 }
 
-export function Subscriptions({api,version,refresh,onBack}) {
+export function Subscriptions({api,version,refresh,onBack,initialCode=""}) {
   const {data,loading,error}=useData(api,["subscriptions"],version);
   const {plans=[],businesses=[]}=data.subscriptions || {};
   const [tab,switchTab]=useState("Hotels");
-  const [query,search]=useState("");
+  const [query,search]=useState(initialCode);
   const [selection,edit]=useState(null);
   const [notice,setNotice]=useState("");
   const currencies=[...new Set(businesses.map(b=>b.currency))].sort();
   const hotels=businesses.flatMap(b=>b.hotels.map(h=>({hotel:h,business:b}))).filter(({hotel:h,business:b})=>
-    [h.name,h.code,b.name].some(s=>s.toLowerCase().includes(query.trim().toLowerCase())));
+    [h.name,h.code,b.name,b.code].some(s=>s.toLowerCase().includes(query.trim().toLowerCase())));
   const drafts=businesses.flatMap(b=>b.drafts.map(d=>({...d,tenant_id:b.id}))).sort((a,b)=>b.month.localeCompare(a.month));
   async function save(op,body) {
     await api(op,body);
-    setNotice({"agreement":"Agreement scheduled.","subscription-plan":"Plan saved. Choose a hotel to assign it.",
+    setNotice({"billing-access":"Billing access updated.","agreement":"Agreement scheduled.","subscription-plan":"Plan saved. Choose a hotel to assign it.",
       "stop-agreement":"Stop date saved.","subscription-draft":"Draft saved for review."}[op]);
     edit(null);
     if(op==="subscription-draft")switchTab("Drafts");
@@ -253,7 +277,7 @@ export function Subscriptions({api,version,refresh,onBack}) {
         ]}/>
       </Panel>}
       {selection?.recheck ? <Recheck row={selection.recheck} api={api} close={()=>edit(null)}/> :
-        selection && <Editor selection={selection} close={()=>edit(null)} save={save} api={api}/>}
+        selection?.op==="billing-access" ? <BillingAccess {...selection} close={()=>edit(null)} save={save}/> : selection && <Editor selection={selection} close={()=>edit(null)} save={save} api={api}/>}
     </>}
   </div>;
 }

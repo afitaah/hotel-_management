@@ -53,7 +53,7 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh,onSectio
     catch(err){fail(err.message);}
   }
   if(view==="Services")return <ModuleRegistry {...{api,version,open}} onBack={()=>navigate("Businesses")}/>;
-  if(view==="Subscriptions" && info.subscriptions)return <Subscriptions {...{api,version,refresh}} onBack={()=>navigate("Businesses")}/>;
+  if(view==="Subscriptions" && info.subscriptions)return <Subscriptions initialCode={query} {...{api,version,refresh}} onBack={()=>navigate("Businesses")}/>;
   if(view==="Invoices" && info.invoices)return <InvoiceBook {...{api,version}} onBack={()=>navigate("Businesses")}/>;
   if(view==="Revenue" && info.sales)return <Revenue {...{api,version,refresh}} zone={info.defaults.timezone} onBack={()=>navigate("Businesses")}/>;
   return <div className="platform-home">
@@ -125,9 +125,9 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh,onSectio
       <Button kind="secondary" onClick={()=>navigate("Developer tools")}>View test businesses</Button>
     </details>}
     {entry && <HotelAccess {...entry} close={()=>enter(null)} enter={onManageBusiness}/>}
-    {register && <Registration defaults={info.defaults} delegate={info.delegate} close={()=>show(false)} save={async form=>{
+    {register && <Registration billing={info.subscriptions} defaults={info.defaults} delegate={info.delegate} close={()=>show(false)} save={async form=>{
       const result=await save("tenants",form);
-      show(false);navigate("Businesses");mark(result.id);search(form.code);
+      show(false);navigate(form.setup_plan?"Subscriptions":"Businesses");mark(result.id);search(form.code);
     }}/>}
   </div>;
 }

@@ -96,7 +96,7 @@ type comparison struct {
 
 func calculate(ctx context.Context, tx pgx.Tx, tenant, hotel, agreement string, month time.Time) (calculation, error) {
 	var q calculation
-	err := tx.QueryRow(ctx, `SELECT p.amount::text,p.commission_rate::text
+	err := tx.QueryRow(ctx, `SELECT coalesce(a.fixed_share,p.amount)::text,p.commission_rate::text
  FROM hotel_agreements a JOIN subscription_plans p ON p.id=a.plan_id
  WHERE a.tenant_id=$1 AND a.hotel_id=$2 AND a.id=$3 AND a.starts<=$4::date
  AND $4::date<coalesce(a.stopped_from,a.ends) AND $4::date<date_trunc('month',now() AT TIME ZONE a.timezone)`, tenant, hotel, agreement, month).Scan(&q.Fixed, &q.Rate)

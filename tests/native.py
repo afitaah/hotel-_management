@@ -17,6 +17,8 @@ from subscription_checks import check_subscriptions
 
 def browser_roles(demo):
     demo.sql("""
+      INSERT INTO billing_access_events(tenant_id,hotel_id,user_id,level,reason)
+        SELECT tenant_id,hotel_id,user_id,'manager','Browser setup' FROM billing_members WHERE email='owner@demo.local';
       INSERT INTO invoice_settings(issuer,tax_percent,due_days,enabled) VALUES ('Test issuer',5,0,true);
       INSERT INTO invoice_pilots SELECT tenant_id,id,true FROM hotels WHERE code='JIG';
       WITH p AS (INSERT INTO subscription_plans(country,currency,name,amount,created_by)
@@ -190,12 +192,13 @@ def exercise(work, groups):
             # disposable cluster gets the explicit test operator grant.
             base = (ROOT / "db/01-schema.sql").read_text(encoding="utf8")
             seed = (ROOT / "db/02-demo.sql").read_text(encoding="utf8")
-            run(*sql, input=base.replace(r"\ir subscriptions.inc","").replace(r"\ir invoices.inc","").replace(r"\ir commission.inc","").replace(r"\ir reminders.inc","") +
+            run(*sql, input=base.replace(r"\ir subscriptions.inc","").replace(r"\ir invoices.inc","").replace(r"\ir commission.inc","").replace(r"\ir reminders.inc","").replace(r"\ir billing-access.inc","") +
                 seed.replace("('subscriptions.manage'),","").replace("('invoices.view'),('invoices.issue'),('invoices.collect'),('invoices.approve'),",""), text=True)
             run(*sql, "-1", "-v", "site=public", "-f", ROOT / "db/27-subscriptions.sql")
             run(*sql, "-1", "-v", "site=public", "-f", ROOT / "db/28-invoices.sql")
             run(*sql, "-1", "-v", "site=public", "-f", ROOT / "db/29-commission.sql")
             run(*sql, "-1", "-v", "site=public", "-f", ROOT / "db/30-reminders.sql")
+            run(*sql, "-1", "-v", "site=public", "-f", ROOT / "db/31-billing-access.sql")
             run(*sql, input="""DO $$ BEGIN
               IF EXISTS (SELECT FROM platform_capabilities WHERE capability='subscriptions.manage')
                 OR EXISTS (SELECT FROM hotel_agreements) OR EXISTS (SELECT FROM subscription_drafts)

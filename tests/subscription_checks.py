@@ -27,6 +27,38 @@ def check_subscriptions(demo):
     save("agreement", 409, **dict(terms, month="2000-01"))
     save("agreement", 400, **dict(terms, accepted=False))
     save("agreement", 409, **dict(terms, payer="Another business"))
+    def access(level, expected=200):
+        member = next(m for m in read()["businesses"][0]["members"]
+                      if m["email"]=="owner@demo.local" and m["hotel_id"]==hotel)
+        save("billing-access",expected,tenant_id=tenant,hotel_id=hotel,user_id=member["user_id"],
+             level=level,targets=[dict(hotel_id=hotel,revision=member["revision"])],
+             reason="Test branch access",confirmed=True)
+    contact=next(r for r in demo.call("hms/owner-terms",demo.owner,demo.jigjiga) if r["selected"])
+    payload=dict(email="billing@demo.local",revision=contact["revision"])
+    demo.call("hms/owner-contact",demo.owner,demo.jigjiga,payload)
+    demo.call("hms/owner-contact",demo.owner,demo.jigjiga,payload,expected=409)
+    access("hidden")
+    demo.call("hms/owner-terms",demo.owner,demo.jigjiga,expected=403)
+    demo.call("hms/owner-invoices",demo.owner,demo.jigjiga,expected=403)
+    assert len(demo.call("hms/owner-terms",demo.owner,demo.hotels["ADD"]))==1
+    access("view")
+    demo.call("hms/owner-contact",demo.owner,demo.jigjiga,payload,expected=403)
+    demo.call("hms/owner-dispute",demo.owner,demo.jigjiga,dict(kind="dispute"),expected=403)
+    save("agreement",409,**terms)
+    access("manager")
+    group = dict(terms,coverage="company",hotel_ids=[h["id"] for h in business["hotels"]],grace_days=7)
+    save("agreement",409,**dict(group,hotel_ids=[hotel,hotel]))
+    save("agreement",400,**dict(group,grace_days=91))
+    group_id=save("agreement",**group)["id"]
+    saved=read()["businesses"][0]["agreements"]
+    assert len(saved)==2 and sorted(t["amount"] for t in saved)==["625.37","625.38"]
+    assert len({t["group_id"] for t in saved})==1
+    access("hidden",409)
+    save("agreement",409,**terms)
+    stop=dict(tenant_id=tenant,hotel_id=hotel,month=terms["month"],agreement_id=group_id)
+    save("stop-agreement",409,**stop)
+    save("stop-agreement",group_id=saved[0]["group_id"],**stop)
+    assert all(a["stopped_from"]==a["starts"] for a in read()["businesses"][0]["agreements"])
     aid = save("agreement", **terms)["id"]
     save("agreement", 409, **terms)
     target = dict(tenant_id=tenant, hotel_id=hotel, agreement_id=aid)
@@ -55,6 +87,19 @@ def check_subscriptions(demo):
     demo.sql(f"UPDATE hotels SET active=true WHERE id='{hotel}'")
     check_invoices(demo, tenant, hotel)
     check_commission(demo,save,dict(terms,property_name="Renamed"))
+    save("agreement",**dict(group,coverage="selected",property_name="Renamed"))
+    demo.sql("UPDATE hotel_agreements SET starts='2024-06-01',ends='2024-07-01' WHERE coverage='selected'")
+    for term in read()["businesses"][0]["agreements"]:
+        if term["coverage"]=="selected":
+            save("subscription-draft",tenant_id=tenant,hotel_id=term["hotel_id"],agreement_id=term["id"],month="2024-06")
+    amounts=sorted(d["amount"] for d in read()["businesses"][0]["drafts"] if d["month"]=="2024-06")
+    assert amounts==["625.37","625.38"]
+    previous=save("agreement",**dict(terms,property_name="Renamed"))["id"]
+    demo.sql(f"UPDATE hotel_agreements SET starts=starts-interval '1 month' WHERE id='{previous}'")
+    save("agreement",409,**dict(terms,replace_id=previous,property_name="Renamed",plan_id=str(uuid4())))
+    assert next(t for t in read()["businesses"][0]["agreements"] if t["id"]==previous)["stopped_from"] is None
+    save("agreement",**dict(terms,replace_id=previous,property_name="Renamed"))
+    assert next(t for t in read()["businesses"][0]["agreements"] if t["id"]==previous)["stopped_from"]==terms["month"]
 
 
 def check_commission(demo,save,terms):

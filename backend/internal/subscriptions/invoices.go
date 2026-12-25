@@ -24,6 +24,7 @@ const Approve = "invoices.approve"
 
 // Reading the pilot as JSON keeps reminders off on sites awaiting migration 30.
 const reminderEligible = `b.number IS NOT NULL AND b.balance>0 AND NOT b.disputed AND b.due_date<=b.today+3
+ AND (b.today<=b.due_date OR b.today>b.due_date+(SELECT a.grace_days FROM subscription_drafts sd JOIN hotel_agreements a ON a.tenant_id=sd.tenant_id AND a.id=sd.agreement_id WHERE sd.tenant_id=b.tenant_id AND sd.id=b.id))
  AND EXISTS(SELECT FROM invoice_settings WHERE enabled)
  AND EXISTS(SELECT FROM invoice_pilots p JOIN tenants t ON t.id=p.tenant_id
  JOIN hotels h ON h.tenant_id=p.tenant_id AND h.id=p.hotel_id
@@ -40,7 +41,7 @@ const invoiceRows = `SELECT b.id,b.tenant_id,b.hotel_id,b.month,b.property_name,
   'rate',d.commission_rate::text,'base',d.room_sales::text,'commission',d.commission_amount::text,
   'fixed',(d.amount-d.commission_amount)::text,'nights',d.charged_nights,'days',d.daily_sales) END calculation,
  EXISTS(SELECT FROM invoice_pilots p WHERE p.tenant_id=b.tenant_id AND p.hotel_id=b.hotel_id) AS pilot,
- CASE WHEN ` + reminderEligible + ` THEN b.due_date-b.today END AS reminder_days,
+ CASE WHEN $4::boolean AND ` + reminderEligible + ` THEN b.due_date-b.today END AS reminder_days,
  b.subtotal::text,b.number::text,b.issuer,b.issued,b.tax_percent::text,b.tax::text,b.today,b.due_date,
  b.total::text,b.paid::text,b.credited::text,b.balance::text,b.version::text,b.disputed,
  CASE WHEN b.subtotal=0 THEN 'No fee' WHEN b.number IS NULL THEN 'Draft' WHEN b.balance=0 AND b.credited>0 THEN 'Settled'
@@ -68,30 +69,29 @@ func Settings(ctx context.Context, tx pgx.Tx) (json.RawMessage, error) {
 	return settings, err
 }
 
-func IsOwner(ctx context.Context, tx pgx.Tx, s access.Scope) (bool, error) {
-	if s.Mode != access.ModeMember || s.User.Platform {
-		return false, nil
-	}
-	var allowed bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM assignments a JOIN roles r ON r.id=a.role_id AND r.tenant_id=a.tenant_id
- JOIN tenants t ON t.id=a.tenant_id WHERE a.tenant_id=$1 AND a.user_id=$2 AND (a.hotel_id IS NULL OR a.hotel_id=$3)
- AND r.system_role AND r.code='HOTEL_OWNER' AND NOT t.smoke_test)
- AND to_regclass(format('%I.invoice_balances',current_schema())) IS NOT NULL`, s.Tenant, s.User.ID, s.Hotel).Scan(&allowed)
-	return allowed, err
-}
-
 func Owner(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
-	ok, err := IsOwner(ctx, tx, s)
+	if op == "owner-contact" || op == "owner-dispute" {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text,31))", s.Tenant); err != nil {
+			return nil, err
+		}
+	}
+	level, err := BillingLevel(ctx, tx, s)
 	if err != nil {
 		return nil, err
 	}
-	if !ok {
+	if level == "hidden" {
 		return nil, httpx.Denied()
 	}
-	if op == "owner-invoices" {
-		return database.List(ctx, tx, invoiceRows, s.Tenant, s.Hotel, true)
+	if op == "owner-terms" {
+		return database.List(ctx, tx, ownerTerms, s.Tenant, s.User.ID, s.Hotel)
 	}
-	if b.S("kind") != "dispute" {
+	if op == "owner-contact" && level == "manager" {
+		return updateContact(ctx, tx, s, b)
+	}
+	if op == "owner-invoices" {
+		return database.List(ctx, tx, invoiceRows, s.Tenant, s.Hotel, true, level == "manager")
+	}
+	if level != "manager" || b.S("kind") != "dispute" {
 		return nil, httpx.Denied()
 	}
 	return record(ctx, tx, s.Tenant, s.Hotel, s.User.ID, b, false)
@@ -114,6 +114,11 @@ func PostInvoice(ctx context.Context, tx pgx.Tx, user, country string, caps map[
 	}
 	if !ok {
 		return nil, httpx.Denied()
+	}
+	if b.S("kind") == "issue" {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text,31))", tenant); err != nil {
+			return nil, err
+		}
 	}
 	return record(ctx, tx, tenant, hotel, user, b, caps[access.CapHotelSalesView])
 }
@@ -164,6 +169,13 @@ func record(ctx context.Context, tx pgx.Tx, tenant, hotel, user string, b reques
 		}
 	}
 	if kind == "issue" {
+		var manager bool
+		if err = tx.QueryRow(ctx, "SELECT "+managerExists, tenant, hotel).Scan(&manager); err != nil {
+			return nil, err
+		}
+		if !manager {
+			return nil, httpx.Conflict("Assign a billing manager before issuing an invoice.")
+		}
 		if err = verifyDraft(ctx, tx, tenant, hotel, id, sales); err != nil {
 			return nil, err
 		}

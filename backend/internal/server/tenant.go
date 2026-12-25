@@ -23,7 +23,7 @@ func (a *Server) tenant(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	op := r.PathValue("op")
-	if op == "owner-invoices" || op == "owner-dispute" {
+	if op == "owner-contact" || op == "owner-terms" || op == "owner-invoices" || op == "owner-dispute" {
 		w.Header().Set("Cache-Control", "private, no-store")
 	}
 	event := audit.Event{Actor: u.ID, Action: op}
@@ -69,7 +69,7 @@ func (a *Server) tenant(w http.ResponseWriter, r *http.Request) {
 	idempotentRetry := (op == "rates-import-commit" || op == "extend-stay") && result["idempotent"] == true
 	// The invoice ledger records owner disputes atomically. Keep private dispute
 	// text and retry attempts out of the general staff activity feed.
-	if e == nil && r.Method == "POST" && !idempotentRetry && op != "owner-dispute" {
+	if e == nil && r.Method == "POST" && !idempotentRetry && op != "owner-dispute" && op != "owner-contact" {
 		event.Hotel = auditSubjectHotel(s.Hotel, op, v)
 		event.Target = auditTarget(ctx, tx, s.Tenant, event.Hotel, op, b, v)
 		if s.Mode == access.ModePlatformManagement {

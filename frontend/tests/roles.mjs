@@ -76,9 +76,15 @@ try {
               .slice(0,4).map(e=>e.className))]);
         }
         const screen = new URL(page.url()).pathname;
+        if(screen==="/dashboard" && role==="newOwner") assert.equal(await button("HotelHub invoices").count(),0);
         if(screen==="/dashboard" && role==="owner"){
           await page.getByText(/Review HotelHub invoices due within/).waitFor();
           await button("HotelHub invoices").click();
+          await page.getByRole("heading",{name:"My subscription"}).waitFor();
+          await page.getByText(/Billing contact ·/).click();
+          await page.getByLabel(/Billing email for/).fill("finance@demo.local");
+          await button("Save billing contact").click();
+          await page.getByText("Billing contact saved.").waitFor();
           await button("Reminders").click();
           await page.getByText("Due today",{exact:true}).waitFor();
           assert.equal(await button("Statements").count(),0);
@@ -210,8 +216,15 @@ try {
           await submit();
           await button("Hotels").click();
           await page.getByLabel("Find hotel or business").fill("Jigjiga");
+          await button("Billing access").click();
+          await dialog.getByLabel("Find a member").fill("owner@demo.local");
+          await dialog.getByText(/^Billing manager .*owner@demo\.local/).waitFor();
+          await page.keyboard.press("Escape");
           await button("Assign plan").click();
           await dialog.getByRole("radio",{name:/Starter/}).check();
+          await dialog.getByRole("radio",{name:"All active branches"}).check();
+          await dialog.getByText(/625.37/).waitFor();
+          await dialog.getByRole("radio",{name:"This hotel"}).check();
           await fill("Owner acceptance reference","Browser contract");
           await dialog.getByRole("checkbox").check();
           await submit();
@@ -239,7 +252,7 @@ try {
           await button("Register Business").click();
           await dialog.getByText(/Billing currency ETB/).waitFor();
           assert.doesNotMatch(await dialog.innerText(),/country|Somalia|Mogadishu|SOS/i);
-          await fill("Guest tax rate","0");
+          assert.equal(await dialog.getByLabel("Guest tax rate").count(),0);
           await fill("Company name","Browser Hotel Group");
           await fill("Business code","BROWSER01");
           await fill("First hotel name","Browser Inn");
@@ -247,6 +260,8 @@ try {
           await fill("Owner name","Browser Owner");
           await fill("Owner email",users.newOwner[0]);
           await fill("Temporary password",users.newOwner[1]);
+          await button("Continue").click();
+          await dialog.getByText("Hidden",{exact:true}).waitFor();
           await button("Continue").click();
           await submit();
           await page.getByText("Browser Hotel Group",{exact:true}).first().waitFor();

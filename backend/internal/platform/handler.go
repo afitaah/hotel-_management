@@ -99,11 +99,11 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 			e = err
 			break
 		}
-		items, err := tenantSummaries(c, x, country, true, subscriptions.InvoiceSummary, "", caps[access.CapHotelSalesView])
+		items, err := tenantSummaries(c, x, country, true, subscriptions.InvoiceSummary, "", caps[access.CapHotelSalesView], true)
 		e = err
 		v = map[string]any{"businesses": items, "settings": settings, "issue": caps[subscriptions.Issue],
 			"collect": caps[subscriptions.Collect], "approve": caps[subscriptions.Approve], "operator": u.ID}
-	case "GET:subscriptions", "POST:subscription-plan", "POST:agreement", "POST:stop-agreement", "POST:subscription-draft", "POST:subscription-quote":
+	case "GET:subscriptions", "POST:billing-access", "POST:subscription-plan", "POST:agreement", "POST:stop-agreement", "POST:subscription-draft", "POST:subscription-quote":
 		w.Header().Set("Cache-Control", "private, no-store")
 		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
 		if err != nil {
@@ -433,6 +433,15 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 			e = addOwnerTasks(c, x, caps, b, t, hotelID, id)
 		}
 		if e == nil {
+			level := b.S("billing_level")
+			if level != "" && level != "hidden" {
+				if !caps[access.CapSubscriptionsManage] || smoke || (level != "view" && level != "manager") || !b.B("confirm_billing") {
+					e = httpx.Denied()
+					break
+				}
+				_, e = x.Exec(c, `INSERT INTO billing_access_events(tenant_id,hotel_id,user_id,level,actor,reason)
+                VALUES($1,$2,$3,$4,$5,'Confirmed during registration')`, t, hotelID, id, level, u.ID)
+			}
 			v = map[string]any{"ok": true, "id": t, "hotel_id": hotelID}
 		}
 		if e == nil {

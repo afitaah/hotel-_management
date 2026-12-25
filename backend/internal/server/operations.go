@@ -37,6 +37,8 @@ type endpoint struct {
 }
 
 var endpoints = map[string]endpoint{
+	"POST:owner-contact": {permission: "dashboard.view", run: subscriptions.Owner},
+	"GET:owner-terms":    {permission: "dashboard.view", run: subscriptions.Owner},
 	"GET:owner-invoices": {permission: "dashboard.view", run: subscriptions.Owner},
 	"POST:owner-dispute": {permission: "dashboard.view", run: subscriptions.Owner},
 	"GET:context":        {run: navigation.GetContext},

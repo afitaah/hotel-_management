@@ -25,10 +25,11 @@ func GetContext(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 	if e != nil {
 		return nil, e
 	}
-	owner, e := subscriptions.IsOwner(c, x, s)
+	level, e := subscriptions.BillingLevel(c, x, s)
 	out := map[string]any{"menus": filtered, "permissions": s.Perm, "info": info, "mode": s.Mode}
-	out["owner_invoices"] = owner
-	if e == nil && owner && s.Perm["dashboard.view"] {
+	out["owner_invoices"] = level != "hidden"
+	out["billing_level"] = level
+	if e == nil && level == "manager" {
 		var count int
 		e = x.QueryRow(c, subscriptions.OwnerReminderCount, t, h).Scan(&count)
 		out["invoice_reminders"] = count

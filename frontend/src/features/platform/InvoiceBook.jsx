@@ -3,6 +3,7 @@ import {Button,Metric,Modal,PageHead,Panel,Table} from "../../shared/ui";
 import {useData} from "../../shared/useData";
 import {nextDate,pretty} from "../../shared/format";
 import "./platform.css";
+import {MyTerms} from "./BillingAccess";
 import {cents,decimal,reminder,Statements,ReceiptCheck} from "./BillingReview";
 
 const labels={
@@ -118,7 +119,7 @@ function Details({row,rights,owner,close,save}){
             <Button kind="secondary" onClick={()=>download(row)}>Download statement</Button>
             {enabled && rights.collect && due && !row.disputed && button("payment")}
             {enabled && rights.issue && due && button("credit_request")}
-            {(owner || enabled && rights.issue) && !row.disputed && button("dispute")}
+            {(rights.manager || enabled && rights.issue) && !row.disputed && button("dispute")}
             {enabled && rights.issue && row.disputed && button("resolve")}
           </div>
           {row.disputed && <p role="status">Disputed · Collection paused</p>}
@@ -138,7 +139,7 @@ function Details({row,rights,owner,close,save}){
   </Modal>;
 }
 
-export function InvoiceBook({api,version,owner=false,onBack}){
+export function InvoiceBook({api,version,owner=false,manager=false,onBack}){
   const [revision,refresh]=useState(0);
   const [selected,select]=useState(null);
   const [query,search]=useState("");
@@ -146,8 +147,8 @@ export function InvoiceBook({api,version,owner=false,onBack}){
   const [tab,show]=useState("Invoices");
   const [notice,message]=useState("");
   const op=owner?"owner-invoices":"invoices";
-  const {data,error,loading}=useData(api,[op],version+"-"+revision);
-  const rights=owner?{}:data[op]||{};
+  const {data,error,loading}=useData(api,owner?[op,"owner-terms"]:[op],version+"-"+revision);
+  const rights=owner?{manager}:data[op]||{};
   const rows=owner?data[op]||[]:rights.businesses?.flat()||[];
   const cash=tab==="Receipts";
   const filtered=rows.filter(r=>[r.property_name,r.payer,r.number].some(v=>v?.toLowerCase().includes(query.trim().toLowerCase())));
@@ -164,7 +165,7 @@ export function InvoiceBook({api,version,owner=false,onBack}){
       description="Hotel software fees and payments. Guest accounts are separate."
       action={<Button kind="secondary" onClick={onBack}>{owner?"Back to overview":"Back to businesses"}</Button>}/>
     <div className="team-tools">
-      <div className="tabs">{["Invoices","Receipts","Disputes","Reminders",...(owner?[]:["Statements"])].map(name=>
+      <div className="tabs">{["Invoices","Receipts","Disputes",...(!owner||manager?["Reminders"]:[]),...(owner?[]:["Statements"])].map(name=>
         <button key={name} aria-pressed={tab===name} className={tab===name?"active":""} onClick={()=>show(name)}>{name}</button>)}</div>
       <label>{cash?"Receipt month":"Service month"}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label>
       <input type="search" aria-label="Search invoices" placeholder="Hotel, payer or invoice number" value={query} onChange={e=>search(e.target.value)}/>
@@ -172,6 +173,7 @@ export function InvoiceBook({api,version,owner=false,onBack}){
     </div>
     {notice && <p className="notice" role="status">{notice}</p>}
     {loading ? <div className="loading-line"/> : error ? <p role="alert" className="error">{error}</p> : <>
+      {owner && tab==="Invoices" && <MyTerms api={api} refresh={()=>{message("Billing contact saved.");refresh(n=>n+1);}} rows={data["owner-terms"]||[]}/>}
       {!owner && !rights.settings && <p className="notice">Billing is disabled. You can review existing records.</p>}
       {tab==="Reminders" && <p>In-app reminders start three days before payment is due. Disputed invoices are paused.</p>}
       {tab==="Statements" ? <Statements rows={visible} review={select}/> : !visible.length ?
