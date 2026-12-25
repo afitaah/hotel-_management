@@ -40,7 +40,7 @@ func GetSettings(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 	if e := add("menu_icons", sqlMenuIcons, canManageMenus); e != nil {
 		return nil, e
 	}
-	if e := add("roles", sqlGetSettingsSelect3, legacyAdmin || access.Has(s, "roles.view") || access.Has(s, "roles.create") || access.Has(s, "roles.update"), t); e != nil {
+	if e := add("roles", sqlGetSettingsSelect3, legacyAdmin || access.Has(s, "roles.view") || access.Has(s, "roles.create") || access.Has(s, "roles.update"), t, s.Hotel); e != nil {
 		return nil, e
 	}
 	canChangeMemberStatus := access.PermissionTenantWide(s, "members.deactivate")
@@ -48,6 +48,7 @@ func GetSettings(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 		return nil, e
 	}
 	canAssignments := legacyAdmin || access.Has(s, "members.view") || access.Has(s, "roles.assign") || access.Has(s, "roles.revoke")
+	out["can_view_assignments"] = canAssignments
 	wideAssignments := legacyAdmin || access.PermissionTenantWide(s, "roles.assign") || access.PermissionTenantWide(s, "roles.revoke") || access.PermissionTenantWide(s, "members.view")
 	if wideAssignments {
 		if e := add("assignments", sqlGetSettingsSelect5, canAssignments, t); e != nil {

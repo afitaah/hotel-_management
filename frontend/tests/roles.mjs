@@ -112,13 +112,14 @@ try {
         }
         if (screen === "/settings" && role === "owner") {
           await page.setViewportSize({width:700,height:640});
-          await button("Roles").click();
+          await button("Roles & access").click();
           await button("Create role").click();
           await fill("Role title","Lobby viewer");
           await fill("Find permissions","dashboard");
           await dialog.getByLabel("View dashboard").check();
           await submit();
-          await page.getByText("Lobby viewer",{exact:true}).waitFor();
+          await button("Find role").click();
+          await page.locator(".rb-list").getByText("Lobby viewer",{exact:true}).waitFor();
           await button("Team").click();
           await button("Add member").click();
           await fill("Full name","Test employee");
@@ -154,6 +155,24 @@ try {
           await button("Back to team").click();
           await button("No role").click();
           await page.getByText("Test employee",{exact:true}).waitFor();
+          await button("Roles & access").click();
+          await button("Find role").click();
+          await page.locator(".rb-list button").filter({hasText:"Protected"}).first().click();
+          assert.equal(await page.locator(".rb-content input[type=checkbox]:enabled").count(),0);
+          await button("Find role").click();
+          await page.getByLabel("Search roles").fill("Lobby viewer");
+          await page.locator(".rb-list button").click();
+          await button("Add people").click();
+          await page.getByLabel("Search team").fill("employee@demo.local");
+          await page.locator(".rb-content input[type=checkbox]").check();
+          await button("Page access").click();
+          await page.getByLabel("Room board",{exact:true}).check();
+          await button("Review changes").click();
+          await dialog.getByText(/employee@demo.local/).waitFor();
+          await dialog.getByRole("button",{name:"Save changes"}).click();
+          await dialog.waitFor({state:"hidden"});
+          await page.locator(".rb-content").getByText("Test employee",{exact:true}).waitFor();
+          console.log("PASS branch role and page access saved together");
           await page.setViewportSize({width:1366,height:800});
           console.log("PASS role creation, team search, hotel scope, duplicate prevention, preview and removal");
         }
@@ -298,6 +317,14 @@ try {
           await button("Activity history").click();
           await page.getByText("management.enter",{exact:true}).waitFor();
           await page.getByText("management.exit",{exact:true}).waitFor();
+          await button("Add branch").click();
+          await fill("Branch name","Browser East");
+          await fill("Branch code","main");
+          assert(await dialog.getByRole("button",{name:"Add branch"}).isDisabled());
+          await fill("Branch code","east");
+          await submit();
+          await page.getByText("Browser East",{exact:true}).waitFor();
+          await page.getByText(/Branch added/).waitFor();
           await page.setViewportSize({width:1366,height:800});
           console.log("PASS platform services, guided registration, hotel selection, reason, exit and history");
         }
@@ -327,6 +354,13 @@ try {
         if (screen === "/rooms" && role === "newOwner") {
           await page.getByRole("heading",{name:"403",exact:true}).waitFor();
           assert.equal(await button("Add room").count(),0);
+          const hotel = page.getByLabel("Hotel",{exact:true});
+          await hotel.selectOption({label:"Browser East"});
+          await page.getByText(/No room types yet/).first().waitFor();
+          assert.equal(await page.getByRole("heading",{name:"403",exact:true}).count(),0);
+          await hotel.selectOption({label:"Browser Inn"});
+          await page.getByRole("heading",{name:"403",exact:true}).waitFor();
+          console.log("PASS owner default branch and room isolation");
         }
         if (screen === "/rooms" && role === "owner") {
           await button("Room type").click();

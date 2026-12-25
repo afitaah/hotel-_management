@@ -62,59 +62,55 @@
   position:relative;
   display:flex;
   align-items:center;
+  gap:9px;
   min-width:0;
+  max-width:clamp(165px,22vw,310px);
+  min-height:40px;
+  padding:4px 12px 4px 5px;
+  border:1px solid transparent;
+  border-radius:11px;
+  background:var(--teal-soft);
   color:var(--teal);
-}
-.hotel-emblem, .hotel-caption, .hotel-switch > svg {
-  position:absolute;
-  pointer-events:none;
-  z-index:1;
 }
 .hotel-emblem {
   display:grid;
   place-items:center;
-  left:7px;
-  width:32px;
-  height:32px;
-  border-radius:9px;
-  background:var(--teal-soft);
+  flex:0 0 30px;
+  height:30px;
 }
-.hotel-caption {
-  left:49px;
-  top:6px;
-  font-size:10px;
-  line-height:13px;
-  color:var(--teal);
-  font-weight:650;
-  letter-spacing:.6px;
-  text-transform:uppercase;
-  white-space:nowrap;
-}
-.hotel-switch > svg { right:12px; transform:rotate(90deg); }
-.app .hotel-switch select {
-  appearance:none;
-  width:100%;
-  max-width:280px;
-  text-overflow:ellipsis;
-  background:var(--surface-card);
+.hotel-name {
   color:var(--ink);
-  border:1px solid var(--line);
-  border-radius:13px;
   font-size:14px;
   font-weight:650;
-  height:48px;
-  padding:14px 36px 0 49px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.hotel-switch > svg { flex:none; transform:rotate(90deg); margin-left:auto; }
+.hotel-switch:has(select) { border-color:var(--line); min-width:min(155px,20vw); }
+.hotel-switch:has(select):hover { border-color:var(--teal); }
+.hotel-switch:has(select:focus-visible) { outline:2px solid var(--teal); outline-offset:3px; }
+/* Keep native keyboard and mobile selection while sizing to the active name. */
+.app .hotel-switch select {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  max-width:none;
+  opacity:0;
   cursor:pointer;
-  box-shadow:0 2px 4px #102d3407;
 }
-.app .hotel-switch select:hover { border-color:var(--teal); }
-.hotel-switch select:focus:not(:focus-visible) { outline:none; box-shadow:none; }
 .app:not(.platform-shell) .top-actions > .icon-btn {
-  background:var(--surface);
-  border-color:transparent;
-  border-radius:22px;
+  background:transparent;
+  border:1px solid var(--line);
+  border-radius:10px;
   color:var(--ink);
+  flex:none;
+  width:40px;
+  height:40px;
+  padding:0;
 }
+.app:not(.platform-shell) .top-actions > .icon-btn span { display:none; }
 .app:not(.platform-shell) .top-actions > .icon-btn:hover { background:var(--teal-soft); color:var(--teal); }
 .app:not(.platform-shell) .account-trigger .account-avatar {
   color:white;
@@ -131,25 +127,10 @@
   .app:not(.platform-shell) .account-trigger svg { display:block; margin:0; }
   .app:not(.platform-shell) .account-trigger { gap:7px; }
 }
-@media(max-width:720px) {
-  .hotel-switch .hotel-emblem { display:none; }
-  .app .hotel-switch select { padding-left:11px; padding-right:26px; }
-  .hotel-switch .hotel-caption { left:11px; }
-  .hotel-switch > svg { right:7px; }
-}
 .app .top-left, .app .workspace-path, .app .top-actions { min-width:0; }
 .app .workspace-path b { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-@media(max-width:1250px) {
-  .app:not(.platform-shell) .top-actions .icon-btn { width:38px; flex-shrink:0; padding:0; }
-  .app:not(.platform-shell) .top-actions .icon-btn span { display:none; }
-}
 @media(max-width:620px) {
-  .app .hotel-switch select { max-width:none; }
+  .topbar .hotel-switch, .topbar .hotel-switch:has(select) { max-width:none; min-width:0; min-height:44px; }
+  .topbar .top-actions > select + .hotel-switch { padding-left:10px; gap:5px; }
+  .topbar .top-actions > select + .hotel-switch .hotel-emblem { display:none; }
 }
-@media(max-width:620px) {
-  .top-actions:not(:has(> select)) .hotel-switch .hotel-emblem { display:grid; }
-  .top-actions:not(:has(> select)) .hotel-caption { left:49px; }
-  .app .top-actions:not(:has(> select)) .hotel-switch select { padding-left:49px; }
-}
-.top-actions > select + .hotel-switch .hotel-caption { display:none; }
-.app .top-actions > select + .hotel-switch select { padding-top:0; }

@@ -1,0 +1,27 @@
+.role-board {display:grid;grid-template-columns:minmax(190px,25%) minmax(0,1fr);gap:16px;align-items:start}
+.role-board>aside,.rb-content {padding:16px}
+.role-board>aside {background:var(--surface-card);border:1px solid var(--line);border-radius:14px}
+.role-board .panel-head,.role-board .tabs {flex-wrap:wrap}
+.role-board input[type=search] {width:100%;min-width:0;padding:11px 10px;margin:12px 0;border:1px solid var(--line);border-radius:9px}
+.rb-list {max-height:52vh;overflow:auto;padding:3px}
+.rb-list button,.rb-row {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rb-list button {padding:12px;width:100%;border-radius:9px;color:var(--ink);background:none;border:none;text-align:left;font-weight:600;overflow-wrap:anywhere}
+.rb-list button:hover,.rb-list button[aria-pressed=true] {background:var(--teal-soft);color:var(--teal)}
+.rb-create:not(:empty) {margin-top:14px}
+.rb-content label {display:flex;align-items:center;gap:12px;min-height:47px;border-top:1px solid var(--line);padding:10px 4px;cursor:pointer;overflow-wrap:anywhere}
+.rb-content label:has(:disabled) {cursor:default}
+.rb-content label strong {margin-left:auto;color:var(--teal)}
+.rb-content input[type=checkbox] {width:18px;height:18px;accent-color:var(--teal);flex:none}
+.role-board small {display:block;color:var(--muted);font-size:12px}
+.rb-row {flex-wrap:wrap;margin:10px 0}
+.rb-footer {padding-top:15px;border-top:1px solid var(--line)}
+.rb-footer b {margin-right:auto}
+.rb-mobile {display:none}
+@media(max-width:800px){
+ .role-board {display:block}
+ .rb-mobile {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+ .role-board>aside:not(.rb-open),.rb-create {display:none}
+ .role-board>aside {margin-bottom:14px}
+ .rb-list {max-height:240px}
+ .rb-content {padding:12px}
+}

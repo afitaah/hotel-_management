@@ -23,6 +23,10 @@ import { ManagementBar } from "../features/platform/HotelAccess";
 import { Platform } from "../features/platform/Platform";
 import { Workspace } from "./Workspace";
 
+// The API returns only authorized hotels, sorted by name. Adding a branch
+// should not change the default for an owner with access to the original one.
+const defaultHotel = tenant => tenant.hotels.find(h => h.code === "MAIN") || tenant.hotels[0];
+
 export function App() {
   const [session, setSession] = useState(() => loadSession());
   const [work, setWork] = useState(null);
@@ -112,7 +116,7 @@ export function App() {
     );
     const firstTenant = w.tenants.find((tenant) => tenant.hotels.length);
     const defaultScope = firstTenant
-      ? { tenant: firstTenant.id, hotel: firstTenant.hotels[0].id }
+      ? { tenant: firstTenant.id, hotel: defaultHotel(firstTenant).id }
       : null;
     const nextScope = hasSavedWorkspace ? saved : defaultScope;
 
@@ -714,7 +718,7 @@ export function App() {
                   value={scope?.tenant || ""}
                   onChange={(e) => {
                     const t = work.tenants.find((t) => t.id === e.target.value);
-                    choose(t.id, t.hotels[0].id);
+                    choose(t.id, defaultHotel(t).id);
                   }}
                 >
                   {work.tenants
@@ -729,19 +733,20 @@ export function App() {
             {!platformView && !managementMode && tenant && (
               <div className="hotel-switch" title={hotelName}>
                 <span className="hotel-emblem" aria-hidden="true"><Icon name="hotel" size={19} /></span>
-                <span className="hotel-caption" aria-hidden="true">Current hotel</span>
-                <select
-                  aria-label="Hotel"
-                  value={scope.hotel}
-                  onChange={(e) => choose(scope.tenant, e.target.value)}
-                >
-                  {tenant.hotels.map((h) => (
-                    <option key={h.id} value={h.id}>
-                      {h.name}
-                    </option>
-                  ))}
-                </select>
-                <Icon name="arrow" size={15} />
+                <span className="hotel-name" aria-hidden={tenant.hotels.length > 1}>{hotelName}</span>
+                {tenant.hotels.length > 1 && <>
+                  <Icon name="arrow" size={15} />
+                  <select
+                    aria-label="Hotel"
+                    title={`Switch hotel · ${hotelName}`}
+                    value={scope.hotel}
+                    onChange={(e) => choose(scope.tenant, e.target.value)}
+                  >
+                    {tenant.hotels.map((h) => (
+                      <option key={h.id} value={h.id}>{h.name}</option>
+                    ))}
+                  </select>
+                </>}
               </div>
             )}
             <button

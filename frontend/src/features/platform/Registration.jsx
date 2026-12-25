@@ -45,6 +45,7 @@ export function Registration({defaults,delegate,billing, close, save}) {
           {input("code","Business code","text",{onChange:e=>set({...form,code:e.target.value.toUpperCase(),manual:true}),pattern:"[a-zA-Z0-9_\\-]+",placeholder:"Example ROYAL",title:"Use letters, numbers, underscores or hyphens."})}
           <label className="check-label"><input type="checkbox" checked={!!form.same} onChange={e=>set({...form,same:e.target.checked,hotel_name:e.target.checked?form.tenant_name:""})}/>Use the same name for this hotel</label>
           {input("hotel_name","First hotel name","text",{readOnly:!!form.same})}
+          <small>Register the company once. For more locations, choose Add branch on its business card.</small>
           <small>Billing currency {defaults?.currency} / Local time {defaults?.timezone}</small>
           <small>Guest tax starts at 0%. Review it in hotel Settings → Hotels before posting charges.</small>
         </>}

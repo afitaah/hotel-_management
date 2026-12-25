@@ -236,6 +236,19 @@ test("room calendar and departure actions", async (t) => {
     assert.deepEqual(settingsTabs(code => code === "hotels.view"), ["Hotels","Security"]);
     assert.deepEqual(settingsTabs(code => code === "modules.view"), ["Modules","Security"]);
     assert.equal(settingsTabs(() => true).length, 6);
+    assert.equal(settingsTabs(() => true)[0],"Roles");
+  });
+  const {branchIndex}=await server.ssrLoadModule("/src/features/administration/RoleAccess.jsx");
+  await t.test("role lists preserve company ownership and show only the current branch's staff",()=>{
+    const roster=Array.from({length:500},(_,i)=>({role_id:"manager",user_id:String(i),hotel_id:i%2?"b":"a"}));
+    const {byRole,byMember}=branchIndex([...roster,{role_id:"owner",user_id:"0",hotel_id:null}],"a");
+    assert.equal(byRole.get("manager").size,250);
+    assert.deepEqual(byMember.get("0").map(a=>a.role_id),["manager","owner"]);
+    assert.equal(byMember.has("1"),false);
+    const wide={role_id:"manager",user_id:"0",hotel_id:null};
+    for(const links of [[wide,roster[0]],[roster[0],wide]]){
+      assert.equal(branchIndex(links,"a").byRole.get("manager").get("0"),wide);
+    }
   });
   const { assignmentProblem } = await server.ssrLoadModule("/src/features/administration/RoleTools.jsx");
   await t.test("role assignment requires a scope, confirms all hotels and prevents duplicate coverage", () => {

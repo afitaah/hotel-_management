@@ -2,15 +2,17 @@
 
 ## 1. Diiwaangelinta hotelka
 
-Lacagta iyo aagga saacadda si toos ah ayaa loo dejiyey. Geli boqolkiiba canshuurta hotelka. Haddii canshuur jirin, geli 0.
+Lacagta iyo aagga saacadda si toos ah ayaa loo dejiyey. Canshuurta martida ee hotelka koowaad waxay ka bilaabataa 0%. Ka hubi **Settings → Hotels** ka hor intaadan martida lacag ku dallacin.
 
-1. **Register Business** ka geli shirkadda, koodhka, hotelka koowaad iyo canshuurta. Hubi lacagta iyo aagga saacadda. Haddii shirkaddu hore u jirto, hotel cusub ka samee **Settings → Hotels → Add hotel**.
+1. Shirkad cusub hal mar ka diiwaangeli **Register Business**. Haddii shirkaddu hore u jirto, ka raadi bogga **Platform**, kadib dooro **Add branch**. Geli magaca laanta, koodh u gaar ah iyo canshuurta martida. Milkiilaha shirkaddu wuu arki karaa laanta cusub. Hubi heshiiska laanta adigoo furaya **Subscriptions**.
 2. Geli xogta milkiilaha. **Monitoring** wuxuu siinayaa awood uu xogta ku arko. Haddii aad fasax u leedahay, **Managing** ama **Custom** ayaa ku daraya hawlo uu ka qaban karo hotelka koowaad. Hubi oggolaanshaha ka hor kaydinta.
 3. Ka dooro hotelka **Continue setup** ama **Manage**. Dooro sababta sida **Initial setup**, kadibna riix **Enter hotel**. Qoraal waa khasab keliya markaad doorato **Other**. Guji **Exit hotel** markaad dhammayso.
-4. Ka eeg **Administration → Modules** adeegyada shaqaynaya. **Roles** ka hubi waxa qofka loo oggolaanayo. Haddii shaqadu hore u jirto, isla doorkaas isticmaal.
+4. Ka eeg **Administration → Modules** adeegyada shaqaynaya. **Roles & access** ka hubi waxa qofka loo oggolaanayo. Haddii shaqadu hore u jirto, isla doorkaas isticmaal.
 5. **Team → Add member** ku dar qofka. Haddii uu hore u lahaa akoon, raadi magaciisa ama emailkiisa oo dooro **Manage access**.
-6. **Assign role** ka dooro shaqada iyo hotelka. Hubi magaca, emailka iyo hotelka ka hor kaydinta. **All hotels** wuxuu u baahan yahay xaqiijin dheeraad ah.
+6. Hubi magaca laanta kore. Fur **Roles & access**, dooro doorka, kadib riix **Add people**. Raadi oo calaamadee shaqaalaha. Xulashadu way kuu sii jiraysaa markaad bogga beddesho. Ka eeg **Page access** bogagga doorku geli karo. Hubi **Review changes** ka hor **Save changes**.
 7. **What this person can do** ka hubi hawlaha uu qofku ka qaban karo hotelka la doortay. **Revoke** wuxuu ka saarayaa hal xil. **Deactivate** wuxuu joojinayaa gelitaanka shirkadda oo dhan.
+
+**Owner iyo Manager** waa laba door oo qof isku mar yeelan karo. Owner waa door la ilaaliyo. Milkiilaha shirkaddu wuxuu la socon karaa laamaha oo dhan. Manager wuxuu ka shaqeeyaa laamaha loo xilsaaray. Haddii dhowr laamood ay wadaagaan door, isbeddelka **Advanced edit** wuxuu saameyn karaa dhammaantood. Samee door gaar ah haddii aad rabto inaad hal laan keliya beddesho.
 
 ## 2. Dejinta qolalka
 

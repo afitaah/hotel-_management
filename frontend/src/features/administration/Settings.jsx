@@ -9,7 +9,8 @@ import {
   fields,
 } from "../../shared/ui";
 import { AccountSecurity } from "../auth/AccountSecurity";
-import { PermissionEditor, RoleSummary } from "./RoleTools";
+import { PermissionEditor } from "./RoleTools";
+import { RoleAccess } from "./RoleAccess";
 import { UserAccess } from "./UserAccess";
 
 function MenuTranslations({ entries, onChange }) {
@@ -46,8 +47,8 @@ function MenuTranslations({ entries, onChange }) {
 
 export function settingsTabs(has) {
   const sections = {
-    Team: ["members.view", "members.create", "roles.assign", "roles.revoke"],
     Roles: ["roles.view", "roles.create", "roles.update"],
+    Team: ["members.view", "members.create", "roles.assign", "roles.revoke"],
     Hotels: ["hotels.view", "hotels.create", "hotels.update"],
     Modules: ["modules.view", "modules.manage"],
     Menus: ["menus.view", "menus.manage"],
@@ -61,6 +62,8 @@ export function Settings({
   config,
   open,
   action,
+  mutate,
+  loading,
   ask,
   session,
   has,
@@ -69,7 +72,7 @@ export function Settings({
   version,
 }) {
   const tabs = settingsTabs(has);
-  const [roleSearch, setRoleSearch] = useState("");
+  const [dirty,setDirty]=useState(false);
   const [selectedTab, setTab] = useState("");
   const tab = tabs.includes(selectedTab) ? selectedTab : tabs[0];
   const d = config || {};
@@ -81,12 +84,13 @@ export function Settings({
   const editRole = (r) =>
     open(
       r ? "Edit role" : "Create role",
-      r ? "Changes affect everyone assigned this role. Review the selected permissions before saving." : "Name the role and select at least one permission. Assign it from Team.",
+      r ? "Changes affect everyone assigned this role across all branches. Review the selected permissions before saving." : "Name the role and select its permissions. Use Add people to assign it.",
       fields(["title", "Role title"]),
       {
         id: r?.id || "",
         title: r?.title || "",
         permissions: r?.permissions || [],
+        ...(r && {expected_title:r.title,expected_permissions:r.permissions}),
         _block_submit: !r?.permissions?.length,
       },
       "role",
@@ -106,10 +110,14 @@ export function Settings({
           <button
             key={t}
             aria-pressed={tab === t}
-            onClick={() => setTab(t)}
+            onClick={() => {
+              if(t===tab || (dirty && !window.confirm("Discard pending role changes?")))return;
+              setDirty(false);
+              setTab(t);
+            }}
             className={tab === t ? "active" : ""}
           >
-            {t}
+            {t==="Roles"?"Roles & access":t}
           </button>
         ))}
       </div>
@@ -290,45 +298,8 @@ export function Settings({
           />
         </Panel>
       )}
-      {tab === "Roles" && (
-        <Panel
-          title="Role definitions"
-          subtitle="A role groups permissions for a job. Choose a person in Team to assign one."
-          action={
-            has("roles.create") && (
-              <Button icon="plus" onClick={() => editRole(null)}>
-                Create role
-              </Button>
-            )
-          }
-        >
-          <div className="team-tools">
-            <input type="search" aria-label="Search roles" placeholder="Search roles" value={roleSearch}
-              onChange={e=>setRoleSearch(e.target.value)} />
-          </div>
-          <Table compact
-            rows={roles.filter(r=>r.title.toLowerCase().includes(roleSearch.trim().toLowerCase()))}
-            columns={[
-              ["Role", (r) => <b>{r.title}</b>],
-              ["Permissions", (r) => <RoleSummary role={r} permissions={permissions} />],
-              ["Type", (r) => (r.system_role ? "Protected" : "Custom")],
-              [
-                "Action",
-                (r) =>
-                  !r.system_role ? (
-                    has("roles.update") && (
-                      <Button kind="secondary" onClick={() => editRole(r)}>
-                        Edit
-                      </Button>
-                    )
-                  ) : (
-                    "Protected"
-                  ),
-              ],
-            ]}
-          />
-        </Panel>
-      )}
+      {tab === "Roles" && <RoleAccess config={d} hotel={context.info.hotel_id} hotelName={context.info.hotel}
+        {...{has,mutate,editRole,loading,dirty,setDirty}}/>}
       {tab === "Hotels" && (
         <Panel
           title="Hotel properties"

@@ -1690,6 +1690,37 @@ def countries(demo, country="ET"):
     assert find_row(call("platform/overview",admin)["businesses"],"id",scope[0])["active"]
 
 
+def branch_roles(demo):
+    tenant, hotel = demo.jigjiga
+    manage = demo.manage_access
+    first, _ = demo.member("batch-one", "One")
+    second, _ = demo.member("batch-two", "Two")
+    role_id = demo.role("Branch reception", "dashboard.view")
+    settings = manage("settings", None)
+    role = find_row(settings["roles"], "id", role_id)
+    assert settings["can_view_assignments"] and not role["shared"]
+    batch = dict(hotel_id=hotel, role_id=role_id, title=role["title"],
+                 expected_permissions=role["permissions"], expected_assignments=[],
+                 add=[first, second], allow=["rooms.view"])
+    manage("role-access", dict(batch, allow=["audit.view"]), expected=400)
+    manage("role-access", dict(batch, hotel_id=demo.hotels["ADD"][1]), expected=403)
+    manage("role-access", batch)
+    manage("role-access", batch, expected=409)
+    manage("role", dict(id=role_id, title=role["title"], expected_title=role["title"],
+                        permissions=["dashboard.view"], expected_permissions=role["permissions"]), expected=409)
+    saved = manage("settings", None)
+    assert set(find_row(saved["roles"], "id", role_id)["permissions"]) == {"dashboard.view", "rooms.view"}
+    links = [a for a in saved["assignments"] if a["role_id"] == role_id]
+    assert {a["user_id"] for a in links} == {first, second}
+    assert all(a["hotel_id"] == hotel for a in links)
+    payload = dict(tenant_id=tenant, code="BR"+demo.tag, name="New branch", tax_rate="5")
+    created = demo.call("platform/branches", demo.platform, payload=payload)
+    demo.call("platform/branches", demo.platform, payload=payload, expected=409)
+    company = find_row(demo.call("platform/overview", demo.platform)["businesses"], "id", tenant)
+    branch = find_row(company["hotels"], "id", created["hotel_id"])
+    assert not branch["rooms"] and branch["active"]
+
+
 GROUPS = {
     "countries": countries,
     "operational-dates": operational_dates,
@@ -1704,6 +1735,7 @@ GROUPS = {
     "ledger": ledger,
     "long-stay": long_stay,
     "extensions": extensions,
+    "branch-roles": branch_roles,
 }
 
 

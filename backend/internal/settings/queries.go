@@ -11,9 +11,13 @@ ORDER BY m.core DESC,m.title`
 
 const sqlMenuIcons = `SELECT DISTINCT icon FROM menus WHERE icon<>'' ORDER BY icon`
 
-const sqlGetSettingsSelect3 = `SELECT r.id,r.title,r.system_role,r.code,r.template_code,coalesce(jsonb_agg(rp.permission_code) FILTER(WHERE rp.permission_code IS NOT NULL),'[]') permissions FROM roles r LEFT JOIN role_permissions rp ON rp.role_id=r.id AND rp.tenant_id=r.tenant_id WHERE r.tenant_id=$1 GROUP BY r.id ORDER BY r.title`
+const sqlGetSettingsSelect3 = `SELECT r.id,r.title,r.system_role,r.code,r.template_code,
+ EXISTS(SELECT 1 FROM assignments a WHERE a.tenant_id=r.tenant_id AND a.role_id=r.id AND a.hotel_id IS DISTINCT FROM $2::uuid) AS shared,
+ coalesce(jsonb_agg(rp.permission_code) FILTER(WHERE rp.permission_code IS NOT NULL),'[]') permissions
+ FROM roles r LEFT JOIN role_permissions rp ON rp.role_id=r.id AND rp.tenant_id=r.tenant_id
+ WHERE r.tenant_id=$1 GROUP BY r.id ORDER BY r.title`
 
-const sqlGetSettingsSelect4 = `SELECT u.id,coalesce(nullif(m.display_name,''),u.name) name,u.email,m.active,
+const sqlGetSettingsSelect4 = `SELECT u.id,coalesce(nullif(m.display_name,''),u.name) name,u.email,m.active,u.active AS account_active,
   $2::boolean AND (m.active OR $3::boolean OR NOT EXISTS (
     SELECT 1 FROM assignments a
     JOIN roles r ON r.tenant_id=a.tenant_id AND r.id=a.role_id

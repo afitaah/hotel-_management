@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HotelHub · Role access preview</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f5;color:#16353a;font:14px/1.5 system-ui,sans-serif}
+header{background:#123338;color:white}
+header div,main{max-width:1140px;margin:auto;padding:18px 24px}
+header div,.row,footer,nav,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header strong{font-size:21px;letter-spacing:-.7px}header small{color:#c4e5d9}
+main{padding-top:28px}h1,h2,p{margin:0 0 6px}h1{font-size:28px;letter-spacing:-1px}h2{font-size:20px}
+small,p{color:#536970}small{display:block;font-size:13px}b{display:block}
+button,input{font:inherit;border-radius:9px;border:1px solid #cfddda;background:white;color:#174a46;padding:9px 12px;min-height:40px;max-width:100%}
+button{font-weight:600;cursor:pointer}
+button:hover{border-color:#147266}:focus-visible{outline:3px solid #bb7713;outline-offset:2px}
+.primary{background:#116d61;color:white;border:none}.primary:hover{background:#09554a}
+button:disabled{opacity:.5;cursor:default}
+em{font-style:normal;font-size:12px;font-weight:700;letter-spacing:1.2px;color:#116d61;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:270px minmax(0,1fr);gap:18px;margin-top:18px;align-items:start}
+article,aside,dialog{background:white;border:1px solid #d7e3de;border-radius:16px;padding:20px;box-shadow:0 5px 20px #17333905}
+input[type=search]{width:100%;margin:10px 0}
+#roles{display:grid;max-height:510px;overflow:auto;gap:2px;padding:4px}
+#roles button{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;border-color:transparent;padding:10px}
+#roles button:hover{background:#f1f6f4}
+#roles [aria-pressed=true],nav [aria-pressed=true]{color:#08594e;background:#dcf1e9}
+#roles span{font-size:12px;font-weight:500}
+nav{justify-content:flex-start;margin-top:14px;gap:5px}
+nav button{border:none;font-size:13px;padding:7px 10px}
+label{display:flex;gap:12px;align-items:center;padding:9px 3px;border-top:1px solid #e3ebe8;cursor:pointer}
+input[type=checkbox]{accent-color:#116d61;width:18px;height:18px;min-height:0;flex:none}
+label:has(:checked) b{color:#116d61}
+label:has(:disabled){cursor:default}
+.tag{margin-left:auto;color:#166657;font-weight:600;font-size:12px}
+.remove{color:#9c462b}
+.row{margin:12px 0}
+footer{border-top:1px solid #d5e2dd;margin-top:14px;padding-top:16px}
+.actions{justify-content:flex-end}
+dialog{width:min(500px,93vw);color:inherit;max-height:85dvh}
+dialog::backdrop{background:#112f3890}
+ul{padding-left:20px;margin-top:6px;max-height:200px;overflow:auto}
+#changes{margin:16px 0}
+#mobile{display:none}
+@media(max-width:760px){
+main{padding:16px 12px}.grid{display:block}aside,article{padding:14px}aside{margin-bottom:10px}
+#mobile{display:block}aside:not(.open){display:none}#roles{max-height:245px}
+header div{gap:3px}nav button{padding:6px 8px}
+.actions{flex:1 0 100%}.actions button{flex:1}
+}
+</style>
+<header><div><strong>HotelHub</strong><small>Design preview · Sample data only</small></div></header>
+<main>
+<em>Royal Hotel Group · Jigjiga branch</em>
+<div class="row"><h1>Roles &amp; access</h1><button id="mobile" aria-expanded="false" onclick="toggleRoles()">Find role</button></div>
+<div class="grid">
+<aside id="side"><b>Roles · 33</b>
+<input id="find" type="search" aria-label="Search roles" placeholder="Search roles" oninput="listRoles()">
+<div id="roles" role="group" aria-label="Roles"></div>
+</aside>
+<article>
+<h2 id="title"></h2><small id="summary"></small>
+<p id="ownerNote" hidden>Protected · Company owners monitor all branches. Managers run daily operations at assigned branches. A person can hold both roles.</p>
+<nav id="views" aria-label="Role details"></nav>
+<div id="teamTools">
+<input type="search" id="search" aria-label="Search team" placeholder="Search by name or employee ID" oninput="page=0;drawList()">
+<div class="row"><small id="range"></small><button id="batch" onclick="batch()"></button></div>
+</div>
+<div id="items"></div>
+<div id="pager" class="row"><button id="prev" onclick="page--;drawList()">Previous</button><small id="position"></small><button id="next" onclick="page++;drawList()">Next</button></div>
+<footer><b id="result" role="status"></b><div class="actions"><button id="undo" onclick="reset()">Discard</button><button class="primary" id="review" onclick="review()">Review changes</button></div></footer>
+</article>
+</div>
+<p>Company ownership, billing and sensitive actions are separate. This preview resets on reload.</p>
+</main>
+<dialog id="confirm" aria-labelledby="reviewTitle">
+<h2 id="reviewTitle">Review changes</h2><b id="scope"></b>
+<div id="changes"></div>
+<p>Other roles and branches stay unchanged. Someone with another role may still have access.</p>
+<footer><button onclick="el('confirm').close()">Back</button><button class="primary" onclick="saveRole()">Save changes</button></footer>
+</dialog>
+<script>
+const el=id=>document.getElementById(id);
+const names=['Amina','Ahmed','Hodan','Yusuf','Maryan','Sahra','Abdi','Hassan','Fadumo','Omar','Khadra','Ali','Nasra','Ayaan','Hamdi','Khalid','Farah','Osman','Hibo','Nadia'];
+const staff=Array.from({length:500},(_,i)=>names[i%20]+' '+names[(Math.floor(i/20)+3)%20]+' · HH'+String(1001+i));
+const pages=['Overview','Rooms','Guests','Reservations','Guest accounts','Housekeeping','Reports','Team settings'];
+const titles=['Reception','Manager','Cashier','Housekeeping','Night auditor','Reservations','Guest relations','Concierge','Maintenance','Restaurant','Laundry','Security','Accounting','Purchasing','Events','Transport'];
+const roles=titles.concat(titles.map(t=>t+' supervisor')).map((name,i)=>({
+ name,people:staff.flatMap((_,id)=>id%32===i?[id]:[]),
+ pages:[[0,1,2,3],[0,1,2,3,4,5,6],[0,4],[1,5],[0,6],[0,1,2,3],[0,2],[0,1]][i%16]||[0]
+}));
+const size=8;
+let role=roles[0],draft,view,page,visible,delta;
+roles.unshift({name:'Owner',people:[1],pages:[0,1,3,4,5],protected:true});
+function toggleRoles(){
+ const open=el('side').classList.toggle('open');
+ el('mobile').setAttribute('aria-expanded',String(open));
+ if(open)el('find').focus();
+}
+function button(text,selected,click){
+ const b=document.createElement('button');
+ b.textContent=text;b.setAttribute('aria-pressed',String(selected));b.onclick=click;return b;
+}
+function listRoles(){
+ const list=el('roles');list.replaceChildren();
+ for(const r of roles.filter(r=>r.name.toLowerCase().includes(el('find').value.toLowerCase().trim()))){
+  const b=button(r.protected?'Owner · Protected':r.name,role===r,()=>{
+   if(role!==r){
+    if(delta.count&&!window.confirm('Discard unsaved changes to '+role.name+'?'))return;
+    role=r;reset();
+   }
+   if(el('side').classList.contains('open'))toggleRoles();
+  });
+  const count=document.createElement('span');count.textContent=r.people.length;b.append(count);list.append(b);
+ }
+ if(!list.children.length)list.textContent='No matching roles.';
+}
+function reset(){
+ draft=structuredClone(role);el('title').textContent=role.name;
+ listRoles();switchView('Assigned');
+}
+function switchView(next){
+ view=next;page=0;el('search').value='';
+ el('ownerNote').hidden=!role.protected;
+ el('views').replaceChildren(...(role.protected?['Assigned','Page access']:['Assigned','Add people','Changes','Page access']).map(t=>button(t,t===view,()=>switchView(t))));
+ drawList();
+}
+function diff(a,b){return a.filter(i=>!b.includes(i))}
+function update(){
+ const add=diff(draft.people,role.people),remove=diff(role.people,draft.people);
+ const allow=diff(draft.pages,role.pages),deny=diff(role.pages,draft.pages);
+ const count=add.length+remove.length+allow.length+deny.length;
+ delta={add,remove,allow,deny,count};
+ el('summary').textContent=draft.people.length+' assigned · '+draft.pages.length+' pages · '+(role.protected?'All hotels':'Jigjiga only');
+ el('undo').disabled=el('review').disabled=!count;
+ el('result').textContent=count?count+' pending change'+(count===1?'':'s'):'No pending changes';
+}
+function toggle(key,id,checked){
+ draft[key]=checked?[...new Set([...draft[key],id])]:draft[key].filter(i=>i!==id);
+}
+function batch(){
+ const assign=view==='Add people';
+ const target=visible.some(i=>draft.people.includes(i)!==assign)?assign:!assign;
+ visible.forEach(i=>toggle('people',i,target));drawList();
+}
+function drawList(){
+ update();
+ const access=view==='Page access',key=access?'pages':'people';
+ const query=el('search').value.trim().toLowerCase();
+ const original=new Set(role.people);
+ const ids=access?pages.map((_,i)=>i):staff.map((_,i)=>i).filter(i=>
+  (view==='Assigned'?original.has(i):view==='Add people'?!original.has(i):delta.add.includes(i)||delta.remove.includes(i))
+  &&staff[i].toLowerCase().includes(query));
+ const total=Math.max(1,Math.ceil(ids.length/size));
+ page=Math.min(page,total-1);
+ visible=ids.slice(page*size,(page+1)*size);
+ el('teamTools').hidden=access;
+ el('pager').style.display=access||total===1?'none':'flex';
+ el('prev').disabled=page===0;el('next').disabled=page===total-1;
+ el('position').textContent=(page+1)+' / '+total;
+ el('range').textContent=ids.length?(page*size+1)+'–'+(page*size+visible.length)+' of '+ids.length:'0 results';
+ el('batch').hidden=role.protected||view==='Changes'||!visible.length;
+ const assign=view==='Add people';
+ const remaining=visible.filter(i=>draft.people.includes(i)!==assign).length;
+ el('batch').textContent=remaining?(assign?'Add ':'Remove ')+remaining+' on this page':'Undo page';
+ const list=el('items');list.replaceChildren();
+ if(access||view==='Changes'){
+  const p=document.createElement('p');
+  p.textContent=role.protected?'Owner access is read-only here.':access?'Choose pages for all '+draft.people.length+' people with this role. Sensitive actions need separate permission.':
+    'People added or removed. Page changes appear in the final review.';
+  list.append(p);
+ }
+ if(!visible.length)list.append(query?'No matching employees.':view==='Changes'?'No team changes.':'No employees in this list.');
+ for(const id of visible){
+  const label=document.createElement('label'),check=document.createElement('input');
+  check.type='checkbox';check.checked=draft[key].includes(id);check.disabled=role.protected||access&&id===7;
+  check.onchange=()=>{
+   toggle(key,id,check.checked);drawList();
+   const input=list.querySelector('[data-key="'+id+'"]');
+   if(input)input.focus({preventScroll:true});
+  };
+  check.dataset.key=id;
+  const text=document.createElement('div'),title=document.createElement('b'),hint=document.createElement('small');
+  title.textContent=access?pages[id]:staff[id].split(' · ')[0];
+  if(!access){
+   const other=roles.filter(r=>r!==role&&r.people.includes(id)).map(r=>r.name);
+   hint.textContent=[staff[id].split(' · ')[1],...other].join(' · ');
+  }else if(check.disabled)hint.textContent='Restricted to authorized administrators';
+  text.append(title,hint);label.append(check,text);
+  if(check.checked!==role[key].includes(id)){
+   const tag=document.createElement('span');tag.className='tag'+(check.checked?'':' remove');
+   tag.textContent=check.checked?'Adding':'Removing';label.append(tag);
+  }
+  list.append(label);
+ }
+}
+function review(){
+ el('scope').textContent=role.name+' · Jigjiga only';
+ const box=el('changes');box.replaceChildren();
+ for(const [name,ids,source] of [['Add people',delta.add,staff],['Remove people',delta.remove,staff],['Allow pages',delta.allow,pages],['Remove pages',delta.deny,pages]]){
+  if(!ids.length)continue;
+  const title=document.createElement('b'),list=document.createElement('ul');
+  title.textContent=name+' · '+ids.length;
+  for(const i of ids){const item=document.createElement('li');item.textContent=source[i];list.append(item)}
+  box.append(title,list);
+ }
+ if(delta.allow.length+delta.deny.length)box.append('Page changes apply to all '+draft.people.length+' people assigned after saving.');
+ el('confirm').showModal();
+}
+function saveRole(){
+ Object.assign(role,structuredClone(draft));el('confirm').close();reset();
+ el('result').textContent='Saved in this preview';
+}
+el('confirm').addEventListener('close',()=>el('changes').replaceChildren());
+reset();
+</script>
+</html>

@@ -99,6 +99,7 @@ var endpoints = map[string]endpoint{
 	"POST:menu":                   {permission: "menus.manage", run: menus.PostMenu},
 	"POST:module":                 {permission: "modules.manage", run: modules.PostModule},
 	"POST:role":                   {anyOf: []string{"roles.create", "roles.update"}, run: roles.PostRole},
+	"POST:role-access":            {anyOf: []string{"roles.update", "roles.assign", "roles.revoke"}, run: roles.PostAccess},
 	"POST:assignment":             {permission: "roles.assign", run: roles.PostAssignment},
 	"POST:revoke":                 {permission: "roles.revoke", run: roles.PostRevoke},
 	"GET:user-access":             {anyOf: []string{"members.view", "roles.view", "roles.assign", "roles.revoke", "admin.manage"}, run: grants.GetUserAccess},

@@ -339,6 +339,17 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 			"after":                 map[string]any{"status": "closed"},
 		}
 		v = map[string]any{"ok": true}
+	case "POST:branches":
+		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
+		if err != nil {
+			e = err
+			break
+		}
+		if !caps[access.CapTenantsManage] || r.Header.Get("X-Management-Session") != "" {
+			e = httpx.Denied()
+			break
+		}
+		v, e = createBranch(c, x, country, b, &event)
 	case "POST:tenants":
 		caps, capErr := access.LoadPlatformCapabilities(c, x, u.ID)
 		if capErr != nil {

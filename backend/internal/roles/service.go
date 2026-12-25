@@ -54,6 +54,21 @@ func PostRole(c context.Context, x pgx.Tx, s access.Scope, op string, b request.
 		if role.system {
 			return nil, httpx.Bad("Protected roles cannot be edited.")
 		}
+		// The advanced editor can stay open while another admin saves a batch.
+		// Compare its original state under the same lock used for the update.
+		if _, supplied := b["expected_permissions"]; supplied {
+			before, err := rolePermissionCodes(c, x, t, id)
+			if err != nil {
+				return nil, err
+			}
+			var title string
+			if err = x.QueryRow(c, "SELECT title FROM roles WHERE tenant_id=$1 AND id=$2", t, id).Scan(&title); err != nil {
+				return nil, err
+			}
+			if title != b.S("expected_title") || !sameSet(before, b.A("expected_permissions")) {
+				return nil, httpx.Conflict("This role changed. Refresh and review its latest permissions before editing.")
+			}
+		}
 		if err = authorizeRoleEdit(c, x, s, id, perms); err != nil {
 			return nil, err
 		}

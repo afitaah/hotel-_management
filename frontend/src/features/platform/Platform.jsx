@@ -6,6 +6,7 @@ import {Revenue} from "./Revenue";
 import {Subscriptions} from "./Subscriptions";
 import {InvoiceBook} from "./InvoiceBook";
 import {Registration} from "./Registration";
+import {AddBranch} from "./AddBranch";
 import {Activity,BusinessServices,HotelAccess,needsSetup} from "./HotelAccess";
 import "./platform.css";
 
@@ -25,6 +26,7 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh,onSectio
   const [query,search]=useState("");
   const [filter,choose]=useState("All");
   const [register,show]=useState(false);
+  const [branchFor,setBranchFor]=useState(null);
   const [entry,enter]=useState(null);
   const [selected,select]=useState({});
   const [created,mark]=useState("");
@@ -74,7 +76,7 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh,onSectio
       <Metric t="Active memberships" v={users} i="users" sub="Counted per business"/>
       <Metric t="Setup needed" v={pending} i="settings" sub="Hotels missing rooms or booking staff"/>
     </div>}
-    {created && <p role="status" className="notice">Business registered. Check included services and choose Continue setup for the first hotel.</p>}
+    {created && !created.hotel && <p role="status" className="notice">Business registered. Choose Continue setup for the first hotel or Add branch for another location.</p>}
     <div className="team-tools">
       <input aria-label="Search businesses" type="search" placeholder="Search business, hotel, owner or code" value={query} onChange={e=>{mark("");search(e.target.value);}}/>
       <div className="tabs">{["All","Active","Setup needed","Suspended"].map(f=>
@@ -86,10 +88,16 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh,onSectio
       const toggle=name=>select({id:b.id,tab:tab===name?"":name});
       return <Panel key={b.id} title={b.name}
         subtitle={[b.code,b.currency,b.hotel_count+" active hotels",b.owners && "Company owner · "+b.owners].filter(Boolean).join(" · ")}
-        action={<Pill value={b.active?"ACTIVE":"SUSPENDED"}/>}>
+        action={<div className="row-actions">
+          <Pill value={b.active?"ACTIVE":"SUSPENDED"}/>
+          {info.manage && b.active && !developer && <Button kind="secondary" icon="plus" onClick={()=>setBranchFor(b)}>Add branch</Button>}
+        </div>}>
         {b.hotels.filter(h=>(filter!=="Setup needed" || needsSetup(h)) &&
           (matches(b.name,b.code,b.owners) || matches(h.name,h.code,h.owners))).map(h=><div className="platform-line" key={h.id}>
           <div><b>{h.name}</b>
+            {created.hotel===h.id && <div role="status" className="notice">Branch added. Set up rooms and staff next.
+              {info.subscriptions && <button className="text-btn" onClick={()=>{navigate("Subscriptions");search(b.code);}}>Review subscriptions</button>}
+            </div>}
             <small>{h.code} · {h.active?h.rooms+" rooms · Business date "+h.business_date:"Inactive · Reactivation only"}</small>
             {h.owners && <small>Hotel owner access - {h.owners}</small>}
             {b.active && needsSetup(h) && <small className="setup-needed">Next · {!h.types?"Create a room type":!h.rooms?"Add rooms":"Assign booking access"}</small>}
@@ -125,9 +133,13 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh,onSectio
       <Button kind="secondary" onClick={()=>navigate("Developer tools")}>View test businesses</Button>
     </details>}
     {entry && <HotelAccess {...entry} close={()=>enter(null)} enter={onManageBusiness}/>}
+    {branchFor && <AddBranch business={branchFor} close={()=>setBranchFor(null)} save={async form=>{
+      const result=await save("branches",{...form,tenant_id:branchFor.id});
+      setBranchFor(null);navigate("Businesses");search(branchFor.code);mark({hotel:result.hotel_id});
+    }}/>}
     {register && <Registration billing={info.subscriptions} defaults={info.defaults} delegate={info.delegate} close={()=>show(false)} save={async form=>{
       const result=await save("tenants",form);
-      show(false);navigate(form.setup_plan?"Subscriptions":"Businesses");mark(result.id);search(form.code);
+      show(false);navigate(form.setup_plan?"Subscriptions":"Businesses");mark({business:result.id});search(form.code);
     }}/>}
   </div>;
 }
