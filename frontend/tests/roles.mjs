@@ -111,6 +111,10 @@ try {
           }
         }
         if (screen === "/settings" && role === "owner") {
+          await button("Hotels").click();
+          await page.getByText("Hotel properties",{exact:true}).waitFor();
+          assert.equal(await button("Add hotel").count(),0);
+          assert(await button("Edit").count()>0);
           await button("Modules").click();
           const services=page.locator(".business-modules");
           await services.getByText("Essential services").waitFor();
@@ -119,6 +123,10 @@ try {
           await services.getByText("Accounting",{exact:true}).waitFor();
           await page.setViewportSize({width:390,height:760});
           assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+          const pricing=services.locator(".bm-service").filter({hasText:"Special pricing"});
+          await pricing.getByRole("button",{name:"Turn off"}).click();
+          await dialog.getByText(/Saved schedules will pause/).waitFor();
+          await button("Go back").click();
           const cleaning=services.locator(".bm-service").filter({hasText:"Housekeeping"});
           await cleaning.getByRole("button",{name:"Turn off"}).click();
           await dialog.getByText(/Only this branch/).waitFor();
@@ -153,7 +161,7 @@ try {
           await button("Save changes").click();
           await page.waitForLoadState("networkidle");
           const children=editor.locator(".se-children .se-name b");
-          assert.equal(await children.first().innerText(),"Tariffs");
+          assert.equal(await children.first().innerText(),"Special pricing");
           await button("Reorder").click();
           await button("Move Room board up").click();
           await button("Save changes").click();
@@ -175,32 +183,27 @@ try {
           await fill("Email","employee@demo.local");
           await fill("Temporary password",users.manager[1]);
           await submit();
-          await button("Assign role").waitFor();
+          await page.getByLabel("Find a role",{exact:true}).waitFor();
           await button("Back to team").click();
           await page.getByLabel("Search team").fill("employee@demo.local");
           await button("Manage access").click();
-          await button("Assign role").click();
           await page.setViewportSize({width:390,height:760});
-          const pick = async (name,text) => {
-            await dialog.getByRole("combobox",{name,exact:true}).fill(text);
-            await dialog.getByRole("option",{name:text,exact:true}).click();
-          };
-          await pick("Role","Lobby viewer");
-          await pick("Hotel","All hotels");
-          assert(await dialog.locator("button[type=submit]").isDisabled());
-          await pick("Hotel","Royal Hotel Jigjiga");
+          const lobby=page.locator(".team-options").getByLabel("Lobby viewer");
+          await lobby.check();
+          assert.equal(await page.getByText("Account settings",{exact:true}).filter({visible:true}).count(),0);
           assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
-          await submit();
-          await page.locator(".team-detail tbody").getByText("Lobby viewer",{exact:true}).waitFor();
-          await button("Assign role").click();
-          await pick("Role","Lobby viewer");
-          assert(await dialog.locator("button[type=submit]").isDisabled());
-          await button("Cancel").click();
+          await page.getByRole("button",{name:/Review changes/}).click();
+          await dialog.getByRole("button",{name:"Save changes"}).click();
+          await dialog.waitFor({state:"hidden"});
+          await page.locator(".team-roles p").filter({hasText:"Lobby viewer"}).waitFor();
           await page.getByText(/What this person can do/).click();
           await page.getByText("View dashboard",{exact:true}).first().waitFor();
-          await button("Revoke").click();
-          await button("Confirm").click();
-          await page.getByText("No roles assigned in this view.").waitFor();
+          await lobby.uncheck();
+          await page.getByRole("button",{name:/Review changes/}).click();
+          assert(await dialog.getByRole("button",{name:"Save changes"}).isDisabled());
+          await dialog.getByRole("checkbox").check();
+          await dialog.getByRole("button",{name:"Save changes"}).click();
+          await page.getByText("No roles assigned at this hotel.").waitFor();
           await button("Back to team").click();
           await button("No role").click();
           await page.getByText("Test employee",{exact:true}).waitFor();
@@ -353,7 +356,7 @@ try {
           await button("Exit hotel").waitFor();
           await button("Room type").click();
           await fill("Type name","First suite");
-          await fill("Nightly rate","2700");
+          await fill("Default nightly price","2700");
           await submit();
           await button("Add multiple rooms").click();
           await fill("Room numbers","401, 402, 403");
@@ -414,17 +417,43 @@ try {
         if (screen === "/rooms" && role === "owner") {
           await button("Room type").click();
           await fill("Type name","Browser Suite");
-          await fill("Nightly rate","4100");
+          await fill("Default nightly price","4100");
           await submit();
           await button("Add room").click();
           await fill("Room number","B301");
           await dialog.locator("select").selectOption({label:"Browser Suite"});
           await submit();
           await page.getByText("B301",{exact:true}).first().waitFor();
+          const calendar=page.locator(".rc");
+          await calendar.getByText("Stay history",{exact:true}).click();
+          await calendar.locator("tbody").first().waitFor();
+          await calendar.getByRole("button",{name:"Availability",exact:true}).click();
+          await calendar.getByRole("button",{name:/^B301 .*Open/}).first().click();
+          await dialog.getByText(/4,100/).waitFor();
+          await page.keyboard.press("Escape");
+          await calendar.locator(".rc-floors button").nth(1).click();
+          assert.equal(await calendar.locator(".rc-floor").count(),0);
+          await page.setViewportSize({width:390,height:760});
+          await calendar.getByText("3 nights",{exact:true}).waitFor();
+          assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+          await page.setViewportSize({width:1250,height:850});
+          console.log("PASS calendar history, room price, single floor and phone layout");
         }
         if (screen === "/guests" && role === "desk") {
           await button("New guest").click();
           await fill("Full name","Browser Guest");
+          const mobile=dialog.getByLabel("Mobile number");
+          assert(await mobile.evaluate(el=>el.validity.valueMissing));
+          const nationality=dialog.getByRole("combobox",{name:/Nationality/});
+          assert.equal(await nationality.inputValue(),"Ethiopia");
+          await nationality.click();
+          assert.equal(await dialog.getByRole("listbox").getByRole("option").count(),249);
+          await nationality.fill("KE");
+          await nationality.press("Enter");
+          assert.equal(await nationality.inputValue(),"Kenya");
+          await dialog.getByRole("button",{name:"Clear nationality"}).click();
+          await nationality.fill("Eth");
+          await nationality.press("Enter");
           await fill("Mobile number","0912345678");
           await submit();
           await page.getByText("Browser Guest",{exact:true}).first().waitFor();
@@ -434,6 +463,12 @@ try {
           await submit();
           await button("Check out").waitFor();
           await button("New reservation").click();
+          await dialog.getByText("+ Register new guest",{exact:true}).click();
+          assert.equal(await dialog.getByRole("combobox",{name:/Nationality/}).inputValue(),"Ethiopia");
+          await fill("Full name","Test draft");
+          assert(await button("Save guest and continue").isDisabled());
+          await dialog.getByText("Use existing guest",{exact:true}).click();
+          console.log("PASS nationality search, mobile required and optional ID and email");
           for (const [name,query] of [["Available room","B301"],["Guest","Browser Guest"]]) {
             await dialog.getByRole("combobox",{name,exact:true}).fill(query);
             await dialog.getByRole("option").filter({hasText:query}).first().click();

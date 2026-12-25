@@ -3,6 +3,7 @@ import {Button,Icon,Panel} from "../../shared/ui";
 import "./business-modules.css";
 
 const services={
+  SPECIAL_PRICING:["wallet","Set different prices for holidays, weekends or other dates."],
   ADMIN:["settings","Team, roles and hotel settings"],
   BILLING:["wallet","Guest accounts, charges and payments"],
   PMS:["bed","Rooms, guests and reservations"],
@@ -40,6 +41,8 @@ export function BusinessModules({modules:source,hotel,manage,business,loading,mu
   const modules=branch?source.map(m=>({...m,companyOff:!m.enabled,enabled:m.enabled&&!m.branch_off})):source;
   const [pending,setPending]=useState("");
   const [error,fail]=useState(null);
+  const pricing=source.find(m=>m.code==="PMS"&&typeof m.pricing_off==="boolean");
+  if(branch&&pricing)modules.push({code:"SPECIAL_PRICING",title:"Special pricing",ready:true,entitled:true,enabled:!pricing.pricing_off});
   const {included,core,outside,planned}=moduleGroups(modules);
   const company=business||"this company";
   async function change(m){
@@ -48,7 +51,10 @@ export function BusinessModules({modules:source,hotel,manage,business,loading,mu
     fail(null);
     try{
       const verb=m.enabled?"Turn off":"Turn on";
-      const effect=branch?"Only this branch will change. Other branches keep their settings.":m.enabled?"Staff will lose access to this service in every branch.":"Branches that opted out will stay off. Other branches will gain access.";
+      const pricingEffect=m.enabled
+        ?"New bookings and extra nights will use the default nightly price. Saved schedules will pause. Existing bookings keep their prices."
+        :"Saved schedules will apply again to new bookings and extra nights. Existing bookings keep their prices.";
+      const effect=m.code==="SPECIAL_PRICING"?pricingEffect:branch?"Only this branch will change. Other branches keep their settings.":m.enabled?"Staff will lose access to this service in every branch.":"Branches that opted out will stay off. Other branches will gain access.";
       if(!await ask(verb+" "+m.title+"?",(branch?hotel.hotel:company)+" · "+effect))return;
       await mutate(branch?"branch-module":"module",{...(branch?{hotel_id:hotel.hotel_id}:{}),code:m.code,enabled:!m.enabled,expected_enabled:m.enabled});
     }catch(err){fail({code:m.code,message:err.message});}
@@ -74,7 +80,8 @@ export function BusinessModules({modules:source,hotel,manage,business,loading,mu
               <span className={m.enabled?"bm-state on":"bm-state"}>{m.enabled?"On":"Off"}</span>
             </div>
             {services[m.code]&&<small>{services[m.code][1]}</small>}
-            {branch&&!m.companyOff&&<small>{m.branch_off?"Off at this branch":"Uses company setting"}</small>}
+            {m.code==="SPECIAL_PRICING"&&<small>{m.enabled?"Dates without a special price use the default.":"Using default nightly prices only."}</small>}
+            {branch&&m.code!=="SPECIAL_PRICING"&&!m.companyOff&&<small>{m.branch_off?"Off at this branch":"Uses company setting"}</small>}
             {blocked&&<small className="bm-block">{blocked}</small>}
           </div>
           {manage&&<Button kind={m.enabled?"secondary":"primary"} disabled={!!pending||loading||!!blocked}

@@ -6,7 +6,7 @@ import "./role-access.css";
 
 const pageNames={
   "dashboard.view":"Overview & reports","rooms.view":"Room board",
-  "rates.view":"Tariffs","guests.view":"Guests","reservations.view":"Reservations & stay management",
+  "rates.view":"Special pricing","guests.view":"Guests","reservations.view":"Reservations & stay management",
   "folios.view":"Guest accounts","housekeeping.view":"Housekeeping",
   "night_audit.view":"Night audit","laundry.view":"Laundry",
 };

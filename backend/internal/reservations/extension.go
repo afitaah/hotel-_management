@@ -24,7 +24,7 @@ const extensionQuote = `WITH nights AS (
  JOIN room_types rt ON rt.id=r.type_id AND rt.active
  CROSS JOIN generate_series(0, $5::date-$4::date-1) n
  LEFT JOIN rate_calendar rc ON rc.tenant_id=b.tenant_id AND rc.hotel_id=b.hotel_id
-   AND rc.type_id=r.type_id AND rc.stay_date=b.departure+n AND rc.retired_at IS NULL
+   AND rc.type_id=r.type_id AND rc.stay_date=b.departure+n AND rc.retired_at IS NULL AND ` + database.SpecialPricingSQL + `
  WHERE b.tenant_id=$1 AND b.hotel_id=$2 AND b.id=$3 AND b.status='CHECKED_IN'
    AND b.departure=$4::date AND b.departure>=h.business_date
    AND NOT EXISTS (SELECT 1 FROM reservations other WHERE other.room_id=b.room_id

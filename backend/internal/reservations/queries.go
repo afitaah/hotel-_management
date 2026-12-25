@@ -1,5 +1,7 @@
 package reservations
 
+import "hms.local/backend/internal/database"
+
 // SQL statements for this domain. Parameters are bound through pgx.
 const sqlGetReservationsSelect = `SELECT b.id,b.reference,b.arrival,b.departure,b.occupants,b.daily_review,b.flexible,b.checkout_on,b.room_id,
   (SELECT name FROM users WHERE id=b.checked_in_by) checked_in_by,
@@ -10,7 +12,7 @@ const sqlPostReservationsInsert = `INSERT INTO reservations(tenant_id,hotel_id,r
 SELECT $1,$2,r.id,$4,$5::date,$6::date,
   coalesce(
     nullif($7::numeric,0),
-    (SELECT rc.rate FROM rate_calendar rc WHERE rc.tenant_id=$1 AND rc.hotel_id=$2 AND rc.type_id=r.type_id AND rc.stay_date=$5::date AND rc.retired_at IS NULL),
+    (SELECT rc.rate FROM rate_calendar rc WHERE rc.tenant_id=$1 AND rc.hotel_id=$2 AND rc.type_id=r.type_id AND rc.stay_date=$5::date AND rc.retired_at IS NULL AND ` + database.SpecialPricingSQL + `),
     rt.rate
   ),$8::int,$9::boolean,$10::boolean
 FROM rooms r
@@ -33,7 +35,7 @@ SELECT $1,$2,$3::uuid,d::date,
   ELSE coalesce(
     (SELECT rc.rate FROM rate_calendar rc
       JOIN rooms r ON r.id=$5 AND r.tenant_id=$1 AND r.hotel_id=$2
-      WHERE rc.tenant_id=$1 AND rc.hotel_id=$2 AND rc.type_id=r.type_id AND rc.stay_date=d::date AND rc.retired_at IS NULL),
+      WHERE rc.tenant_id=$1 AND rc.hotel_id=$2 AND rc.type_id=r.type_id AND rc.stay_date=d::date AND rc.retired_at IS NULL AND ` + database.SpecialPricingSQL + `),
     (SELECT rt.rate FROM rooms r JOIN room_types rt ON rt.id=r.type_id
       WHERE r.tenant_id=$1 AND r.hotel_id=$2 AND r.id=$5)
   ) END

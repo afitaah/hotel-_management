@@ -38,6 +38,7 @@ var managementConfigAllowlist = map[string]bool{
 }
 
 var managementDelegationAllowlist = map[string]bool{
+	"POST:team-roles":  true,
 	"POST:role-access": true,
 	"GET:context":      true, "GET:settings": true, "GET:user-access": true,
 	"POST:role": true, "POST:assignment": true, "POST:revoke": true,
@@ -49,7 +50,7 @@ var managementDelegationAllowlist = map[string]bool{
 var managementOpsAllowlist = map[string]bool{
 	"GET:context": true, "GET:dashboard": true, "GET:reports": true,
 	"GET:rooms": true, "GET:room-types": true, "GET:rates": true, "GET:available-rooms": true,
-	"GET:guests": true, "GET:reservations": true, "GET:stay-history": true, "GET:folios": true, "GET:folio-entries": true,
+	"GET:guests": true, "GET:reservations": true, "GET:stay-history": true, "GET:room-calendar": true, "GET:folios": true, "GET:folio-entries": true,
 	"GET:housekeeping": true, "GET:staff": true, "GET:night-audit": true,
 	"POST:guests": true, "POST:reservations": true, "POST:cancel": true, "POST:no-show": true,
 	"POST:check-in": true, "POST:check-out": true, "POST:charge": true, "POST:payment": true,
@@ -61,7 +62,7 @@ var managementConfigPermCodes = []string{
 	"room_types.view", "room_types.create", "room_types.update", "room_types.deactivate",
 	"rates.view", "rates.create", "rates.update", "rates.import",
 	"laundry.view", "laundry.create", "laundry.update", "laundry.deactivate",
-	"hotels.view", "hotels.create", "hotels.update", "hotels.deactivate",
+	"hotels.view", "hotels.update", "hotels.deactivate",
 	"members.view", "members.create", "members.update",
 	"roles.view",
 	"menus.view", "menus.manage",

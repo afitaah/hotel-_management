@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HotelHub · Team preview</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--bg:#f2f6f5;--paper:white;--ink:#142e36;--muted:#546e77;--line:#dce6e4;--accent:#116b5f;--pale:#e5f4ee;--soft:#f7faf9;--warn:#995615;--sand:#fff2dc;--danger:#ad353b}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c1b21;--paper:#182d34;--ink:#ebf6f6;--muted:#adc3ca;--line:#344d55;--accent:#89e4cb;--pale:#1e443e;--soft:#13262d;--warn:#ffce85;--sand:#493621;--danger:#ffaaa8}}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+main{max-width:1130px;margin:4vh auto;padding:0 22px 32px}
+header,.split,.line,.tools,.person,.tags,footer,nav,.option,.scope{display:flex;align-items:center;gap:10px}
+header,.split,footer{justify-content:space-between}
+header{padding-bottom:24px}header b{font-size:19px;letter-spacing:-.5px}
+svg{width:19px;height:19px;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;fill:none;flex:none}
+.logo{background:var(--pale);color:var(--accent);display:grid;place-items:center;width:35px;height:35px;border-radius:10px}
+.card,dialog{background:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 30px #0b2c2306}
+h1,h2,h3,p{margin:0}h1{font-size:26px;letter-spacing:-.9px}h2{font-size:20px;letter-spacing:-.45px}h3{font-size:14px}
+p,small,footer,.hint{color:var(--muted)}p{margin-top:5px;font-size:13px}small{display:block;font-size:12px;font-weight:400}
+button,input{font:inherit;background:var(--paper);color:inherit;border:1px solid var(--line);border-radius:9px;min-height:40px;padding:9px 13px}
+button,summary{cursor:pointer;font-size:13px;font-weight:600}button:hover:enabled{border-color:var(--accent);color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+.primary,.primary:hover:enabled{background:#126d60;color:white;border-color:transparent}.primary:hover:enabled{background:#09554c}
+:focus-visible{outline:3px solid #46bba2;outline-offset:2px}
+.subtle{background:transparent;color:var(--accent);border:0;padding:5px 8px}
+.title,.tools,footer{padding:20px 24px}.tools{border-block:1px solid var(--line);flex-wrap:wrap;justify-content:space-between;padding-block:15px}
+.search{position:relative;min-width:200px;max-width:450px;flex:1}.search input{width:100%;padding-left:38px;background:var(--soft)}
+.search svg{position:absolute;top:12px;left:12px;color:var(--muted)}
+nav,.scope{background:var(--bg);padding:4px;border-radius:11px;gap:3px}
+nav button,.scope button{border:0;min-height:34px;background:transparent;color:var(--muted);padding:6px 11px}
+button[aria-pressed=true]{color:var(--accent);background:var(--paper);box-shadow:0 1px 5px #112f3515}
+.entry,.columns{display:grid;grid-template-columns:minmax(215px,1fr) minmax(265px,1.35fr) 106px 115px;gap:12px;align-items:center;padding:16px 24px;border-bottom:1px solid var(--line)}
+.columns{background:var(--soft);color:var(--muted);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;padding-block:11px}
+.entry:hover{background:var(--soft)}.entry button{justify-self:end}.person,.person div,.option div{min-width:0;overflow-wrap:anywhere}.person{gap:12px}
+.initial{background:var(--pale);color:var(--accent);border-radius:50%;width:38px;height:38px;flex:none;display:grid;place-items:center;font-weight:700;font-size:13px}
+.branch{display:grid;gap:5px}.branch+.branch{margin-top:9px}.tags{flex-wrap:wrap;gap:5px}
+.tag,.status{font-size:12px;border-radius:6px;background:var(--bg);padding:3px 8px;display:inline-flex;align-items:center;gap:5px;font-weight:550;width:fit-content}
+.status,.owner,.summary{background:var(--pale);color:var(--accent)}
+.status:before{content:"";height:6px;width:6px;border-radius:50%;background:currentColor}
+.warn{color:var(--warn);background:var(--sand)}.inactive{color:var(--muted);background:var(--bg)}
+.hint{font-size:13px;margin-top:16px}.empty{text-align:center;padding:36px}
+footer{font-size:13px;flex-wrap:wrap;padding-block:16px}
+dialog{position:fixed;inset:0 0 0 auto;width:min(490px,100vw);max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:0;color:inherit;border-radius:16px 0 0 16px}
+dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#051c2770;backdrop-filter:blur(2px)}
+.top,dialog footer{padding:18px 22px}.top{border-bottom:1px solid var(--line)}.top button{font-size:21px;line-height:1;padding:6px 12px}
+dialog footer{border-top:1px solid var(--line);justify-content:flex-end;background:var(--soft)}
+#body{padding:22px;overflow:auto;flex:1}#body>.person{margin-bottom:18px}
+.scope{margin:8px 0 18px}.scope button{flex:1}.summary{padding:12px 14px;font-size:13px;border-radius:10px;margin:14px 0;overflow-wrap:anywhere}
+.option{border:1px solid var(--line);padding:11px 13px;border-radius:10px;margin-top:7px;cursor:pointer}
+.option:has(:checked){border-color:var(--accent);background:var(--pale)}
+input[type=checkbox]{width:17px;height:17px;min-height:0;accent-color:#116d5e;flex:none}
+.field{display:block;font-size:13px;font-weight:600;margin-bottom:14px}
+.field input,#rolesearch{display:block;width:100%;margin-top:6px;font-weight:400}
+#roles{max-height:35vh;overflow:auto;padding:0 3px 4px}
+details{margin-top:18px;border-top:1px solid var(--line);padding:15px 0}summary{color:var(--muted)}
+.danger{color:var(--danger)}.actions{margin-top:12px;flex-wrap:wrap}#message{color:var(--accent);margin:12px 0;font-weight:600}
+#message:empty{display:none}.review{margin-block:18px}.review div{padding:12px 0;border-bottom:1px solid var(--line)}
+@media(max-width:820px){main{margin-top:14px;padding:0 12px 22px}.columns{display:none}.title,.tools,.entry,footer{padding:14px}.entry{grid-template-columns:minmax(0,1fr) auto}.entry>.person{grid-area:1/1}.entry>.status{grid-area:1/2;justify-self:end}.entry>.locations{grid-area:2/1}.entry>button{grid-area:2/2}.search{max-width:none;flex-basis:100%}nav{overflow:auto;width:100%}nav button{white-space:nowrap;flex:1}.title{flex-wrap:wrap}.tools{gap:12px}header{padding-bottom:14px;flex-wrap:wrap}.person{gap:7px}.initial{width:33px;height:33px}.entry{gap:10px}.title p{max-width:320px}#body{padding:16px}dialog footer{padding:12px}.scope button{padding-inline:6px}}
+select{font:inherit;color:inherit;border:1px solid var(--line);background:var(--paper);padding:9px;border-radius:9px;min-width:0;max-width:100%}
+.tools select{flex:1 1 135px}.tools .search{flex-grow:2}
+#rights ul{padding-left:20px;font-size:13px}#rights li{margin:6px 0}
+#accountHint:empty{display:none}.option:has(:disabled){cursor:default;color:var(--muted)}
+@media(max-width:820px){.tools .search{flex-basis:100%}nav button{padding-inline:6px}}
+</style>
+<main>
+<header><div class="line"><span class="logo"><svg viewBox="0 0 24 24"><path d="M2 22h20M5 22V3h14v19M9 7h1m4 0h1M9 11h1m4 0h1M10 22v-6h4v6"/></svg></span><b>HotelHub</b><span class="hint" style="margin:0">/ Settings</span></div><small>Interactive preview · Sample team</small></header>
+<div class="card">
+<div class="title split"><div><h1>Team</h1><p>Royal Hotel Group · 2 hotels</p></div><button class="primary" id="add">＋ Add member</button></div>
+<div class="tools">
+<div class="search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="query" aria-label="Search team" placeholder="Find a person, hotel or role"></div>
+<select id="hotelFilter" aria-label="Filter by hotel"><option value="-1">All hotels</option></select>
+<select id="roleFilter" aria-label="Filter by role"><option value="">All roles</option></select>
+<nav id="tabs" aria-label="Team status"></nav>
+</div>
+<div class="columns"><span>Team member</span><span>Hotel &amp; roles</span><span>Status</span><span></span></div>
+<div id="directory"></div>
+<footer><span id="count" aria-live="polite"></span><select id="size" aria-label="Members per page"><option value="25">25 per page</option><option value="50">50 per page</option><option value="100">100 per page</option></select><div class="line"><button id="prev">Previous</button><button id="next">Next</button></div></footer>
+</div>
+<div id="message" role="status"></div>
+<div class="hint"><b>Team</b> assigns people to hotels and roles. <b>Roles &amp; access</b> defines what each role can do and assigns multiple people at once.</div>
+<p>Preview only. Use fictional details. Changes disappear when you reload.</p>
+</main>
+<dialog aria-labelledby="heading">
+<div class="split top"><h2 id="heading"></h2><button id="close" aria-label="Close">×</button></div>
+<div id="body"></div><footer id="actions"></footer>
+</dialog>
+<script>
+const $=id=>document.getElementById(id), panel=document.querySelector('dialog')
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const hotels=['Royal Hotel Jigjiga','Royal Hotel Addis Ababa']
+const roles={
+ Receptionist:'Manage guests, reservations and check-in',
+ Manager:'Oversee daily operations and reports',
+ Cashier:'Record payments and issue receipts',
+ Housekeeping:'View cleaning tasks and mark rooms ready',
+ 'Night auditor':'Review charges and close the business day',
+ 'Room supervisor':'Manage room types and room readiness'
+}
+const people=[
+ ['Amina Hassan',[],[],true,'All hotels'],
+ ['Reception team',['Receptionist','Night auditor'],[],true,hotels[0]],
+ ['Abdi Noor',['Manager'],['Manager']],
+ ['Samira Ali',[],[]],
+ ['Yonas Bekele',[],['Cashier']],
+ ['Layla Ahmed',['Housekeeping'],[],false],
+ ['Nura Abdi',['Receptionist'],[]],['Musa Ibrahim',[],['Night auditor']],
+ ['Tigist Alemu',['Cashier'],[]],['Fatima Yusuf',[],['Housekeeping']]
+].map(([name,a,b,active=true,owner=''])=>({name,email:name.toLowerCase().replace(' ','.')+'@example.test',active,owner,jobs:[a,b]}))
+let filter='Everyone',page=0,index=-1,draft,branch=0,step='edit'
+let original,needsConfirmation=false
+hotels.forEach((hotel,i)=>$('hotelFilter').add(new Option(hotel,i)))
+for(const role of ['Owner',...Object.keys(roles)])$('roleFilter').add(new Option(role,role))
+const owns=(p,i)=>p.owner==='All hotels'||p.owner===hotels[i]
+const at=(p,i)=>[...(owns(p,i)?['Owner']:[]),...p.jobs[i]]
+function scope(p){
+ const selected=Number($('hotelFilter').value)
+ if(selected>=0)return selected
+ const term=$('query').value.trim().toLowerCase()
+ if(!term||[p.name,p.email].some(v=>v.toLowerCase().includes(term)))return -1
+ const matches=hotels.filter((h,i)=>[h,...at(p,i)].some(v=>v.toLowerCase().includes(term)))
+ return matches.length===1?hotels.indexOf(matches[0]):-1
+}
+function clearFilters(){
+ $('query').value='';$('hotelFilter').value='-1';$('roleFilter').value=''
+ filter='Everyone';page=0
+}
+// Fictional delegation limits and individual exceptions for the preview.
+const allowed=(i,r)=>!(i===1&&r==='Room supervisor')
+const extras=(p,i)=>i===0&&p.email==='nura.abdi@example.test'?['View occupancy reports']:[]
+function rights(){
+ const list=at(draft,branch).map(r=>'<li><b>'+r+'</b> · '+(r==='Owner'?'Monitor hotel performance'+(draft.owner==='All hotels'?' (all hotels)':''):roles[r])+'</li>')
+ for(const item of extras(draft,branch))list.push('<li><b>Individual access</b> · '+item+' (separate from roles)</li>')
+ $('rights').innerHTML='<summary>Access after saving · '+hotels[branch]+'</summary>'+(list.length?'<ul>'+list.join('')+'</ul>':'<p>No permissions assigned.</p>')+'<p>Sample permissions. Ownership and individual grants are managed separately.</p>'
+}
+const access=p=>p.owner||p.jobs.some(j=>j.length)
+const status=p=>!p.active?'Inactive':access(p)?'Active':'No role'
+const person=p=>'<div class="person"><span class="initial">'+esc(p.name.split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase())+'</span><div><b>'+esc(p.name)+'</b><small>'+esc(p.email)+'</small></div></div>'
+function assignments(p){
+ const groups=hotels.map((hotel,i)=>[hotel,[...(p.owner===hotel?['Owner']:[]),...p.jobs[i],...(extras(p,i).length?['Individual access']:[])]])
+ if(p.owner==='All hotels')groups.unshift(['All hotels',['Owner']])
+ return groups.filter(([,list])=>list.length).map(([hotel,list])=>'<div class="branch"><small>'+hotel+'</small><div class="tags">'+list.map(r=>'<span class="tag '+(r==='Owner'?'owner':'')+'">'+r+'</span>').join('')+'</div></div>').join('')||'<small>No hotel access assigned</small>'
+}
+function render(){
+ const q=$('query').value.trim().toLowerCase()
+ const hotel=Number($('hotelFilter').value),role=$('roleFilter').value,size=Number($('size').value)
+ const matches=people.map((p,i)=>({p,i})).filter(({p})=>{
+   const branches=hotels.map((_,i)=>i).filter(i=>(hotel<0||hotel===i)&&(at(p,i).length||extras(p,i).length)&&(!role||at(p,i).includes(role)))
+   if((hotel>=0||role)&&!branches.length)return false
+   return [p.name,p.email,p.owner==='All hotels'?'All hotels':'',...branches.flatMap(i=>[hotels[i],...at(p,i)])].some(s=>s.toLowerCase().includes(q))
+ })
+ const list=matches.filter(({p})=>filter==='Everyone'||status(p)===filter)
+ $('tabs').innerHTML=['Everyone','Active','No role','Inactive'].map(t=>'<button aria-pressed="'+(filter===t)+'" data-tab="'+t+'">'+t+' '+matches.filter(({p})=>t==='Everyone'||status(p)===t).length+'</button>').join('')
+ page=Math.min(page,Math.max(0,Math.ceil(list.length/size)-1))
+ const start=page*size
+ $('directory').innerHTML=list.slice(start,start+size).map(({p,i})=>'<div class="entry">'+person(p)+'<div class="locations">'+assignments(p)+'</div><span class="status '+(!p.active?'inactive':access(p)?'':'warn')+'">'+status(p)+'</span><button data-open="'+i+'" aria-label="'+(p.active?'Edit roles':'View account')+' for '+esc(p.name)+'">'+(p.active?'Edit roles':'Account')+'</button></div>').join('')||'<div class="empty">No matching members. <button class="subtle" id="reset">Clear search</button></div>'
+ $('count').textContent=list.length?(start+1)+'–'+Math.min(start+size,list.length)+' of '+list.length+' members':'0 members'
+ $('prev').disabled=!page;$('next').disabled=start+size>=list.length
+}
+function begin(i){
+ index=i;original=people[i]
+ draft=i<0?{name:'',email:'',active:true,owner:'',jobs:hotels.map(()=>[])}:structuredClone(original)
+ const matches=hotels.map((_,j)=>j).filter(j=>at(draft,j).some(r=>!$('roleFilter').value||r===$('roleFilter').value))
+ const selected=scope(draft)
+ branch=selected>=0?selected:matches.length===1?matches[0]:-1
+ $('message').textContent=''
+ editor()
+ if(!panel.open)panel.showModal()
+}
+function identity(){
+ return '<label class="field">Full name<input id="name" maxlength="80" required value="'+esc(draft.name)+'"></label><label class="field">Email<input id="email" type="email" required value="'+esc(draft.email)+'"></label>'
+}
+function editor(){
+ step='edit'
+ $('heading').textContent=index<0?'Add member':draft.active?'Edit roles':'Account'
+ $('body').innerHTML=(index<0?identity():person(draft))+
+ (draft.owner?'<div class="summary"><b>Owner · '+draft.owner+'</b><br>Protected access. Only an authorized administrator can change ownership.</div>':'')+
+ (draft.active?'<h3>Choose a hotel</h3><div class="scope">'+hotels.map((h,i)=>'<button data-branch="'+i+'" aria-pressed="'+(branch===i)+'">'+h.replace('Royal Hotel ','')+'<small>'+at(draft,i).length+' roles</small></button>').join('')+'</div>'+
+ (branch<0?assignments(draft):'<h3>Roles at '+hotels[branch]+'</h3><input type="search" id="rolesearch" placeholder="Find a role" aria-label="Find a role"><div id="roles"></div><p id="selection" aria-live="polite"></p><details id="rights"></details>'):
+ '<div class="summary">Inactive across the company. Reactivation restores these assignments.</div>'+assignments(draft))+
+ (index<0?'': '<details '+(draft.active?'':'open')+'><summary>Account settings</summary><div class="actions line">'+(draft.active?'<button id="rename">Edit name</button>':'')+(draft.owner?'<small>Owner status is protected.</small>':'<button class="danger" id="status">'+(draft.active?'Deactivate':'Reactivate')+'</button>')+'</div></details>')
+ $('actions').innerHTML='<button id="cancel">Cancel</button><button class="primary" id="review">Review changes</button>'
+ if(index<0){
+   for(const key of ['name','email'])$(key).oninput=()=>{draft[key]=$(key).value;$(key).setCustomValidity('');sync()}
+ }
+ if($('status'))$('status').parentElement.insertAdjacentHTML('afterend','<p id="accountHint"></p>')
+ if(original?.history?.length)$('body').insertAdjacentHTML('beforeend','<details><summary>Change history</summary>'+original.history.map(item=>'<p>'+esc(item)+'</p>').join('')+'</details>')
+ if($('rolesearch')){$('rolesearch').oninput=roleList;roleList()}
+ if(!draft.active)$('review').hidden=true
+ $('body').scrollTop=0
+ sync()
+}
+function roleList(){
+ const term=$('rolesearch').value.toLowerCase()
+ $('roles').innerHTML=Object.entries(roles).filter(([role])=>role.toLowerCase().includes(term)).map(([role,desc])=>'<label class="option"><input type="checkbox" value="'+role+'" '+(draft.jobs[branch].includes(role)?'checked':'')+(allowed(branch,role)?'':' disabled')+'><div><b>'+role+'</b><small>'+(allowed(branch,role)?desc:'You cannot assign or remove this role here.')+'</small></div></label>').join('')||'<p>No matching roles.</p>'
+}
+function changed(){return index<0?!!(draft.name||draft.email||access(draft)):JSON.stringify(draft)!==JSON.stringify(original)}
+function sync(){
+ if($('rights'))rights()
+ if($('status')){
+   $('status').disabled=changed()
+   $('accountHint').textContent=changed()?'Save or discard your edits before changing account status.':'This affects every hotel in the company.'
+ }
+ document.querySelectorAll('[data-branch]').forEach((button,i)=>{
+   const count=at(draft,i).length
+   button.querySelector('small').textContent=count+(count===1?' role':' roles')
+ })
+ if($('selection'))$('selection').textContent=at(draft,branch).join(' · ')||'No staff role selected at this hotel.'
+ $('review').disabled=!changed()||(index<0&&(!draft.name.trim()||!draft.email.trim()||!access(draft)))
+}
+function review(){
+ if(index<0){
+   if(people.some(p=>p.email.toLowerCase()===draft.email.trim().toLowerCase()))$('email').setCustomValidity('This person is already on the team.')
+   if(!$('email').reportValidity())return
+   draft.name=draft.name.trim();draft.email=draft.email.trim()
+ }
+ step='review'
+ const old=original,changes=[]
+ needsConfirmation=false
+ if(!old)changes.push('Create member')
+ if(old&&old.name!==draft.name)changes.push('Change name from '+esc(old.name)+' to '+esc(draft.name))
+ if(old&&old.active!==draft.active)changes.push(draft.active?'Restore access across the company':'Stop access across the company. Saved roles will be kept.')
+ hotels.forEach((h,i)=>{
+   const before=old?.jobs[i]||[],after=draft.jobs[i]
+   const added=after.filter(r=>!before.includes(r)),removed=before.filter(r=>!after.includes(r))
+   if(!added.length&&!removed.length)return
+   if(!after.length&&!owns(draft,i))needsConfirmation=true
+   changes.push('<b>'+h+'</b>'+(added.length?'<p>Add '+added.join(', ')+'</p>':'')+(removed.length?'<p class="danger">Remove '+removed.join(', ')+'</p>':'')+(!after.length&&draft.owner!==h&&draft.owner!=='All hotels'?'<p class="danger">This person will lose their last role at this hotel.</p>':''))
+   if(removed.length&&extras(draft,i).length)changes.push('Individual access remains at '+h+' · '+extras(draft,i).join(', '))
+ })
+ $('heading').textContent='Review changes'
+ $('body').innerHTML=person(draft)+'<div class="review">'+changes.map(c=>'<div>'+c+'</div>').join('')+'</div><h3>Roles after saving</h3>'+assignments(draft)+'<p>Preview only. No account will be created or changed in HotelHub.</p>'
+ $('actions').innerHTML='<button id="back">Back</button><button id="save" class="primary">Save changes</button>'
+ if(needsConfirmation){
+   $('body').insertAdjacentHTML('beforeend','<label class="option"><input type="checkbox" id="confirmRemoval">I understand the last role will be removed at the hotels shown above.</label>')
+   $('save').disabled=true
+ }
+ if(old&&old.active!==draft.active)$('save').textContent=draft.active?'Reactivate account':'Deactivate account'
+ $('body').scrollTop=0;$('back').focus()
+}
+function dismiss(){
+ if(changed()&&!confirm('Discard your unsaved changes?'))return
+ panel.close()
+}
+panel.oncancel=e=>{e.preventDefault();dismiss()}
+for(const id of ['query','hotelFilter','roleFilter','size'])$(id).oninput=()=>{page=0;render()}
+$('body').onchange=e=>{
+ if(e.target.type!=='checkbox')return
+ if(e.target.id==='confirmRemoval'){$('save').disabled=!e.target.checked;return}
+ if(!allowed(branch,e.target.value))return
+ draft.jobs[branch]=Object.keys(roles).filter(role=>role===e.target.value?e.target.checked:draft.jobs[branch].includes(role))
+ sync()
+}
+document.onclick=e=>{
+ const b=e.target.closest('button');if(!b)return
+ const {tab,open,branch:hotel}=b.dataset
+ if(tab){filter=tab;page=0;render();return}
+ if(open!==undefined)return begin(+open)
+ if(hotel!==undefined){branch=+hotel;editor();return}
+ switch(b.id){
+ case 'add':return begin(-1)
+ case 'prev':page--;break
+ case 'next':page++;break
+ case 'reset':clearFilters();break
+ case 'close':case 'cancel':return dismiss()
+ case 'status':
+   if(changed()||draft.owner)return
+   draft.active=!original.active;return review()
+ case 'rename':{
+   const name=prompt('Full name',draft.name)?.trim()
+   if(name){draft.name=name;editor()}
+   return
+ }
+ case 'review':return review()
+ case 'back':if(original)draft.active=original.active;return editor()
+ case 'reload':return begin(index)
+ case 'save':
+   if(step!=='review'||(needsConfirmation&&!$('confirmRemoval')?.checked))return
+   // The preview replaces records on save. Treat the original object as the version.
+   if(index>=0&&people[index]!==original){
+     step='conflict'
+     $('heading').textContent='Account updated elsewhere'
+     $('body').innerHTML='<p role="alert">Another administrator changed this account. Nothing was saved. Reload to see the latest roles and reapply your edits.</p>'
+     $('actions').innerHTML='<button id="reload" class="primary">Reload account</button>'
+     return
+   }
+   if(index<0&&people.some(p=>p.email.toLowerCase()===draft.email.toLowerCase())){
+     editor();$('email').setCustomValidity('This person is already on the team.');$('email').reportValidity();return
+   }
+   draft.history=[new Date().toLocaleString()+' · Preview admin · '+document.querySelector('.review').innerText.replace(/\n+/g,' · '),...(original?.history||[])]
+   if(index<0){people.push(draft);clearFilters();$('query').value=draft.email}
+   else people[index]=draft
+   panel.close();$('message').textContent='Preview updated for '+draft.name+'.';break
+ default:return
+ }
+ render()
+}
+render()
+</script>
+</html>

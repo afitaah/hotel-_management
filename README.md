@@ -686,7 +686,7 @@ Every row below is prefixed by `/api/hms/`. **Source of truth:** `backend/intern
 | POST | `assignment` | `roles.assign` | `user_id`, `role_id`, `hotel_id` (empty for tenant-wide) |
 | POST | `revoke` | `roles.revoke` | `id` (assignment) |
 | POST | `member` | `members.create` / `update` / `deactivate` (service-enforced) | create or `id` + fields |
-| POST | `hotel` | `hotels.create` / `update` / `deactivate` (anyOf; limited `admin.manage` OR) | `name`, `code` or `id` + fields |
+| POST | `hotel` | `hotels.update`, `hotels.deactivate` or scoped `admin.manage` | Existing hotel `id` required. Only platform administrators with `tenants.manage` can add branches through `POST /api/platform/branches`. |
 
 Note that this is the current API, not the earlier proposed `/api/v1/me/...` interface. Several GET endpoints have fixed result limits, without full pagination or filtering. Introduce consistent typed DTOs, API versioning, pagination, structured validation errors and OpenAPI as the product matures.
 

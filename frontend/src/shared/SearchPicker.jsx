@@ -11,7 +11,7 @@ export function filterOptions(options, query) {
   });
 }
 
-export function SearchPicker({ name, label, placeholder, options, value, onChange }) {
+export function SearchPicker({ name, label, placeholder, options, value, onChange, optional = false }) {
   const id = useId();
   const input = useRef(null);
   const [query, setQuery] = useState(null);
@@ -19,6 +19,11 @@ export function SearchPicker({ name, label, placeholder, options, value, onChang
   const open = query !== null;
   const selected = options.find(o => o.value === value);
   const matches = open ? filterOptions(options, query) : [];
+  if (optional && query?.trim()) {
+    const term=query.trim().toLowerCase();
+    const rank=o=>o.code?.toLowerCase()===term?0:o.label.toLowerCase().startsWith(term)?1:2;
+    matches.sort((a,b)=>rank(a)-rank(b));
+  }
   const active = Math.min(index, matches.length - 1);
   const optionId = i => id + "-option-" + i;
   useEffect(() => {
@@ -55,10 +60,10 @@ export function SearchPicker({ name, label, placeholder, options, value, onChang
   }
 
   return <section className="search-picker">
-    <label className="field" htmlFor={id}><span>{label}</span></label>
+    <label className="field" htmlFor={id}><span>{label}{optional && " (optional)"}</span></label>
     <div className="picker-input">
       <input id={id} ref={input} role="combobox" type="text" autoComplete="off"
-        aria-autocomplete="list" aria-required="true" aria-expanded={open}
+        aria-autocomplete="list" aria-required={!optional} aria-expanded={open}
         aria-controls={open ? id + "-list" : undefined}
         aria-activedescendant={active >= 0 ? optionId(active) : undefined}
         placeholder={selected?.label || placeholder} value={open ? query : selected?.label || ""}
@@ -68,6 +73,8 @@ export function SearchPicker({ name, label, placeholder, options, value, onChang
           setQuery(e.target.value);
           setIndex(0);
         }} />
+      {optional && (value||query) && <button type="button" className="picker-clear" aria-label={"Clear "+label.toLowerCase()}
+        onMouseDown={e=>e.preventDefault()} onClick={()=>{onChange(name,""); input.current.focus(); setQuery(""); setIndex(0);}}>&times;</button>}
       <button type="button" tabIndex={-1} aria-label={(open ? "Close " : "Show ") + label.toLowerCase() + " options"}
         onMouseDown={e => e.preventDefault()} onClick={() => {
           if (open) setQuery(null);
@@ -78,7 +85,7 @@ export function SearchPicker({ name, label, placeholder, options, value, onChang
       <div id={id + "-list"} role="listbox" aria-label={label}>
         {matches.map((o, i) => <div key={o.value} id={optionId(i)} role="option"
           aria-selected={o.value === value} className={i === active ? "highlight" : ""}
-          onMouseDown={e => e.preventDefault()} onClick={() => choose(o)}>{o.label}</div>)}
+          onMouseDown={e => e.preventDefault()} onClick={() => choose(o)}>{o.label}{o.code&&<small>{o.code}</small>}</div>)}
       </div>
       {!matches.length && <small role="status">No matches. Try another search.</small>}
     </>}

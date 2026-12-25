@@ -46,7 +46,7 @@ export function TariffExample({ currency, first, close }) {
   return (
     <Modal title="Practice with an example CSV" close={close}>
       <div className="modal-body import-modal-body">
-        <p>This example uses a fictional hotel. To import real prices, ask your administrator for tariff import access.</p>
+        <p>This example uses a fictional hotel. To import real prices, ask your administrator for price import access.</p>
         <SheetGuide types={types} first={first} currency={currency} practice />
       </div>
       <div className="modal-footer">
@@ -204,7 +204,7 @@ export function TariffImport({ api, mutate, currency, close, types, first }) {
   return (
     <Modal
       size="lg"
-      title={confirming ? "Confirm tariff import" : preview ? "Review import" : "Import tariffs"}
+      title={confirming ? "Confirm price import" : preview ? "Review import" : "Import special prices"}
       subtitle={
         confirming
           ? "Existing bookings keep their agreed prices."
@@ -303,7 +303,7 @@ export function TariffImport({ api, mutate, currency, close, types, first }) {
                   value={reason}
                   disabled={busy}
                   maxLength={500}
-                  placeholder="Seasonal tariff update"
+                  placeholder="Seasonal price update"
                   onChange={(event) => setReason(event.target.value)}
                 />
               </label>

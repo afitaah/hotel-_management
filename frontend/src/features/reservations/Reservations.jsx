@@ -1,6 +1,7 @@
 import { SearchPicker } from "../../shared/SearchPicker";
 import React, { useEffect, useRef, useState } from "react";
-import { Button, Field, PageHead, Panel } from "../../shared/ui";
+import { GuestFields, defaultNationality } from "../guests/GuestFields";
+import { Button, PageHead, Panel } from "../../shared/ui";
 import { pretty } from "../../shared/format";
 import { useSearch } from "../../shared/useSearch";
 import { openCheckout } from "./Checkout";
@@ -10,7 +11,7 @@ import { AvailabilityCalendar } from "../availability/AvailabilityCalendar";
 import { changeStayType, stayStatus } from "./StayManagement";
 import { Booking } from "./Booking";
 
-function GuestPicker({ data, update, initial, api, canCreate }) {
+function GuestPicker({ data, update, initial, api, canCreate, country }) {
   const [guests, setGuests] = useState(initial);
   const [mode, setMode] = useState("select");
   const [busy, setBusy] = useState(false);
@@ -51,60 +52,12 @@ function GuestPicker({ data, update, initial, api, canCreate }) {
           </button>
         </div>
         <div className="form-grid">
-          <Field
-            label="Full name"
-            name="new_guest_name"
-            required
-            value={data.new_guest_name}
-            onChange={update}
-          />
-          <Field
-            label="Mobile number"
-            name="new_guest_phone"
-            type="tel"
-            required={false}
-            value={data.new_guest_phone}
-            onChange={(name, value) => {
-              update(name, value);
-              clearDupApproval();
-              setErr("");
-            }}
-          />
-          <Field
-            label="Email"
-            name="new_guest_email"
-            type="email"
-            required={false}
-            value={data.new_guest_email}
-            onChange={update}
-          />
-          <Field
-            label="Nationality"
-            name="new_guest_nationality"
-            required={false}
-            value={data.new_guest_nationality}
-            onChange={update}
-          />
-          <Field
-            label="ID document"
-            name="new_guest_id_type"
-            required={false}
-            options={[
-              { value: "NATIONAL_ID", label: "National ID" },
-              { value: "PASSPORT", label: "Passport" },
-              { value: "DRIVER_LICENSE", label: "Driver license" },
-              { value: "OTHER", label: "Other" },
-            ]}
-            value={data.new_guest_id_type}
-            onChange={update}
-          />
-          <Field
-            label="ID number"
-            name="new_guest_id_number"
-            required={false}
-            value={data.new_guest_id_number}
-            onChange={update}
-          />
+          <small className="wide">Full name and mobile number are required.</small>
+          <GuestFields prefix="new_guest_" country={country} data={data} update={(name,value)=>{
+            update(name,value);
+            if(name==="new_guest_phone") clearDupApproval();
+            setErr("");
+          }}/>
         </div>
         {needsDupConfirm && (
           <div className="wide notice">
@@ -129,9 +82,12 @@ function GuestPicker({ data, update, initial, api, canCreate }) {
           disabled={
             busy ||
             !String(data.new_guest_name || "").trim() ||
+            !/[0-9]/.test(phone) ||
             (needsDupConfirm && !data.confirm_duplicate)
           }
-          onClick={async () => {
+          onClick={async (event) => {
+            const fields=event.currentTarget.closest(".inline-create").querySelectorAll("input");
+            if(Array.from(fields).some(input=>!input.reportValidity()))return;
             const attemptId = draftIdRef.current;
             setBusy(true);
             setErr("");
@@ -175,7 +131,7 @@ function GuestPicker({ data, update, initial, api, canCreate }) {
               update("new_guest_name", "");
               update("new_guest_phone", "");
               update("new_guest_email", "");
-              update("new_guest_nationality", "");
+              update("new_guest_nationality", defaultNationality(country));
               update("new_guest_id_type", "");
               update("new_guest_id_number", "");
               setMode("select");
@@ -272,14 +228,14 @@ export function Reservations({
       "New reservation",
       "Choose dates, an available room and a guest. Rates are locked when you confirm.",
       [],
-      { occupants: 1, _block_submit: true },
+      { occupants: 1, _block_submit: true, new_guest_nationality:defaultNationality(context.info.country) },
       "reservations",
       "Confirm reservation",
       false,
       (data, update) => (
         <Booking data={data} update={update} api={api} currency={c}>
           <GuestPicker data={data} update={update} initial={list("guests")}
-            api={api} canCreate={has("guests.create")} />
+            api={api} country={context.info.country} canCreate={has("guests.create")} />
         </Booking>
       ),
     );

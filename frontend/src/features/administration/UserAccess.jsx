@@ -1,3 +1,4 @@
+import { TeamRoles } from "./TeamRoles";
 import React, { useEffect, useMemo, useState } from "react";
 import { RoleAssignment } from "./RoleTools";
 import { Button, Panel, Pill, Table, fields, opts } from "../../shared/ui";
@@ -17,8 +18,9 @@ export function UserAccess({
   action,
   ask,
   api,
-  contextHotel,
-  hotelName,
+  contextHotel: currentHotel,
+  hotelName: currentName,
+  mutate,dirty,setDirty,loading,
   version,
 }) {
   const [createdEmail, setCreatedEmail] = useState("");
@@ -27,6 +29,16 @@ export function UserAccess({
   const [detail, setDetail] = useState(null);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
+  const [hotelFilter,filterHotel]=useState("");
+  const [roleFilter,filterRole]=useState("");
+  const [branch,choose]=useState("");
+  const [page,move]=useState(0);
+  const [size,resize]=useState(25);
+  const [revision,retry]=useState(0);
+  const contextHotel=branch||currentHotel;
+  const branches=hotels.filter(h=>h.active);
+  if(!branches.some(h=>h.id===currentHotel))branches.unshift({id:currentHotel,name:currentName});
+  const hotelName=branches.find(h=>h.id===contextHotel)?.name||currentName;
   const canAssign = has("roles.assign");
   const canView =
     has("members.view") ||
@@ -39,6 +51,7 @@ export function UserAccess({
     if (!createdEmail) return;
     const member = members.find(m => m.email.toLowerCase() === createdEmail);
     if (!member) return;
+    filterHotel("");filterRole("");choose(currentHotel);move(0);
     setFilter("Everyone");
     setQ("");
     setCreatedEmail("");
@@ -55,30 +68,39 @@ export function UserAccess({
       if (!byMember.has(a.user_id)) byMember.set(a.user_id, []);
       byMember.get(a.user_id).push(a);
     }
-    return members.map(m => ({...m, links:byMember.get(m.id) || []}))
-      .filter(m => (filter === "Everyone" || (filter === "Inactive" ? !m.active : m.active && !m.links.length)) &&
-        [m.name,m.email,...m.links.flatMap(a=>[a.role,a.hotel])].some(v=>v?.toLowerCase().includes(needle)));
-  }, [members, assignments, q, filter]);
+    return members.map(m=>{
+      const links=byMember.get(m.id)||[];
+      const status=!m.active||m.account_active===false?"Inactive":links.length?"Active":"No role";
+      const candidates=links.filter(a=>(!roleFilter||a.role_id===roleFilter)&&(!hotelFilter||!a.hotel_id||hotelFilter===a.hotel_id));
+      const byName=[m.name,m.email].some(v=>v?.toLowerCase().includes(needle));
+      const matchingHotels=branches.filter(h=>candidates.some(a=>(!a.hotel_id||a.hotel_id===h.id)&&
+        (byName||h.name.toLowerCase().includes(needle)||a.role.toLowerCase().includes(needle))));
+      const match=byName||matchingHotels.length||candidates.some(a=>a.hotel?.toLowerCase().includes(needle));
+      const destination=hotelFilter||(matchingHotels.length===1?matchingHotels[0].id:currentHotel);
+      return {...m,status,links,destination,visible:match&&(!(hotelFilter||roleFilter)||candidates.length)};
+    }).filter(m=>m.visible&&(filter==="Everyone"||filter===m.status));
+  }, [members,assignments,q,filter,hotelFilter,roleFilter,hotels,currentHotel,currentName]);
+  const lastPage=Math.max(0,Math.ceil(memberRows.length/size)-1);
+  const start=Math.min(page,lastPage)*size;
+  const reload=()=>retry(n=>n+1);
 
   useEffect(() => {
     if (!selected || !api || !canView) return;
     let current = true;
-    setDetail(null);
     setErr("");
-    api("user-access?user_id=" + encodeURIComponent(selected))
+    api("user-access?user_id=" + encodeURIComponent(selected)+"&hotel_id="+encodeURIComponent(contextHotel))
       .then((data) => {
         if (current) setDetail(data);
       })
       .catch((error) => {
         if (current) {
-          setDetail(null);
           setErr(error.message);
         }
       });
     return () => {
       current = false;
     };
-  }, [api, canView, selected, version]);
+  }, [api, canView, selected, version, contextHotel,revision]);
 
   const effectiveCodes = detail?.effective_codes || [];
   const effective = detail?.effective || {};
@@ -184,61 +206,100 @@ export function UserAccess({
     fields(["name","Full name"],["email","Email","email"],["password","Temporary password","password"]),
     {}, "member","Create member",false,undefined, data => setCreatedEmail(data.email.trim().toLowerCase()));
   const account = members.find(m => m.id === selected);
+  const expected=r=>({expected_name:r.name,expected_active:r.active});
   const manageAccount = r => <>
     {has("members.update") && r.active && <Button kind="secondary" onClick={() => open(
-      "Edit member",r.email,fields(["name","Full name"]),{id:r.id,name:r.name},"member","Save member")}>Edit name</Button>}
+      "Edit member",r.email,fields(["name","Full name"]),{id:r.id,name:r.name,...expected(r)},"member","Save member")}>Edit name</Button>}
     {r.can_change_status && <Button kind="secondary" onClick={async () => {
       const next = !r.active;
       const msg = next ? "Reactivate " + r.name + " and restore their existing assignments?"
         : "Deactivate " + r.name + " across this company? Access stops but assignments remain.";
       if (ask ? await ask(next ? "Reactivate member" : "Deactivate member",msg) : window.confirm(msg))
-        action("member",{id:r.id,active:next});
+        action("member",{id:r.id,active:next,...expected(r)});
     }}>{r.active ? "Deactivate" : "Reactivate"}</Button>}
   </>;
-  if (!selected) return <Panel title="Team" subtitle="Choose a person to manage their roles and hotel access."
-    action={(has("members.create") || has("admin.manage")) && <Button icon="plus" onClick={add}>Add member</Button>}>
-    <div className="team-tools">
-      <input type="search" aria-label="Search team" placeholder="Search name, email, role or hotel" value={q} onChange={e=>setQ(e.target.value)} />
-      <div className="tabs">{["Everyone","No role","Inactive"].map(f =>
-        <button key={f} aria-pressed={filter===f} className={filter===f?"active":""} onClick={()=>setFilter(f)}>{f}</button>)}</div>
+  const directory=<Panel title="Team" subtitle="Choose a person to manage their roles and hotel access."
+    action={!selected&&(has("members.create") || has("admin.manage")) && <Button icon="plus" onClick={add}>Add member</Button>}>
+    <div className="team-tools team-directory">
+      <input type="search" aria-label="Search team" placeholder="Search name, email, role or hotel" value={q} onChange={e=>{setQ(e.target.value);move(0)}} />
+      <select aria-label="Filter by hotel" value={hotelFilter} onChange={e=>{filterHotel(e.target.value);move(0)}}>
+        <option value="">All hotels</option>{branches.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}
+      </select>
+      <select aria-label="Filter by role" value={roleFilter} onChange={e=>{filterRole(e.target.value);move(0)}}>
+        <option value="">All roles</option>{[...new Map([...roles.map(r=>[r.id,r.title]),...assignments.map(a=>[a.role_id,a.role])])].map(([id,title])=><option key={id} value={id}>{title}</option>)}
+      </select>
+      <div className="tabs">{["Everyone","Active","No role","Inactive"].map(f =>
+        <button key={f} aria-pressed={filter===f} className={filter===f?"active":""} onClick={()=>{setFilter(f);move(0)}}>{f}</button>)}</div>
     </div>
-    {!memberRows.length && <div className="empty">No team members match this view.</div>}
-    {memberRows.map(m => <article className="team-person" key={m.id}>
-      <div><b>{m.name}</b> <Pill value={m.active ? "ACTIVE" : "INACTIVE"} /><small>{m.email}</small></div>
-      <div>{m.links.length ? m.links.map(a=><span key={a.id}>{a.role} at {a.hotel || "All hotels"}</span>) :
+    {!memberRows.length && <div className="empty">No members match. <button className="text-btn" onClick={()=>{filterHotel("");filterRole("");setFilter("Everyone");setQ("");move(0)}}>Clear filters</button></div>}
+    {memberRows.slice(start,start+size).map(m => <article className="team-person" aria-current={m.id===selected?"true":undefined} key={m.id}>
+      <div><b>{m.name}</b> <Pill value={m.status.toUpperCase()} /><small>{m.email}</small></div>
+      <div>{m.links.length ? [...new Set(m.links.map(a=>a.hotel_id))].map(id=>
+        <div key={id||"all"}><small>{m.links.find(a=>a.hotel_id===id).hotel||"All hotels"}</small>
+        <strong>{m.links.filter(a=>a.hotel_id===id).map(a=>a.role).join(", ")}</strong></div>) :
         <small>No visible role</small>}</div>
-      {canView ? <Button kind="secondary" onClick={()=>{setDetail(null);setSelected(m.id);}}>Manage access</Button> : manageAccount(m)}
+      {canView ? <Button kind="secondary" onClick={()=>{
+        if(dirty&&!window.confirm("Discard unsaved roles?"))return;
+        setDirty(false);choose(m.destination);setDetail(null);setSelected(m.id);reload()
+      }}>Manage access</Button> : manageAccount(m)}
     </article>)}
+    <div className="team-tools team-directory">
+      <small>{memberRows.length?start+1:0} - {Math.min(start+size,memberRows.length)} of {memberRows.length}</small>
+      <select aria-label="Members per page" value={size} onChange={e=>{resize(+e.target.value);move(0)}}>
+        {[25,50,100].map(n=><option key={n} value={n}>{n} per page</option>)}
+      </select>
+      <div className="row-actions"><Button kind="secondary" disabled={!start} onClick={()=>move(start/size-1)}>Previous</Button>
+      <Button kind="secondary" disabled={page>=lastPage} onClick={()=>move(page+1)}>Next</Button></div>
+    </div>
   </Panel>;
-  const assign = () => {
-    const scopes = [...hotelScopes.slice(1),hotelScopes[0]];
-    if (contextHotel && !scopes.some(h=>h.value===contextHotel)) scopes.unshift({value:contextHotel,label:hotelName});
-    open("Assign role",detail.member.name + " - " + detail.member.email,[],
-      {user_id:selected,hotel_id:contextHotel || "",role_id:"",_block_submit:true},
-      "assignment","Assign role",false,(data,update)=>
-        <RoleAssignment {...{data,update,permissions}} roles={assignableRoles} hotels={scopes}
+  if(!selected)return directory;
+  const assign = (owner) => {
+    const scopes = owner ? hotelScopes : hotelScopes.slice(0,1);
+    const choices = assignableRoles.filter(r=>owner?isOwnerRole(r):!r.system_role);
+    const title = owner?"Assign owner":"Assign across all hotels";
+    open(title,detail.member.name + " - " + detail.member.email,[],
+      {user_id:selected,hotel_id:owner?contextHotel:"ALL",role_id:"",_block_submit:true},
+      "assignment",title,false,(data,update)=>
+        <RoleAssignment {...{data,update,permissions}} roles={choices} hotels={scopes}
           assigned={detail.assignments || []} member={detail.member} />);
   };
   return (
+    <div className="team-split">
+    <aside className="team-roster">{directory}</aside>
     <div className="team-detail">
-      <button className="text-btn" onClick={()=>setSelected("")}>Back to team</button>
-      <Panel title={account?.name || "Member access"} subtitle={account?.email}
-        action={detail?.member.active && canAssign && assignableRoles.length > 0 &&
-          <Button icon="plus" onClick={assign}>Assign role</Button>}>
-        {err && <div className="error">{err}</div>}
+      <button className="text-btn" onClick={()=>{if(!dirty||window.confirm("Discard unsaved roles?")){setDirty(false);setSelected("")}}}>Back to team</button>
+      <Panel title={account?.name || "Member access"} subtitle={account?.email}>
+        <div className="team-tools team-directory">
+          {detail&&<Pill value={detail.member.active?"ACTIVE":"INACTIVE"}/>}
+          {branches.length>1&&<label>Hotel <select aria-label="Edit hotel access" disabled={dirty} value={contextHotel} onChange={e=>{setDetail(null);choose(e.target.value)}}>
+          {branches.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}</select></label>}
+        </div>
+        {err && <div className="error">{err} <button className="text-btn" onClick={reload}>Retry</button></div>}
         {!detail?.member && !err && (
           <div className="empty">{selected ? "Loading access…" : "No member selected."}</div>
         )}
         {detail?.member && (
           <>
-            <div className="team-tools">
-              <Pill value={detail.member.active ? "ACTIVE" : "INACTIVE"} />
-              {account && manageAccount(account)}
-            </div>
-            {canAssign && detail.member.active && !assignableRoles.length &&
-              <p className="team-hint">No assignable roles are available. Ask an administrator to create a role or check your access.</p>}
+            <TeamRoles key={contextHotel} {...{detail,roles,hotelName,mutate,setDirty,loading,reload}}/>
+            {dirty&&<p className="team-hint">Save or discard role edits before switching hotels or changing the account.</p>}
+            {!dirty&&account&&<details className="team-more" open={!detail.member.active}><summary>Account settings</summary>
+              <p>Account status applies to every hotel. Deactivation preserves role assignments.</p>
+              <div className="row-actions">{manageAccount(account)}</div>
+            </details>}
+            {detail.team_history&&<details className="team-more"><summary>Team role changes at {hotelName}</summary>
+              <Table compact rows={detail.team_history} empty="No Team edits recorded here." columns={[
+                ["Date",r=>new Date(r.created_at).toLocaleString()],["Changed by","actor"],["Added",r=>r.added.join(", ")],["Removed",r=>r.removed.join(", ")]
+              ]}/></details>}
             {detail.workspace_block && <p className="team-hint">{detail.workspace_block}</p>}
-            <h3 className="section-title">Assigned roles</h3>
+            {!dirty&&<details className="team-more">
+              <summary>Advanced assignments and ownership</summary>
+              {detail.member.active&&canAssign&&<div className="row-actions">
+                {detail.can_assign_all&&assignableRoles.some(r=>!r.system_role)&&
+                  <Button kind="secondary" onClick={()=>assign(false)}>Assign across all hotels</Button>}
+                {canManageDelegation&&assignableRoles.some(isOwnerRole)&&
+                  <Button kind="secondary" onClick={()=>assign(true)}>Assign owner</Button>}
+              </div>}
+
             <Table compact
               empty="No roles assigned in this view." rows={detail.assignments || []}
               columns={[
@@ -251,7 +312,7 @@ export function UserAccess({
                 [
                   "Action",
                   (r) =>
-                    has("roles.revoke") &&
+                    has("roles.revoke") && (r.hotel_id ? r.system_role : detail.can_revoke_all) &&
                     (!r.system_role || (canManageDelegation && isOwnerRole(r))) && (
                       <button
                         className="text-btn"
@@ -271,7 +332,8 @@ export function UserAccess({
                 ],
               ]}
             />
-            <details className="team-more">
+            </details>}
+            {!dirty&&<details className="team-more">
               <summary>Advanced permissions and delegation</summary>
               {canManageDelegation && detail.member.active && <div className="row-actions">
                 <Button kind="secondary" onClick={()=>openGrant()}>Grant permission</Button>
@@ -357,8 +419,9 @@ export function UserAccess({
                 />
               </>
             )}
-            </details>
+            </details>}
             <details className="team-more"><summary>What this person can do at {hotelName} ({effectiveCodes.length})</summary>
+            {dirty&&<p>Current access. Save your changes to refresh this list.</p>}
             {!effectiveCodes.length ? (
               <div className="empty">{detail.workspace_block || "No effective permissions at this scope."}</div>
             ) : (
@@ -406,6 +469,6 @@ export function UserAccess({
           </>
         )}
       </Panel>
-    </div>
+    </div></div>
   );
 }

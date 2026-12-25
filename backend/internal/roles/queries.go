@@ -9,13 +9,13 @@ const sqlPostRoleDelete = `DELETE FROM role_permissions WHERE tenant_id=$1 AND r
 
 const sqlPostRoleInsert2 = `INSERT INTO role_permissions VALUES($1,$2,$3) ON CONFLICT DO NOTHING`
 
-const sqlPostRolePermissionAllowed = `SELECT EXISTS(SELECT 1 FROM permissions p WHERE p.code=$1)`
+const sqlPostRolePermissionAllowed = `SELECT EXISTS(SELECT 1 FROM permissions p WHERE p.code=$1 AND p.code <> 'hotels.create')`
 
 // Serialize role edit and assignment against the same role before authorization checks.
 const sqlLockRole = `SELECT id::text, system_role, coalesce(code,''), coalesce(template_code,'')
 FROM roles WHERE tenant_id=$1 AND id=$2::uuid FOR UPDATE`
 
-const sqlRolePermissionCodes = `SELECT permission_code FROM role_permissions WHERE tenant_id=$1 AND role_id=$2::uuid`
+const sqlRolePermissionCodes = `SELECT permission_code FROM role_permissions WHERE permission_code <> 'hotels.create' AND tenant_id=$1 AND role_id=$2::uuid`
 
 const sqlRoleAssignments = `SELECT a.user_id::text, coalesce(a.hotel_id::text,'')
 FROM assignments a

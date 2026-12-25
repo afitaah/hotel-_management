@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HotelHub · Guest registration preview</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--page:#ecf3f1;--paper:#fff;--ink:#102e36;--muted:#526c72;--border:#d4e3de;--accent:#106d60;--pale:#e6f5ee;--soft:#f7faf9}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+main{max-width:712px;margin:5vh auto;padding:16px}
+header,footer,.brand,.intro,.row,[role=option]{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{margin:0 3px 16px;font-weight:750;font-size:19px;letter-spacing:-.6px}.brand small{letter-spacing:0}
+article{background:var(--paper);border:1px solid var(--border);border-radius:20px;box-shadow:0 15px 60px #143d3620}
+header{padding:24px 28px;border-bottom:1px solid var(--border)}
+.intro{justify-content:flex-start;gap:15px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;flex:none}
+.avatar{display:grid;place-items:center;width:46px;height:46px;background:var(--pale);color:var(--accent);border-radius:15px;flex:none}
+.avatar svg{width:25px;height:25px}
+h1,p{margin:0}h1{font-size:22px;letter-spacing:-.6px}p{font-size:13px;color:var(--muted);margin-top:3px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;padding:24px 28px}
+label,.caption{display:block;font-weight:600;font-size:13px}
+small{font-size:12px;color:var(--muted);font-weight:400}
+label small,.caption small{margin-left:4px}
+button,input,select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--border);border-radius:9px}
+input,select{display:block;width:100%;min-width:0;padding:0 12px;height:44px;margin-top:7px;font-size:14px;font-weight:400}
+input::placeholder{color:var(--muted);opacity:.85}
+button{padding:10px 17px;font-weight:600;cursor:pointer;font-size:13px}
+button:hover{border-color:var(--accent)}
+:focus-visible{outline:3px solid #59baa76b;outline-offset:2px;border-color:var(--accent)}
+.primary{background:#116c60;color:#fff;border-color:#116c60}.primary:hover{background:#095449}
+.field{position:relative}.field input{padding:0 58px 0 38px}
+.field>svg{position:absolute;left:12px;top:13px;color:var(--muted);width:17px}
+.field button{position:absolute;right:3px;top:4px;width:32px;height:36px;background:transparent;border:0;display:grid;place-items:center;padding:0;color:var(--muted)}
+.field #clear{right:31px;font-size:20px}
+#list{position:fixed;z-index:2;overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--border);border-radius:12px;background:var(--paper);padding:5px;box-shadow:0 12px 30px #0b332d24}
+[role=option]{padding:10px;border-radius:7px;cursor:pointer;font-size:14px}
+[role=option].focus,[role=option]:hover{background:var(--pale);color:var(--accent)}
+[role=option][aria-selected=true]{font-weight:700}
+[role=option] small{color:inherit;font-size:11px;padding:2px 6px;background:var(--soft);border:1px solid var(--border);border-radius:5px}
+.group{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);padding:8px 10px 4px;font-weight:650}
+#list p{padding:12px}
+footer{background:var(--soft);padding:18px 28px;border-radius:0 0 20px 20px;border-top:1px solid var(--border);flex-wrap:wrap}
+.row{margin-left:auto}.tip{text-align:center;margin-top:17px}#result{padding:34px;text-align:center}#result button{margin-top:16px}
+[hidden]{display:none!important}
+@media(max-width:590px){main{margin:0 auto;padding:12px}.fields{grid-template-columns:1fr;gap:14px;padding:18px}header,footer{padding:18px}.avatar{display:none}footer small{text-align:center;width:100%}.row{width:100%}.row button{flex:auto}h1{font-size:20px}input,select{font-size:16px}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b1920;--paper:#182d35;--soft:#12252e;--ink:#ecf6f2;--muted:#acc2c4;--border:#375159;--pale:#1a443e;--accent:#89e3cc}}
+</style>
+<main>
+ <div class="brand">HotelHub <small>Guest registration · Design preview</small></div>
+ <article>
+ <header><div class="intro"><div class="avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2M19 7v6m-3-3h6"/></svg></div>
+ <div><h1>Register guest</h1><p>Full name and mobile number are required. You can add other details later.</p></div></div></header>
+ <form autocomplete="off">
+ <div class="fields">
+ <label>Full name<input id="name" required pattern=".*\S.*" placeholder="Guest’s full name"></label>
+ <label>Mobile number <small>Required</small><input type="tel" required pattern=".*[0-9].*" title="Enter a mobile number with digits." placeholder="Include country code"></label>
+ <div><label for="country">Nationality <small>Optional</small></label>
+ <div class="field">
+ <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+ <input id="country" role="combobox" aria-controls="list" aria-expanded="false" aria-autocomplete="list" placeholder="Search countries" spellcheck="false">
+ <button type="button" id="clear" hidden aria-label="Clear nationality">×</button>
+ <button type="button" id="toggle" aria-label="Show countries" tabindex="-1"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+ </div><div role="listbox" aria-label="Countries and territories" id="list" hidden></div></div>
+ <label>Email <small>Optional</small><input type="email" placeholder="guest@example.com"></label>
+ <label>ID document <small>Optional</small><select><option value="">No document selected</option><option>National ID</option><option>Passport</option><option>Driver license</option><option>Other</option></select></label>
+ <label>ID number <small>Optional</small><input placeholder="Document number"></label>
+ </div>
+ <footer><small>Preview only · No data is saved</small><div class="row"><button type="reset">Clear form</button><button class="primary">Register guest</button></div></footer>
+ </form>
+ <div id="result" tabindex="-1" hidden><strong>Guest details accepted</strong><p>The preview did not save any information.</p><button>Try another guest</button></div>
+ </article>
+ <p class="tip">Try searching for “Eth”, “Som” or “KE”. Use sample details only.</p>
+</main>
+<script>
+const codes=`AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW`.split(' ')
+const names=new Intl.DisplayNames(['en'],{type:'region'})
+const alias={AE:'uae',GB:'uk britain',US:'usa america',TR:'turkey',CI:'ivory coast',SO:'somali',ET:'ethiopian',KE:'kenyan',CD:'drc',CZ:'czech republic'}
+const norm=s=>s.toLowerCase().trim().normalize('NFD').replace(/\p{M}/gu,'')
+const hotelCountry=new URLSearchParams(location.search).get('hotel')?.toUpperCase()||'ET'
+const countries=codes.map(code=>({code,name:names.of(code)})).sort((a,b)=>a.name.localeCompare(b.name,'en'))
+const byId=id=>document.getElementById(id),input=byId('country'),list=byId('list'),form=document.querySelector('form')
+let selected=null,rows=[],active=-1
+function position(){
+ if(list.hidden)return
+ const r=input.getBoundingClientRect(),below=innerHeight-r.bottom-12,above=r.top-12,up=below<225&&above>below
+ Object.assign(list.style,{left:r.left+'px',width:r.width+'px',maxHeight:Math.min(268,Math.max(80,up?above:below))+'px',top:up?'auto':r.bottom+5+'px',bottom:up?(innerHeight-r.top+5)+'px':'auto'})
+}
+function hide(){
+ list.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant')
+ byId('clear').hidden=!input.value
+}
+function mark(i){
+ active=i
+ list.querySelector('.focus')?.classList.remove('focus')
+ const opt=byId('opt'+i)
+ if(!opt){input.removeAttribute('aria-activedescendant');return}
+ opt.classList.add('focus');input.setAttribute('aria-activedescendant',opt.id)
+ opt.scrollIntoView({block:'nearest'})
+}
+function show(){
+ const q=norm(selected?.name===input.value?'':input.value)
+ function rank(r){
+   if(!q)return r.code===hotelCountry?0:1
+   const n=norm(r.name)
+   if(q===r.code.toLowerCase()||q===n)return 0
+   if(n.startsWith(q))return 1
+   return n.includes(q)||alias[r.code]?.includes(q)?2:3
+ }
+ rows=countries.filter(r=>rank(r)<3).sort((a,b)=>rank(a)-rank(b))
+ list.innerHTML=rows.map((r,i)=>{
+   const local=!q&&r.code===hotelCountry
+   const group=local?'Hotel country':!q&&i===1&&rows[0]?.code===hotelCountry?'All other countries':null
+   return (group?'<div class="group" role="presentation">'+group+'</div>':'')+
+   '<div role="option" aria-selected="'+(selected===r)+'" id="opt'+i+'" data-index="'+i+'">'+r.name+'<small>'+r.code+'</small></div>'
+ }).join('')||'<p>No matches. Try another name or country code.</p>'
+ list.hidden=false;input.setAttribute('aria-expanded','true');byId('clear').hidden=!input.value
+ position();list.scrollTop=0;mark(q&&rows.length?0:rows.indexOf(selected))
+}
+function choose(item){
+ selected=item;input.value=item?.name||'';input.setCustomValidity('');hide()
+}
+input.onfocus=show
+input.onclick=()=>{if(list.hidden)show()}
+input.oninput=()=>{selected=null;input.setCustomValidity('');show()}
+input.onkeydown=e=>{
+ if(e.key==='Escape'){e.preventDefault();choose(selected);return}
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   e.preventDefault();if(list.hidden)show()
+   if(rows.length)mark(Math.max(0,Math.min(rows.length-1,active+(e.key==='ArrowDown'?1:-1))))
+ }else if(e.key==='Enter'&&!list.hidden&&input.value){e.preventDefault();if(rows[active])choose(rows[active])}
+}
+list.onmousedown=e=>e.preventDefault()
+list.onclick=e=>{const opt=e.target.closest('[role=option]');if(opt)choose(rows[opt.dataset.index])}
+input.onblur=()=>{
+ if(input.value&&!selected){
+   const match=countries.find(r=>[norm(r.name),norm(r.code)].includes(norm(input.value)))
+   if(match)choose(match)
+   else input.setCustomValidity('Select a country or clear this optional field.')
+ }
+ hide()
+}
+for(const id of ['toggle','clear'])byId(id).onmousedown=e=>e.preventDefault()
+byId('toggle').onclick=()=>{if(!list.hidden)hide();else{input.focus();show()}}
+byId('clear').onclick=()=>{choose(null);input.focus();show()}
+window.onresize=position;window.onscroll=position
+const defaultCountry=countries.find(r=>r.code===hotelCountry)
+input.defaultValue=defaultCountry?.name||''
+choose(defaultCountry)
+form.onreset=()=>choose(defaultCountry)
+form.onsubmit=e=>{
+ e.preventDefault()
+ if(input.value&&!selected){input.focus();return}
+ form.reset();form.hidden=true;byId('result').hidden=false;byId('result').focus()
+}
+document.querySelector('#result button').onclick=()=>{byId('result').hidden=true;form.hidden=false;byId('name').focus()}
+</script>
+</html>

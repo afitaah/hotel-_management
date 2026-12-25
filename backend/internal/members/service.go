@@ -17,6 +17,19 @@ func PostMember(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 	t := s.Tenant
 	id := b.S("id")
 	if id != "" {
+		if _, check := b["expected_name"]; check {
+			var current string
+			var active bool
+			err := x.QueryRow(c, `SELECT coalesce(nullif(m.display_name,''),u.name),m.active
+            FROM memberships m JOIN users u ON u.id=m.user_id
+            WHERE m.tenant_id=$1 AND m.user_id=$2 FOR UPDATE OF m`, t, id).Scan(&current, &active)
+			if err != nil {
+				return nil, err
+			}
+			if current != b.S("expected_name") || active != b.B("expected_active") {
+				return nil, httpx.Conflict("This account changed. Refresh before making changes.")
+			}
+		}
 		if _, ok := b["active"]; ok {
 			if !access.PermissionTenantWide(s, "members.deactivate") {
 				return nil, httpx.Denied()

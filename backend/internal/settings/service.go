@@ -57,8 +57,8 @@ func GetSettings(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 	} else if e := add("assignments", sqlGetSettingsSelect5Hotel, canAssignments, t, s.Hotel); e != nil {
 		return nil, e
 	}
-	canHotels := legacyAdmin || access.Has(s, "hotels.view") || access.Has(s, "hotels.create") || access.Has(s, "hotels.update")
-	wideHotels := legacyAdmin || access.PermissionTenantWide(s, "hotels.view") || access.PermissionTenantWide(s, "hotels.create") || access.PermissionTenantWide(s, "hotels.update")
+	canHotels := legacyAdmin || access.Has(s, "hotels.view") || access.Has(s, "hotels.update")
+	wideHotels := legacyAdmin || access.PermissionTenantWide(s, "hotels.view") || access.PermissionTenantWide(s, "hotels.update")
 	if wideHotels {
 		if e := add("hotels", sqlGetSettingsSelect6, canHotels, t); e != nil {
 			return nil, e

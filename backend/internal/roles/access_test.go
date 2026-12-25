@@ -59,7 +59,11 @@ func TestBranchRoleBatch(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer tx.Rollback(ctx)
-		_, err = PostAccess(ctx, tx, s, "role-access", b)
+		if b.S("user_id") != "" {
+			_, err = PostTeamRoles(ctx, tx, s, "team-roles", b)
+		} else {
+			_, err = PostAccess(ctx, tx, s, "role-access", b)
+		}
 		if want == 200 {
 			if err != nil {
 				t.Fatal(err)
@@ -107,4 +111,30 @@ func TestBranchRoleBatch(t *testing.T) {
 	if err = db.QueryRow(ctx, "SELECT count(*) FROM assignments WHERE hotel_id IS NULL").Scan(&remaining); err != nil || remaining != 1 {
 		t.Fatal("company assignment changed", err)
 	}
+
+	// A Team edit has its own per-member snapshot, including inherited roles.
+	change := teamChange{Role: role, Title: "Reception", Permissions: []string{"dashboard.view", "guests.create", "rooms.view"}}
+	b = request.Input{"hotel_id": field(s.Hotel), "user_id": field(users[0]), "expected_assignments": field([]string{}), "changes": field([]teamChange{change})}
+	s.Perm["roles.assign"] = false
+	run(403)
+	s.Perm["roles.assign"] = true
+	exec("UPDATE roles SET system_role=true")
+	run(403)
+	exec("UPDATE roles SET system_role=false")
+	run(200)
+	run(409)
+	var key string
+	if err = db.QueryRow(ctx, "SELECT id::text FROM assignments WHERE user_id=$1", users[0]).Scan(&key); err != nil {
+		t.Fatal(err)
+	}
+	b["expected_assignments"] = field([]string{key})
+	change.Remove = true
+	b["changes"] = field([]teamChange{change})
+	run(400)
+	b["confirm_last"] = field(true)
+	exec("UPDATE roles SET title='Edited'")
+	run(409)
+	exec("UPDATE roles SET title='Reception'")
+	run(200)
+	run(409)
 }

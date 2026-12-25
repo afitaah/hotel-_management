@@ -30,6 +30,13 @@ func PostModule(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 	if err := LockRegistry(c, x); err != nil {
 		return nil, err
 	}
+	// Special pricing is a branch preference within the core Rooms service.
+	if op == "branch-module" && code == "SPECIAL_PRICING" {
+		if s.Hotel == "" || b.S("hotel_id") != s.Hotel {
+			return nil, httpx.Denied()
+		}
+		return changeBranch(c, x, s, b, code, enabled)
+	}
 	var title string
 	var core, ready, entitled, currentlyEnabled bool
 	e := x.QueryRow(c, sqlModuleMeta, t, code).Scan(&code, &title, &core, &ready, &entitled, &currentlyEnabled)

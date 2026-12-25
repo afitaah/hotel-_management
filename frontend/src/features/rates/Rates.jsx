@@ -13,14 +13,14 @@ function complimentary(data, update) {
     I approve a free night for all new bookings of this room type on the selected date.
   </label>;
 }
-const reasonField = ["reason", "Reason", "text", undefined, true, { placeholder: "Seasonal tariff update" }];
+const reasonField = ["reason", "Reason", "text", undefined, true, { placeholder: "Seasonal price update" }];
 const when = (row) => String(row.created_at || "").replace("T", " ").slice(0, 19);
 
 export function Rates({ list, has, open, mutate, c, loading, date, api, version, context }) {
   const business = context?.info?.business_date;
   const first = business > date ? business : date;
   const canApprove = has("reservations.rate_override");
-  const rateField = ["rate", "Nightly rate", "number", undefined, true,
+  const rateField = ["rate", "Special price per night", "number", undefined, true,
     { min: canApprove ? 0 : 0.01, step: 0.01 }];
   const types = list("room-types").filter((type) => type.active !== false);
   const canCreate = has("rates.create");
@@ -41,7 +41,7 @@ export function Rates({ list, has, open, mutate, c, loading, date, api, version,
 
   const schedule = (typeID = "") =>
     open(
-      "Schedule rates",
+      "Schedule special price",
       "The end date is the first night outside the schedule. Leave it blank to set just one night.",
       fields(
         ["type_id", "Room type", "text", opts(types)],
@@ -57,7 +57,7 @@ export function Rates({ list, has, open, mutate, c, loading, date, api, version,
 
   const editRate = (row) =>
     open(
-      "Change dated rate",
+      "Change special price",
       `${row.type_name} on ${row.stay_date} currently costs ${money(row.rate, c)}. Existing bookings keep their agreed prices.`,
       fields(rateField, reasonField),
       { type_id: row.type_id, stay_date: row.stay_date, rate: row.rate, expected_version: row.version },
@@ -67,8 +67,8 @@ export function Rates({ list, has, open, mutate, c, loading, date, api, version,
 
   const retireRate = (row) =>
     open(
-      "Retire dated rate",
-      `Remove the ${money(row.rate, c)} override for ${row.type_name} on ${row.stay_date}. New bookings will use the base rate for that night.`,
+      "Remove special price",
+      `Remove the ${money(row.rate, c)} override for ${row.type_name} on ${row.stay_date}. New bookings will use the default price for that night.`,
       fields(reasonField),
       { type_id: row.type_id, stay_date: row.stay_date, expected_version: row.version },
       "rates-retire",
@@ -87,8 +87,8 @@ export function Rates({ list, has, open, mutate, c, loading, date, api, version,
   const calendarColumns = [
     ["Room type", "type_name"],
     ["Stay date", "stay_date"],
-    ["Base rate", row => byType.has(row.type_id) ? money(byType.get(row.type_id).rate,c) : "Inactive"],
-    ["Special rate", row => money(row.rate, c)],
+    ["Default price", row => byType.has(row.type_id) ? money(byType.get(row.type_id).rate,c) : "Inactive"],
+    ["Special price", row => money(row.rate, c)],
   ];
   if (canUpdate) {
     calendarColumns.push(["Actions", (row) => (
@@ -126,11 +126,11 @@ export function Rates({ list, has, open, mutate, c, loading, date, api, version,
     <>
       <PageHead
         eyebrow="FRONT OFFICE / PRICING"
-        title="Tariffs"
+        title="Special pricing"
         description={canImport
-          ? "Schedule one room type or import a CSV for several prices. Existing bookings keep their prices."
+          ? "Choose dates to override the default nightly price, or import a CSV. Existing bookings keep their prices."
           : canCreate || canUpdate
-            ? "Schedule one room type at a time. Ask an administrator for tariff import access to upload a CSV."
+            ? "Schedule one room type at a time. Ask an administrator for price import access to upload a CSV."
             : "View nightly prices for new bookings. Existing bookings keep their prices."}
         action={
           (canImport || canCreate || canUpdate) && (
@@ -138,7 +138,7 @@ export function Rates({ list, has, open, mutate, c, loading, date, api, version,
               {!canImport && <Button kind="secondary" onClick={() => setImportOpen(true)}>CSV example</Button>}
               {canImport && <Button kind="secondary" disabled={!types.length} onClick={() => setImportOpen(true)}>Import CSV</Button>}
               {(canCreate || canUpdate) && (
-                <Button icon="plus" disabled={!types.length} onClick={() => schedule()}>Schedule rates</Button>
+                <Button icon="plus" disabled={!types.length} onClick={() => schedule()}>Schedule special price</Button>
               )}
             </div>
           )
@@ -152,17 +152,17 @@ export function Rates({ list, has, open, mutate, c, loading, date, api, version,
           columns={[
             ["Room type", "name"],
             ["Capacity", "capacity"],
-            ["Base rate", row => money(row.rate, c)],
+            ["Default price", row => money(row.rate, c)],
             ["Today", row => money(todayRates.get(row.id) ?? row.rate, c)],
-            ["Price source", row => todayRates.has(row.id) ? "Special rate" : "Base rate"],
+            ["Price source", row => todayRates.has(row.id) ? "Special price" : "Default price"],
             ...(canCreate || canUpdate ? [["Action", row =>
               <Button kind="secondary" onClick={() => schedule(row.id)}>Set price</Button>]] : []),
           ]}
         />
       </Panel>
       <Panel
-        title="Special rates"
-        subtitle={start + " to " + end + ". Dates without a special rate use the base rate."}
+        title="Special prices"
+        subtitle={start + " to " + end + ". Dates without a special price use the default price."}
         action={<div className="tariff-window">
           <div className="report-period">{["Month","Year"].map(p =>
             <button key={p} aria-pressed={period === p} onClick={() => setPeriod(p)}>{p}</button>)}</div>
@@ -177,7 +177,7 @@ export function Rates({ list, has, open, mutate, c, loading, date, api, version,
           loading={calendar.loading || (!calendar.data[rangeOp] && !calendar.error)}
           rows={upcoming}
           columns={calendarColumns}
-          empty="No special rates in this period. Base prices apply."
+          empty="No special prices in this period. Base prices apply."
         />
       </Panel>
       <Panel title="Price history" subtitle="Recent changes for this property.">

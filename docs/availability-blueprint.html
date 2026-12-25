@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HotelHub · Availability blueprint</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142f39;--soft:#506b73;--line:#dce7e5;--teal:#106d63;--mint:#e5f5ed;--paper:white;--bg:#f3f7f6;--blue:#255894;--sky:#e5efff;--amber:#8b5011;--sand:#fff1d8;color-scheme:light}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+main{max-width:1260px;margin:auto;padding:26px clamp(12px,3vw,40px)}
+header,nav,.tools,.row,.legend,footer,.days,.brand,.close{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.tools,footer,.close{justify-content:space-between}
+header{padding-bottom:20px}.brand{font-size:19px;letter-spacing:-.6px;font-weight:750}
+svg{width:30px;height:30px;fill:none;stroke:var(--teal);stroke-width:1.6}
+small,.hint,footer{font-size:12px;color:var(--soft)}small{display:block;font-weight:450}
+.tag{color:var(--teal);font-weight:600;background:var(--mint);padding:5px 10px;border-radius:7px;font-size:12px}
+article,dialog{background:var(--paper);border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 25px #0e372609}
+.pad{padding:22px 24px 16px}h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-.8px}h2{font-size:20px}.hint{margin-top:4px;font-size:13px}
+button,input{color:inherit;background:var(--paper);font:inherit;border:1px solid var(--line);padding:9px 13px;border-radius:9px;min-height:38px}
+button{cursor:pointer;font-weight:600;font-size:13px}button:hover:not(:disabled){box-shadow:inset 0 0 0 1.5px var(--teal)}button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid #17a594;outline-offset:-2px}
+button[aria-pressed=true]{background:var(--teal);color:var(--paper);border-color:var(--teal)}
+nav{margin:21px 0 14px;gap:6px;flex-wrap:nowrap;overflow:auto;padding-bottom:3px}nav button{white-space:nowrap}nav span{opacity:.8;margin-left:6px;font-weight:500}
+input{width:205px;max-width:100%}.days{gap:5px}.days strong{padding:0 6px;font-size:14px}
+.legend{gap:15px;font-size:12px;color:var(--soft);padding-top:16px}
+.legend span{display:flex;align-items:center;gap:6px}.dot{height:10px;width:10px;border-radius:3px;background:currentColor}.open{color:var(--teal)}.held{color:var(--blue)}.clean{color:var(--amber)}.busy{color:var(--ink)}
+.grid{overflow:auto;max-height:66vh;border-block:1px solid var(--line);scrollbar-color:var(--soft) var(--bg)}
+table{border-spacing:0;width:100%;table-layout:fixed;font-size:13px}
+th,td{text-align:center;padding:5px 2px;border-bottom:1px solid var(--line);background:var(--paper)}
+th:first-child{text-align:left;position:sticky;left:0;z-index:1;width:158px;padding:8px 14px 8px 24px}
+thead th{position:sticky;top:0;z-index:2;padding:11px 2px;background:var(--paper);font-size:15px}
+thead th:first-child{z-index:3;font-size:13px}thead small{font-size:11px;text-transform:uppercase;letter-spacing:.7px;margin-bottom:2px}
+thead .today,thead .today small{color:var(--teal);background:var(--mint)}.today{box-shadow:inset 0 -2px var(--teal)}
+.floor th{background:var(--bg);padding:0!important}.floor button{display:flex;align-items:center;gap:10px;border:0;background:transparent;color:var(--ink);padding-left:22px;white-space:nowrap}
+.floor small{font-size:12px;color:var(--teal)}.floor button span{font-size:16px}
+td button{border:0;width:100%;border-radius:7px;padding:6px 1px;min-height:36px;font-size:12px}
+td .open{background:var(--mint)}td .held{background:var(--sky)}td .busy{background:var(--ink);color:var(--paper)}td .clean{background:var(--sand)}td .unknown{background:var(--bg);color:var(--soft)}
+td:has(.busy)+td:has(.busy){padding-left:0}
+footer{padding:15px 24px}#empty{padding:30px;text-align:center}dialog{width:min(390px,93vw);color:var(--ink);padding:24px}dialog::backdrop{background:#0d2d3880}
+dialog p{margin-top:16px}dialog strong{font-size:16px}dialog button{font-size:18px}
+@media(max-width:700px){main{padding:14px 8px}.pad,footer{padding:15px 12px}h1{font-size:21px}.legend{gap:9px}input{width:100%}.row{width:100%}.days{gap:3px}.days strong{font-size:12px}.days button{padding:7px 10px}th:first-child{width:99px;padding:5px 8px}.floor button{padding-left:8px;gap:6px}.floor small{font-size:11px}th small{font-size:11px}.tag{font-size:11px}nav{margin-top:13px}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#e2f3f3;--soft:#abc3c7;--paper:#142931;--bg:#0c1d24;--line:#304850;--mint:#143e39;--teal:#90e5d3;--sky:#233e5b;--blue:#acceff;--sand:#48351e;--amber:#ffcb89}}
+[hidden]{display:none!important}
+.pad{padding-bottom:0}
+.toolbar{margin-top:14px}
+#period{padding:3px;border-radius:10px;background:var(--bg);gap:2px}
+#period button{min-height:32px;border:0;background:transparent;color:var(--soft);padding:5px 10px}
+#period button[aria-pressed=true]{color:var(--teal);background:var(--paper);box-shadow:0 1px 4px #102f3926}
+nav{margin:10px 0 0;padding:0;gap:14px}
+nav button,nav button[aria-pressed=true]{background:transparent;color:var(--soft);border:0;border-radius:0;padding:10px 4px;border-bottom:3px solid transparent}
+nav button[aria-pressed=true]{border-color:var(--teal);color:var(--teal)}
+#filters{display:flex;align-items:center;gap:7px}
+#filters svg{width:16px;height:16px}
+#filters[aria-expanded=true],#filters.active{background:var(--mint);color:var(--teal)}
+#options{padding:12px 0 0}
+#today,#clear{border:0;color:var(--teal);padding-inline:6px}
+.legend{padding:0}
+@media(max-width:700px){#period{order:2}.tools:first-child{gap:8px}nav{gap:12px}#options{gap:6px}}
+@media(max-width:490px){.pad{display:grid;grid-template-columns:1fr auto}.tools:first-child{display:contents}h1{grid-column:1/-1}#period{grid-area:2/1;justify-self:start;margin-top:10px}.toolbar{display:contents}#filters{grid-area:2/2;margin-top:10px}.toolbar .days,nav,#options{grid-column:1/-1;min-width:0}.toolbar .days{margin-top:10px}nav{margin-top:4px}.pad{grid-template-columns:minmax(0,1fr) auto}#period button{padding:5px 7px;font-size:12px}}
+.star{color:#855300;background:#ffefb8;border-radius:50%;font:13px/17px system-ui;width:17px;text-align:center;display:inline-block}
+td button{position:relative}
+td .star{position:absolute;right:1px;top:-5px;box-shadow:0 0 0 1px var(--paper)}
+.pricebox{margin-top:18px;padding:15px;background:var(--bg);border:1px solid var(--line);border-radius:12px}
+.pricebox div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px;font-variant-numeric:tabular-nums}
+.pricebox .total{color:var(--teal);border-top:1px solid var(--line);padding-top:10px;font-weight:700}
+.pricebox small{margin-top:8px}
+.mode{display:flex;gap:5px;flex-wrap:wrap;margin-top:12px}
+.mode button{border-radius:20px;padding:6px 15px}
+.past{background:var(--bg);color:var(--soft)}
+.stayed{background:var(--mint);color:var(--teal)}
+.vacant{color:var(--soft);background:var(--bg)}
+.blocked{color:var(--ink);background:repeating-linear-gradient(135deg,var(--paper),var(--paper) 5px,var(--line) 5px,var(--line) 7px);border:1px solid var(--line)}
+#lookup{width:auto;padding:6px 8px;font-size:13px}
+.trail{list-style:none;padding:0 0 0 14px;border-left:2px solid var(--line);margin:18px 0 0 5px}
+.trail li{position:relative;margin:12px 0}
+.trail li:before{content:"";position:absolute;left:-20px;top:5px;border-radius:50%;width:10px;height:10px;background:var(--teal)}
+@media(max-width:490px){.mode{grid-column:1/-1}.mode button{flex:1}#lookup{max-width:100%}}
+</style>
+<main>
+<header><div class="brand"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M3 25h22M6 25V3h16v22M11 25v-6h6v6M10 8h2m4 0h2m-8 5h2m4 0h2"/></svg>HotelHub</div><span class="tag">Design preview · Sample rooms</span></header>
+<article>
+<div class="pad">
+<div class="tools"><h1>Availability calendar</h1>
+<div class="days" id="period"></div></div>
+<div class="mode" role="group" aria-label="Calendar view"><button id="upcoming">Availability</button><button id="history">Stay history</button></div>
+<div class="tools toolbar">
+<div class="days"><button id="back" aria-label="Previous nights">←</button><strong id="range"></strong><button id="next" aria-label="Next nights">→</button><button id="today">Today</button></div>
+<button id="filters" aria-expanded="false" aria-controls="options"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1 6h4m4 0h10M1 14h10m4 0h4"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/></svg><span>Filters</span></button>
+</div>
+<div class="row" id="options" hidden><input id="query" aria-label="Find room or type" type="search" placeholder="Find room or type"><button id="available" aria-pressed="false">Open for full stay</button><button id="clear">Clear</button></div>
+<nav aria-label="Filter by floor" id="floors"></nav>
+<div class="tools" style="padding:8px 0"><small id="guide"></small><input type="date" id="lookup" aria-label="Find a past night" hidden></div>
+</div>
+<div class="grid" tabindex="0" aria-label="Room availability by floor" role="region">
+<table aria-label="Availability by night"></table>
+<p id="empty" hidden>No rooms match. <button id="reset">Clear filters</button></p>
+</div>
+<footer><strong id="count" aria-live="polite"></strong><div class="legend"><span><i class="dot open"></i>Open</span><span><i class="dot held"></i>Booked</span><span><i class="dot busy"></i>Occupied</span><span><i class="dot clean"></i>Cleaning</span><span>— Unverified</span></div></footer>
+</article>
+<p class="hint">Sample data · 28 past nights and 14 nights from today. Select a room and date for details.</p>
+</main>
+<dialog aria-labelledby="detail"><div class="close"><h2 id="detail"></h2><button aria-label="Close details" onclick="this.closest('dialog').close()">×</button></div><div id="info"></div></dialog>
+<script>
+const el=id=>document.getElementById(id), grid=document.querySelector('.grid'), table=document.querySelector('table'),modal=document.querySelector('dialog')
+const now=new Date(),day=n=>new Date(now.getFullYear(),now.getMonth(),now.getDate()+n,12)
+const fmt=(i,options={day:'numeric',month:'short'})=>day(i).toLocaleDateString('en-GB',options)
+const names=['Standard','Deluxe','Suite'],prices=[1000,1500,2500]
+// The sample floor is explicit. Rooms without one stay in a separate group.
+const rooms=[
+ ['101',1,0],['102',1,0,'',2,5],['103',1,0,'busy'],['104',1,1,'clean'],
+ ['201',2,1,'',0,2],['202',2,1],['203',2,0,'',5,9],['204',2,1,'busy'],
+ ['301',3,2],['302',3,2,'',3,6],['303',3,1,'',9,13],['Garden',0,0,'unknown']
+].map(([number,floor,type,state,from,to])=>({number,floor,type,state,from,to}))
+const floorName=f=>f?'Floor '+f:'Unassigned'
+// Closed-night records are independent of the current room status and price list.
+const stays=[
+ ['101',-5,-1,'Hana A.','RES-1042',1000],['102',-8,-4,'Omar K.','RES-1037',950],
+ ['103',-3,null,'Muna H.','RES-1051',900],['104',-2,0,'Samir A.','RES-1054',1500],
+ ['201',-7,-2,'Lina S.','RES-1034',1550],['202',-4,-1,'Adam B.','RES-1048',1500],
+ ['204',-9,null,'Ahmed M.','RES-1028',1450],['301',-14,-6,'Asha K.','RES-1019',2400],
+ ['302',-6,-3,'Sara N.','RES-1041',2500],['101',-22,-15,'Abdi N.','RES-1009',900],
+ ['103',-28,-24,'Yusuf A.','RES-1001',950],['201',-20,-12,'Mariam O.','RES-1012',1400]
+].map(([room,start,end,guest,ref,rate])=>({room,start,end,guest,ref,rate}))
+const stayAt=(r,i)=>stays.find(a=>a.room===r.number&&a.start<=i&&(a.end===null||i<a.end))
+const state=(r,i)=>r.state==='unknown'?'unknown':i<0?stayAt(r,i)?'stayed':'vacant':r.state==='busy'?i===0?'busy':'blocked':i>=r.from&&i<r.to?'held':i===0&&r.state==='clean'?'clean':'open'
+const label={busy:'Occupied',blocked:'Blocked',held:'Booked',unknown:'—',clean:'Cleaning',open:'Open',stayed:'Stayed',vacant:'Vacant'}
+const note={busy:'Blocked until the guest checks out, even after the planned departure.',held:'A confirmed reservation covers this night.',unknown:'Availability has not been verified. Refresh before offering this room.',clean:'The room needs cleaning before check-in.',open:'Open for this night. Check every night of the stay before booking.'}
+const media=matchMedia('(max-width:700px)')
+const legend=document.querySelector('.legend'),currentLegend=legend.innerHTML
+const iso=i=>[day(i).getFullYear(),String(day(i).getMonth()+1).padStart(2,'0'),String(day(i).getDate()).padStart(2,'0')].join('-')
+const dated=i=>fmt(i,{day:'numeric',month:'short',year:'numeric'})
+let historical=false,selectedNight=null
+let lengthShown=media.matches?3:7,offset=0,filter=-1,only=false
+const collapsed=new Set(),groups=[1,2,3,0]
+const specials=new Map([['0:1',1200],['1:4',1800],['2:6',2100]])
+const specialFor=(r,i)=>specials.get(r.type+':'+i)
+const money=value=>'ETB '+value.toLocaleString('en-US')
+function priceDetails(r,i,s){
+ const base=prices[r.type],price=specialFor(r,i)
+ if(price===undefined)return s==='open'?'<p class="tag">Default nightly price · '+money(base)+'</p>':''
+ const difference=price-base
+ return '<section class="pricebox"><b><span class="star" aria-hidden="true">★</span> Special pricing · '+fmt(i)+'</b>'+
+ '<div>Default nightly price<b>'+money(base)+'</b></div>'+
+ '<div>Difference<b>'+(difference>0?'+':difference<0?'−':'')+money(Math.abs(difference))+'</b></div>'+
+ '<div class="total">Special price<strong>'+money(price)+'</strong></div>'+
+ '<small>'+(s==='open'?'For this room type on this night only.':'Room type price only. Existing bookings keep their agreed price.')+'</small></section>'
+}
+function recordDetails(a,i){
+ const posted=i===-2&&a.room==='101'?1150:a.rate
+ return '<section class="pricebox"><b>'+a.guest+'</b><small>'+a.ref+' · '+(a.end===null?'Still checked in':'Checked out')+'</small>'+
+ '<div>Night of '+fmt(i)+'<b>'+money(posted)+'</b></div>'+
+ '<small>Posted room charge · Night '+(i-a.start+1)+' of '+((a.end??0)-a.start)+(a.end===null?' completed nights':' nights')+'</small>'+
+ (a.room==='101'&&i===-2?'<div>Scheduled price<b>ETB 1,200</b></div><small>Agreed price ETB 1,150. The guest kept their booked price.</small>':'')+
+ '</section><ol class="trail"><li>Checked in<small>'+dated(a.start)+' · 14:20</small></li><li>Night closed<small>'+dated(i+1)+' · 00:15</small></li><li>'+(a.end===null?'Still checked in<small>Blocked until checkout</small>':'Checked out<small>'+dated(a.end)+' · 10:30</small>')+'</li></ol>'
+}
+function show(r,i){
+ const s=state(r,i)
+ const a=stayAt(r,i)
+ el('detail').textContent='Room '+r.number
+ if(i<0){
+   el('info').innerHTML='<small>'+floorName(r.floor)+' · '+names[r.type]+' · '+dated(i)+'</small>'+
+    (a?recordDetails(a,i):'<p>'+(s==='unknown'?'No verified record for this night.':'Vacant overnight. No stay was recorded for this night.')+'</p>')
+   modal.showModal()
+   return
+ }
+ note.blocked='This guest is still checked in. Future nights stay blocked until checkout. No stay has been recorded for this future night.'
+ el('info').innerHTML='<small>'+floorName(r.floor)+' · '+names[r.type]+' · '+fmt(i,{weekday:'long',day:'numeric',month:'short'})+'</small><p><strong>'+(s==='unknown'?'Unverified':label[s])+'</strong></p><p>'+note[s]+'</p>'+
+ (a?'<p>'+a.guest+' · '+a.ref+'</p><small>Checked in '+dated(a.start)+' · '+(-a.start)+' completed nights</small>':'')+priceDetails(r,i,s)
+ modal.showModal()
+}
+function render(){
+ el('history').setAttribute('aria-pressed',historical)
+ el('upcoming').setAttribute('aria-pressed',!historical)
+ el('today').textContent=historical?'Latest':'Today'
+ el('lookup').hidden=!historical
+ el('lookup').min=iso(-28)
+ el('lookup').max=iso(-1)
+ if(selectedNight!==null&&(selectedNight<offset||selectedNight>=offset+lengthShown))selectedNight=null
+ el('lookup').value=iso(selectedNight??offset)
+ el('guide').innerHTML=historical?'Select a night for the stay reference and posted price. Search covers the dates shown.':'<span class="star" aria-hidden="true">★</span> Special price · Select a starred night to compare prices.'
+ legend.innerHTML=historical?'<span>Stayed · Guest spent the night</span><span>Vacant · No overnight stay</span><span>— Unverified</span>':currentLegend+'<span>Blocked · Awaiting checkout</span>'
+ const nights=Array.from({length:lengthShown},(_,i)=>offset+i),last=nights.at(-1)
+ const full=r=>nights.every(i=>state(r,i)==='open')
+ const q=el('query').value.trim().toLowerCase()
+ el('query').placeholder=historical?'Guest or room in view':'Find room or type'
+ el('query').setAttribute('aria-label',el('query').placeholder)
+ const matches=rooms.filter(r=>((r.number+' '+names[r.type]).toLowerCase().includes(q)||historical&&nights.some(i=>{
+   const a=stayAt(r,i)
+   return a&&(a.ref+' '+a.guest).toLowerCase().includes(q)
+ }))&&(!only||full(r)))
+ const visible=matches.filter(r=>filter===-1||r.floor===filter)
+ el('period').innerHTML=(media.matches?[3,7,14]:[7,14]).map(n=>'<button data-days="'+n+'" aria-pressed="'+(n===lengthShown)+'">'+n+' nights</button>').join('')
+ el('floors').innerHTML=[-1,...groups].filter(f=>f===-1||f===filter||matches.some(r=>r.floor===f)).map(f=>'<button data-floor="'+f+'" aria-pressed="'+(filter===f)+'">'+(f===-1?'All floors':floorName(f))+'</button>').join('')
+ const active=Number(only)+Number(!!q)
+ el('filters').querySelector('span').textContent=active?'Filters ('+active+')':'Filters'
+ el('filters').classList.toggle('active',active>0)
+ el('clear').hidden=!active
+ el('range').textContent=fmt(offset)+' – '+fmt(last)+' '+day(last).getFullYear()
+ el('back').disabled=offset===(historical?-28:0)
+ el('next').disabled=last===(historical?-1:13)
+ el('available').hidden=historical
+ el('available').setAttribute('aria-pressed',only)
+ el('available').textContent='Open all '+lengthShown+' nights'
+ const summary=list=>historical?list.reduce((sum,r)=>sum+nights.filter(i=>state(r,i)==='stayed').length,0)+' occupied room nights':list.filter(full).length+' of '+list.length+' open'
+ el('count').textContent=summary(visible)+(historical?' in this period':' for all '+lengthShown+' nights')
+ table.style.minWidth=((media.matches?99:158)+lengthShown*(media.matches?72:82))+'px'
+ let html='<thead><tr><th scope="col">Room<small>Type</small></th>'+nights.map(i=>'<th scope="col" class="'+(i===0||i===selectedNight?'today':'')+'"><small>'+(i===0?'Today':i===selectedNight?'Selected':fmt(i,{weekday:'short'}))+'</small>'+fmt(i)+'</th>').join('')+'</tr></thead>'
+ for(const f of groups){
+   const list=visible.filter(r=>r.floor===f)
+   if(!list.length)continue
+   const folded=filter===-1&&collapsed.has(f)
+   html+='<tbody>'
+   if(filter===-1)html+='<tr class="floor"><th scope="rowgroup" colspan="'+(lengthShown+1)+'"><button data-group="'+f+'" aria-expanded="'+!folded+'"><span>'+(folded?'▸':'▾')+'</span>'+floorName(f)+'<small>'+summary(list)+'</small></button></th></tr>'
+   if(!folded)for(const r of list){
+     html+='<tr><th scope="row">'+r.number+'<small>'+names[r.type]+'</small></th>'
+     for(const i of nights){
+       const s=state(r,i)
+       const special=specialFor(r,i)!==undefined
+       html+='<td><button data-room="'+r.number+'" data-day="'+i+'" class="'+s+'" aria-label="Room '+r.number+', '+fmt(i)+', '+(s==='unknown'?'Unverified':label[s])+(special?', special price':'')+'">'+label[s]+(special?'<span class="star" aria-hidden="true">★</span>':'')+'</button></td>'
+     }
+     html+='</tr>'
+   }
+   html+='</tbody>'
+ }
+ table.innerHTML=html
+ el('empty').hidden=visible.length>0
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button')
+ if(!b||b.closest('dialog'))return
+ if(b.id==='filters'){
+   el('options').hidden=!el('options').hidden
+   b.setAttribute('aria-expanded',!el('options').hidden)
+   return
+ }
+ const d=b.dataset
+ if(d.room)return show(rooms.find(r=>r.number===d.room),+d.day)
+ if(d.group!==undefined){
+   const f=+d.group
+   collapsed.has(f)?collapsed.delete(f):collapsed.add(f)
+ }else{
+   if(['back','next','today','history','upcoming'].includes(b.id))selectedNight=null
+   if(b.id==='history'||b.id==='upcoming'){
+     historical=b.id==='history'
+     offset=historical?-lengthShown:0
+     el('query').value=''
+     only=false
+     collapsed.clear()
+   }
+   if(d.floor!==undefined){filter=+d.floor;collapsed.clear()}
+   if(d.days)lengthShown=+d.days
+   if(b.id==='next')offset+=lengthShown
+   if(b.id==='back')offset-=lengthShown
+   if(b.id==='today')offset=historical?-lengthShown:0
+   if(b.id==='available'){only=!only;collapsed.clear()}
+   if(b.id==='clear'){el('query').value='';only=false;collapsed.clear();el('query').focus()}
+   if(b.id==='reset'){el('query').value='';only=false;filter=-1;collapsed.clear()}
+   offset=historical?Math.max(-28,Math.min(offset,-lengthShown)):Math.max(0,Math.min(offset,14-lengthShown))
+   grid.scrollTo(0,0)
+ }
+ render()
+ for(const k of ['floor','group','days'])if(k in d)document.querySelector('[data-'+k+'="'+d[k]+'"]')?.focus({preventScroll:true})
+})
+el('query').oninput=()=>{collapsed.clear();grid.scrollTop=0;render()}
+el('lookup').onchange=()=>{
+ const i=Array.from({length:28},(_,k)=>k-28).find(k=>iso(k)===el('lookup').value)
+ if(i===undefined)return
+ selectedNight=i
+ offset=Math.min(i,-lengthShown)
+ collapsed.clear()
+ grid.scrollTo(0,0)
+ render()
+ grid.scrollLeft=table.rows[0].cells[i-offset+1].getBoundingClientRect().left-grid.getBoundingClientRect().left-table.rows[0].cells[0].offsetWidth
+}
+media.onchange=()=>{lengthShown=media.matches?3:7;offset=historical?-lengthShown:0;render()}
+render()
+</script>
+</html>

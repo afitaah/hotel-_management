@@ -44,6 +44,7 @@ var endpoints = map[string]endpoint{
 	"GET:context":        {run: navigation.GetContext},
 	"GET:reports":        {permission: "dashboard.view", run: dashboard.GetReport},
 	"GET:dashboard":      {permission: "dashboard.view", run: dashboard.GetDashboard},
+	"GET:room-calendar":  {permission: "rooms.view", run: rooms.Calendar},
 	"GET:rooms":          {permission: "rooms.view", run: rooms.GetRooms},
 	"GET:room-types": {anyOf: []string{
 		"room_types.view", "rooms.view", "rates.view", "rates.update",
@@ -100,6 +101,7 @@ var endpoints = map[string]endpoint{
 	"POST:branch-module":          {permission: "modules.manage", run: modules.PostModule},
 	"POST:module":                 {permission: "modules.manage", run: modules.PostModule},
 	"POST:role":                   {anyOf: []string{"roles.create", "roles.update"}, run: roles.PostRole},
+	"POST:team-roles":             {anyOf: []string{"roles.assign", "roles.revoke"}, run: roles.PostTeamRoles},
 	"POST:role-access":            {anyOf: []string{"roles.update", "roles.assign", "roles.revoke"}, run: roles.PostAccess},
 	"POST:assignment":             {permission: "roles.assign", run: roles.PostAssignment},
 	"POST:revoke":                 {permission: "roles.revoke", run: roles.PostRevoke},
@@ -110,7 +112,7 @@ var endpoints = map[string]endpoint{
 	"POST:user-delegation":        {permission: "roles.assign", run: grants.PostDelegation},
 	"POST:member":                 {anyOf: []string{"members.create", "members.update", "members.deactivate", "admin.manage"}, run: members.PostMember},
 	"POST:hotel": {anyOf: []string{
-		"hotels.create", "hotels.update", "hotels.deactivate", "admin.manage",
+		"hotels.update", "hotels.deactivate", "admin.manage",
 	}, run: hotels.PostHotel},
 }
 

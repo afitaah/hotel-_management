@@ -115,7 +115,7 @@ func auditSubjectHotel(sessionHotel, op string, v any) string {
 	switch op {
 	case "hotel":
 		return responseString(v, "id")
-	case "assignment", "revoke", "user-grant", "user-grant-revoke", "user-grant-reset", "user-delegation":
+	case "team-roles", "assignment", "revoke", "user-grant", "user-grant-revoke", "user-grant-reset", "user-delegation":
 		return responseString(v, "hotel_id")
 	case "guests":
 		return responseString(v, "hotel_id")

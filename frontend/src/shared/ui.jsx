@@ -86,7 +86,7 @@ export function Pill({ value }) {
     <span
       className={
         "pill " +
-        (/CLEAN|VACANT|DONE|CHECKED_OUT|ACTIVE|^true$/.test(v) &&
+        (/CLEAN|VACANT|DONE|CHECKED_OUT|^ACTIVE$|^true$/.test(v) &&
         !v.includes("DIRTY")
           ? "green"
           : /CHECKED_IN|OCCUPIED|IN_PROGRESS/.test(v)
@@ -113,6 +113,7 @@ export function Field({
   min,
   max,
   step,
+  hint, pattern, title,
 }) {
   return (
     <label className="field">
@@ -123,7 +124,7 @@ export function Field({
           value={value ?? ""}
           onChange={(e) => onChange(name, e.target.value)}
         >
-          <option value="">Select {label.toLowerCase()}</option>
+          <option value="">{placeholder || "Select "+label.toLowerCase()}</option>
           {options.map((o) => (
             <option value={o.value} key={o.value}>
               {o.label}
@@ -133,6 +134,8 @@ export function Field({
       ) : (
         <input
           type={type}
+          pattern={pattern}
+          title={title}
           required={required}
           value={value ?? ""}
           onChange={(e) => onChange(name, e.target.value)}
@@ -142,6 +145,7 @@ export function Field({
           step={step ?? (type === "number" ? "any" : undefined)}
         />
       )}
+      {hint && <small className="muted">{hint}</small>}
     </label>
   );
 }

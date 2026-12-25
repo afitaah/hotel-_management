@@ -133,6 +133,10 @@ func GetUserAccess(c context.Context, x pgx.Tx, s access.Scope, op string, b req
 		return nil, e
 	}
 	out := map[string]any{
+		"can_assign_here":       access.PermissionCoversHotel(s, "roles.assign", scopeHotel),
+		"can_revoke_here":       access.PermissionCoversHotel(s, "roles.revoke", scopeHotel),
+		"can_assign_all":        access.PermissionTenantWide(s, "roles.assign"),
+		"can_revoke_all":        access.PermissionTenantWide(s, "roles.revoke"),
 		"member":                map[string]any{"id": id, "name": name, "email": email, "active": active},
 		"assignments":           assignments,
 		"grants":                grantRows,
@@ -147,9 +151,33 @@ func GetUserAccess(c context.Context, x pgx.Tx, s access.Scope, op string, b req
 		"workspace_block":       workspaceBlock,
 		"can_manage_delegation": access.CanManageDelegation(s),
 	}
+	if access.Has(s, "audit.view") && access.PermissionCoversHotel(s, "audit.view", scopeHotel) {
+		out["team_history"], e = database.List(c, x, `SELECT a.created_at,u.name actor,
+        a.detail->'after'->'added' added,a.detail->'after'->'removed' removed
+        FROM audit_logs a JOIN users u ON u.id=a.user_id
+        WHERE a.tenant_id=$1 AND a.hotel_id=$2 AND a.detail->>'op'='team-roles'
+        AND a.detail->'after'->>'user_id'=$3 AND a.result='success'
+        ORDER BY a.id DESC LIMIT 20`, t, scopeHotel, id)
+		if e != nil {
+			return nil, e
+		}
+	}
 	if access.CanManageDelegation(s) {
 		out["delegations"], e = database.List(c, x, sqlDelegationsForUser, t, id, nil)
 	} else if (access.Has(s, "roles.assign") || access.Has(s, "roles.revoke")) && id != s.User.ID {
+		owner, err := access.HasOwnerAssignment(c, x, t, s.User.ID)
+		if err != nil {
+			return nil, err
+		}
+		if owner {
+			codes := map[string]bool{}
+			for code := range s.ScopeByPerm {
+				if access.PermissionCoversHotel(s, code, scopeHotel) {
+					codes[code] = true
+				}
+			}
+			out["owner_authority"] = codes
+		}
 		var allowed []map[string]any
 		raw, err := database.List(c, x, sqlDelegationsForUser, t, s.User.ID, id)
 		if err != nil {

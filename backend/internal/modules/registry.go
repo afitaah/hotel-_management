@@ -16,7 +16,7 @@ import (
 
 const sqlRegistryList = `SELECT m.code,m.title,m.core,m.ready,
   coalesce((SELECT jsonb_agg(d.depends_on ORDER BY d.depends_on) FROM module_dependencies d WHERE d.module_code=m.code),'[]'::jsonb) dependencies,
-  coalesce((SELECT jsonb_agg(p.code ORDER BY p.code) FROM permissions p WHERE p.module_code=m.code),'[]'::jsonb) permissions,
+  coalesce((SELECT jsonb_agg(p.code ORDER BY p.code) FROM permissions p WHERE p.module_code=m.code AND p.code <> 'hotels.create'),'[]'::jsonb) permissions,
   coalesce((SELECT jsonb_agg(n.route ORDER BY n.route) FROM menus n WHERE n.module_code=m.code AND n.route IS NOT NULL),'[]'::jsonb) routes
 FROM modules m ORDER BY m.core DESC,m.title,m.code`
 

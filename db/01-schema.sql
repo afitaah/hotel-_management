@@ -254,7 +254,6 @@ INSERT INTO permissions VALUES
  ('laundry.deactivate','LAUNDRY','Retire and restore laundry services'),
  ('admin.manage','ADMIN','Manage tenant configuration (legacy)'),
  ('hotels.view','ADMIN','View hotels'),
- ('hotels.create','ADMIN','Create hotels'),
  ('hotels.update','ADMIN','Update hotels'),
  ('hotels.deactivate','ADMIN','Deactivate hotels'),
  ('members.view','ADMIN','View users'),

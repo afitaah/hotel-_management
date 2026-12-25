@@ -27,6 +27,10 @@ def find_row(rows, key, value):
     raise AssertionError(f"Expected a row with {key}={value!r}")
 
 
+def test_phone():
+    return "09" + str(uuid4().int % 100000000).zfill(8)
+
+
 class Demo:
     def __init__(self, url, password):
         self.api_url = url.rstrip("/") + "/api/"
@@ -249,6 +253,11 @@ def check_hotel_scope(demo):
     call("hms/hotel", token, scope, {"id": addis[1], "tax_rate": "11"}, expected=403)
     call("hms/hotel", token, scope, {"id": scope[1], "tax_rate": current_tax})
 
+    for invalid in (None, "   ", "no number"):
+        body = {"name": "Missing mobile"}
+        if invalid is not None:
+            body["phone"] = invalid
+        call("hms/guests", demo.owner, addis, body, expected=400)
     guest = call("hms/guests", demo.owner, addis, {
         "name": f"Addis guest {demo.tag}",
         "phone": "09" + str(int(demo.tag, 16)).zfill(8)[-8:],
@@ -288,7 +297,7 @@ def check_hotel_scope(demo):
     wide_writer, wide_writer_email = demo.member("legwrite", "Legacy wide writer")
     demo.assign(wide_writer, demo.role("Wide guest write", "guests.create", "guests.view", "dashboard.view"))
     wide_writer_token = demo.login(wide_writer_email, demo.fixture_password)
-    saved = call("hms/guests", wide_writer_token, scope, {"id": legacy["id"], "name": f"Legacy guest fixed {demo.tag}"})
+    saved = call("hms/guests", wide_writer_token, scope, {"id": legacy["id"], "name": f"Legacy guest fixed {demo.tag}", "phone": test_phone()})
     assert saved["name"] == f"Legacy guest fixed {demo.tag}"
 
     call("hms/member", demo.owner, scope, {"id": guest_operator, "name": "Guest operator local"})
@@ -569,7 +578,7 @@ def check_user_grants(demo, assigner_token, sibling_member):
     call("hms/member", demo.owner, scope, {**staff_status, "active": True})
 
     hotel_code = f"OWNER_{demo.tag.upper()}"
-    demo.manage_access("hotel", {"name": "Owner lifecycle hotel", "code": hotel_code})
+    call("platform/branches", demo.platform, payload=dict(tenant_id=scope[0], name="Owner lifecycle hotel", code=hotel_code, tax_rate="0"))
     hotel = find_row(demo.settings()["hotels"], "code", hotel_code)["id"]
     scoped_owner = demo.assign(second_owner, owner_role, hotel)
     demo.manage_access("revoke", {"id": second_assignment["id"]})
@@ -646,12 +655,14 @@ def management(demo):
     managed("room-types", {"id": retired_type, "active": False})
     managed("rooms", {"id": room, "number": "701", "type_id": retired_type, "floor": "7A"}, expected=409)
 
-    guest = managed("guests", {"name": "Management guest"})["id"]
+    guest = managed("guests", {"phone": test_phone(), "name": "Management guest"})["id"]
     departure = (date.fromisoformat(business_date) + timedelta(days=1)).isoformat()
     managed("reservations", {"room_id": room, "guest_id": guest, "arrival": business_date, "departure": departure})
 
     # Inactive hotels remain enterable for reactivation, but bookings are blocked.
-    managed("hotel", {"name": "Second property", "code": f"P{demo.tag[:4].upper()}"})
+    managed("hotel", {"name": "Second property", "code": f"P{demo.tag[:4].upper()}"}, expected=403)
+    # The platform excludes smoke-test businesses from real branch registration.
+    demo.sql(f"INSERT INTO hotels(tenant_id,name,code) VALUES ('{scope[0]}','Second property','P{demo.tag[:4].upper()}')")
     second = next(h for h in managed("settings")["hotels"] if h["code"].startswith("P"))
     second_scope = (scope[0], second["id"])
     opened_second = call("platform/enter-workspace", demo.platform, payload={
@@ -667,7 +678,7 @@ def management(demo):
     second_type = find_row(managed_second("room-types"), "name", "Inactive type")["id"]
     managed_second("rooms", {"number": "801", "type_id": second_type, "floor": "8"})
     second_room = find_row(managed_second("rooms"), "number", "801")["id"]
-    second_guest = managed_second("guests", {"name": "Inactive guest"})["id"]
+    second_guest = managed_second("guests", {"phone": test_phone(), "name": "Inactive guest"})["id"]
     managed("hotel", {"id": second["id"], "name": "Out-of-scope rename"}, expected=403)
     assert all(row["id"] != second_guest for row in managed("guests"))
     managed("guests", {"id": second_guest, "name": "Out-of-scope edit"}, expected=403)
@@ -739,7 +750,7 @@ def check_restricted_platform_audit(demo, scope):
 def historical_property(demo, days=3):
     # Use a new property for date-closing tests. Never change a pre-existing hotel's date.
     code = "H" + uuid4().hex[:8].upper()
-    demo.call("hms/hotel", demo.owner, demo.jigjiga, {"name": "Audit " + code, "code": code, "tax_rate":"15"})
+    demo.call("platform/branches", demo.platform, payload=dict(tenant_id=demo.jigjiga[0], name="Audit "+code, code=code, tax_rate="15"))
     tenants = demo.call("workspaces", demo.owner)["tenants"]
     hotel = find_row(find_row(tenants, "id", demo.jigjiga[0])["hotels"], "code", code)
     scope = (demo.jigjiga[0], hotel["id"])
@@ -764,7 +775,7 @@ def stays(demo):
     room_type = find_row(call("hms/room-types", owner, scope), "name", type_name)["id"]
     call("hms/rooms", owner, scope, {"number": room_number, "type_id": room_type, "floor": "9"})
     room = find_row(call("hms/rooms", owner, scope), "number", room_number)["id"]
-    guest = call("hms/guests", owner, scope, {"name": f"Stay guest {demo.tag}"})["id"]
+    guest = call("hms/guests", owner, scope, {"phone": test_phone(), "name": f"Stay guest {demo.tag}"})["id"]
 
     availability = f"hms/available-rooms?arrival={arrival}&departure={departure}"
     assert any(row["id"] == room for row in call(availability, owner, scope))
@@ -784,7 +795,7 @@ def stays(demo):
     cancelled_room_number = f"8{demo.tag}"
     call("hms/rooms", owner, scope, {"number": cancelled_room_number, "type_id": room_type, "floor": "8"})
     cancelled_room = find_row(call("hms/rooms", owner, scope), "number", cancelled_room_number)["id"]
-    cancelled_guest = call("hms/guests", owner, scope, {"name": f"Cancelled guest {demo.tag}"})["id"]
+    cancelled_guest = call("hms/guests", owner, scope, {"phone": test_phone(), "name": f"Cancelled guest {demo.tag}"})["id"]
     cancelled = call("hms/reservations", owner, scope, {
         "room_id": cancelled_room, "guest_id": cancelled_guest, "arrival": arrival,
         "departure": (date.fromisoformat(arrival) + timedelta(days=2)).isoformat(),
@@ -924,7 +935,7 @@ def modules(demo):
         arrival = context["info"]["business_date"]
         departure = (date.fromisoformat(arrival) + timedelta(days=1)).isoformat()
         room = call("hms/available-rooms?arrival=%s&departure=%s" % (arrival, departure), owner, scope)[0]
-        guest = call("hms/guests", owner, scope, {"name": f"HK pending {demo.tag}"})["id"]
+        guest = call("hms/guests", owner, scope, {"phone": test_phone(), "name": f"HK pending {demo.tag}"})["id"]
         reservation = call("hms/reservations", owner, scope, {
             "room_id": room["id"], "guest_id": guest, "arrival": arrival, "departure": departure,
         })["id"]
@@ -1174,6 +1185,18 @@ def tariffs(demo):
     rate(60, rate="0", approve_zero=True, effective_to=day(62), expected=400)
     rate(60, rate="0", approve_zero=True)
     assert recorded(from_offset=60)[day(60)]["rate"] == 0
+    toggle = dict(code="SPECIAL_PRICING", hotel_id=scope[1], enabled=False, expected_enabled=True)
+    call("hms/branch-module", owner, scope, toggle)
+    assert not recorded(from_offset=60)
+    availability = f"hms/available-rooms?arrival={day(60)}&departure={day(61)}"
+    ordinary = find_row(call(availability, owner, scope), "type_id", standard)
+    assert ordinary["stay_total"] == ordinary["rate"] > 0
+    rate(61, expected=403)
+    assert not call("hms/context", owner, scope)["permissions"].get("rates.view")
+    assert call("hms/context", owner, demo.hotels["ADD"])["permissions"].get("rates.view")
+    call("hms/branch-module", owner, scope, dict(toggle, enabled=True, expected_enabled=False))
+    assert recorded(from_offset=60)[day(60)]["rate"] == 0
+    assert find_row(call(availability, owner, scope), "type_id", standard)["stay_total"] == 0
     assert any(r["stay_date"] == day(60) for r in call(f"hms/rates?from={day(0)}&days=366", owner, scope))
     call("hms/rates?days=367", owner, scope, expected=400)
     assert upload(tariff_csv(("JIG", standard, "0", "ETB", day(61), "")))["errors"]
@@ -1245,7 +1268,7 @@ def check_booked_tariff_snapshots(demo):
     for number in room_numbers:
         call("hms/rooms", owner, scope, {"number": number, "type_id": type_id})
     rooms = call("hms/rooms", owner, scope)
-    guest_id = call("hms/guests", owner, scope, {"name": "Tariff snapshot guest"})["id"]
+    guest_id = call("hms/guests", owner, scope, {"phone": test_phone(), "name": "Tariff snapshot guest"})["id"]
 
     # Seed prices that already existed on the historical nights. New writes must reject past dates.
     demo.sql(f"""INSERT INTO rate_calendar(tenant_id,hotel_id,type_id,stay_date,rate) VALUES
@@ -1396,7 +1419,7 @@ def extensions(demo):
     tid = find_row(call("hms/room-types", owner, scope), "name", name)["id"]
     post("rooms", {"type_id": tid, "number": demo.tag})
     room = find_row(call("hms/rooms", owner, scope), "number", demo.tag)["id"]
-    guest = post("guests", {"name": name})["id"]
+    guest = post("guests", {"phone": test_phone(), "name": name})["id"]
     booking = dict(room_id=room, guest_id=guest, arrival=when(0), departure=when(1))
     post("reservations", dict(booking, occupants=3), 409)
     post("reservations", dict(booking, occupants=0), 400)
@@ -1448,7 +1471,7 @@ def operational_dates(demo):
     hotel("rates",dict(type_id=tid,stay_date=day(-1),rate="2000",reason="Past price"),409)
     hotel("rates",dict(type_id=tid,stay_date=day(20),rate="2750",reason="Calendar test"))
     assert hotel("rates")[0]["stay_date"] == day(20)
-    guest = hotel("guests", dict(name="Test arrival"))["id"]
+    guest = hotel("guests", dict(phone=test_phone(), name="Test arrival"))["id"]
     base = dict(room_id=room["id"], guest_id=guest)
     rid = hotel("reservations", dict(base, arrival=day(0), departure=day(1)))["id"]
     future = hotel("reservations", dict(base, arrival=day(1), departure=day(2)))["id"]
@@ -1488,7 +1511,7 @@ def flexible_stays(demo):
         return (start + timedelta(days=n)).isoformat()
     hotel("room-types", dict(name="Double", rate="900", capacity=2))
     hotel("rooms", dict(type_id=hotel("room-types")[0]["id"], number="203"))
-    guest = hotel("guests", dict(name="Flexible guest"))["id"]
+    guest = hotel("guests", dict(phone=test_phone(), name="Flexible guest"))["id"]
     base = dict(guest_id=guest, room_id=hotel("rooms")[0]["id"])
     rid = hotel("reservations", dict(base, arrival=day(0), departure=day(1), flexible=True))["id"]
     other = hotel("reservations", dict(base, arrival=day(2), departure=day(4)))["id"]
@@ -1562,7 +1585,7 @@ def long_stay(demo):
     hotel("room-types", {"name": "Monthly", "rate": "1200", "capacity": 2})
     hotel("rooms", {"type_id": hotel("room-types")[0]["id"], "number": "201"})
     room = hotel("rooms")[0]["id"]
-    guest = hotel("guests", {"name": "Monthly guest"})["id"]
+    guest = hotel("guests", {"phone": test_phone(), "name": "Monthly guest"})["id"]
     rid = hotel("reservations", dict(guest_id=guest, room_id=room, arrival=day(0),
                                       departure=day(1), daily_review=True))["id"]
     hotel("check-in", {"id": rid})
@@ -1584,6 +1607,11 @@ def long_stay(demo):
     assert len(entries) == 62 and hotel("folios")[0]["balance"] == 0
     hotel("check-out", {"id": rid})
     assert hotel("rooms")[0]["housekeeping"] == "DIRTY"
+    nights = hotel("room-calendar")
+    last = find_row(nights, "day", day(30))
+    assert last["closed"] and last["room_id"] == room and last["guest"] == "Monthly guest"
+    assert last["agreed"] == last["posted"] == 1200 and last["checkout_on"] == day(31)
+    assert not find_row(nights, "day", day(31))["room_id"]
     assert hotel(f"available-rooms?arrival={day(31)}&departure={day(32)}")[0]["id"] == room
 
 
@@ -1596,7 +1624,7 @@ def ledger(demo):
     tid = call("hms/room-types", owner, scope)[0]["id"]
     post("rooms", {"type_id": tid, "number": "101"})
     room = call("hms/rooms", owner, scope)[0]["id"]
-    guest = post("guests", {"name": "Ledger test"})["id"]
+    guest = post("guests", {"phone": test_phone(), "name": "Ledger test"})["id"]
     day = date.fromisoformat(call("hms/context", owner, scope)["info"]["business_date"])
     rid = post("reservations", dict(room_id=room, guest_id=guest, arrival=str(day),
         departure=str(day + timedelta(days=1))))["id"]
@@ -1647,7 +1675,7 @@ def checkout_with_payment(demo, method):
     hotel("room-types", {"name": "Deluxe", "rate": "3500", "capacity": 2})
     hotel("rooms", {"type_id": hotel("room-types")[0]["id"], "number": "204"})
     room = hotel("rooms")[0]["id"]
-    guest = hotel("guests", {"name": "Checkout test"})["id"]
+    guest = hotel("guests", {"phone": test_phone(), "name": "Checkout test"})["id"]
     rid = hotel("reservations", dict(guest_id=guest, room_id=room, arrival=day(0),
                                      departure=day(3)))["id"]
     hotel("close-empty-days", dict(blank, confirm=True), 409)
@@ -1738,7 +1766,24 @@ def branch_roles(demo):
     links = [a for a in saved["assignments"] if a["role_id"] == role_id]
     assert {a["user_id"] for a in links} == {first, second}
     assert all(a["hotel_id"] == hotel for a in links)
+    # A Team save must preserve other branches and reject stale reviews.
+    other = demo.hotels["ADD"][1]
+    change = dict(role_id=role_id, title=role["title"], permissions=["dashboard.view", "rooms.view"])
+    edit = dict(user_id=first, hotel_id=other, expected_assignments=[], changes=[change])
+    manage("team-roles", edit)
+    manage("team-roles", edit, expected=409)
+    assignments = manage("settings", None)["assignments"]
+    added = next(a for a in assignments if a["user_id"] == first and a["hotel_id"] == other)
+    edit.update(expected_assignments=[added["id"]], changes=[dict(change, remove=True)])
+    manage("team-roles", edit, expected=400)
+    manage("team-roles", dict(edit, confirm_last=True))
+    remaining = [a for a in manage("settings", None)["assignments"] if a["user_id"] == first]
+    assert len(remaining) == 1 and remaining[0]["hotel_id"] == hotel
     payload = dict(tenant_id=tenant, code="BR"+demo.tag, name="New branch", tax_rate="5")
+    demo.call("hms/hotel", demo.owner, demo.jigjiga, payload, expected=403)
+    demo.call("platform/branches", demo.owner, payload=payload, expected=403)
+    assert not demo.call("hms/context", demo.owner, demo.jigjiga)["permissions"].get("hotels.create")
+    assert all(p["code"] != "hotels.create" for p in settings["permissions"])
     created = demo.call("platform/branches", demo.platform, payload=payload)
     demo.call("platform/branches", demo.platform, payload=payload, expected=409)
     company = find_row(demo.call("platform/overview", demo.platform)["businesses"], "id", tenant)

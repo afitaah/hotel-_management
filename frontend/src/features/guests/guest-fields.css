@@ -1,0 +1,8 @@
+.guest-country {min-width:0;align-self:start}
+.guest-country .search-picker {display:grid;gap:6px}
+.guest-country .field {margin:0}
+.guest-country .picker-input input {padding-right:72px;background:var(--surface-card);border-color:var(--line)}
+.guest-country .picker-input .picker-clear {right:36px;width:32px;font-size:20px;color:var(--muted)}
+.guest-country [role=listbox]:not(:empty) {background:var(--surface-card);border-color:var(--line);box-shadow:var(--shadow)}
+.guest-country [role=option] {display:flex;align-items:center;justify-content:space-between;gap:6px}
+.guest-country [role=option] small {padding:1px 6px;border:1px solid var(--line);border-radius:5px}

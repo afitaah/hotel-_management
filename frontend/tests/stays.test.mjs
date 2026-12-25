@@ -200,10 +200,19 @@ test("room calendar and departure actions", async (t) => {
       date:"2028-02-17",c:"ETB",has:()=>false,list:k=>rows[k]||[],
     }));
     assert.match(html,/2028-02-01 to 2028-02-29/);
-    assert.match(html,/ETB 2,500.00.*ETB 0.00.*Special rate/);
+    assert.match(html,/ETB 2,500.00.*ETB 0.00.*Special price/);
     assert.match(html,/>Year</);
   });
-  const { AvailabilityCalendar } = await server.ssrLoadModule("/src/features/availability/AvailabilityCalendar.jsx");
+  await t.test("nationalities use the hotel country and preserve older entries",async()=>{
+    const {nationalityOptions,defaultNationality}=await server.ssrLoadModule("/src/features/guests/GuestFields.jsx");
+    const options=nationalityOptions("ET");
+    assert.equal(new Set(options.map(o=>o.code)).size,249);
+    assert.equal(options[0].value,"Ethiopia");
+    assert.equal(defaultNationality("SO"),"Somalia");
+    assert.equal(nationalityOptions("SO")[0].value,"Somalia");
+    assert.equal(nationalityOptions("ET","Legacy value")[0].value,"Legacy value");
+  });
+  const { AvailabilityCalendar, calendarStatus } = await server.ssrLoadModule("/src/features/availability/AvailabilityCalendar.jsx");
   const { openCheckIn } = await server.ssrLoadModule("/src/features/reservations/Reservations.jsx");
   await t.test("check-in identifies the date blocker before submission", () => {
     function review(arrival, allowed = true) {
@@ -389,8 +398,16 @@ test("room calendar and departure actions", async (t) => {
 
   await t.test("occupied rooms stay blocked after planned departure without guest details", () => {
     const html = calendar({ occupancy: "OCCUPIED", reserved_dates: [] });
-    assert.equal(html.match(/>Occupied</g).length, 2);
+    assert.match(html,/>Occupied<.*>Blocked</);
     assert.doesNotMatch(html, />Open</);
+  });
+  await t.test("history requires a closed night for vacancy and records for stays",()=>{
+    const past="2026-12-30", room={occupancy:"OCCUPIED"};
+    assert.equal(calendarStatus(room,past,date,null,false),"Unknown");
+    assert.equal(calendarStatus(room,past,date,null,true),"Vacant");
+    assert.equal(calendarStatus(room,past,date,{status:"CHECKED_IN"},false),"Stayed");
+    assert.equal(calendarStatus(room,past,date,{status:"CHECKED_OUT"},true),"Unknown");
+    assert.equal(calendarStatus(room,past,date,{status:"CHECKED_OUT",checkout_on:date},true),"Stayed");
   });
   await t.test("missing inventory never appears open", () => {
     assert.doesNotMatch(calendar({}), />Open</);

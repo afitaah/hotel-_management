@@ -30,15 +30,15 @@ JOIN role_permissions rp ON rp.tenant_id=a.tenant_id AND rp.role_id=a.role_id
 LEFT JOIN hotels h ON h.id=a.hotel_id AND h.tenant_id=a.tenant_id
 WHERE a.tenant_id=$1 AND a.user_id=$2::uuid
   AND ($3::uuid IS NULL OR a.hotel_id IS NULL OR a.hotel_id=$3::uuid)
-  AND (rp.permission_code NOT IN ('admin.manage','audit.view') OR a.hotel_id IS NULL)
+  AND rp.permission_code <> 'hotels.create' AND (rp.permission_code NOT IN ('admin.manage','audit.view') OR a.hotel_id IS NULL)
 ORDER BY rp.permission_code, role`
 
 const sqlPermissionAvailable = `SELECT EXISTS(
   SELECT 1 FROM permissions p
   JOIN modules m ON m.code=p.module_code
   JOIN tenant_modules tm ON tm.module_code=m.code AND tm.tenant_id=$1
-  WHERE p.code=$2 AND p.code NOT LIKE 'platform.%' AND m.ready AND tm.entitled AND tm.enabled
- AND NOT EXISTS (SELECT 1 FROM hotels h WHERE h.tenant_id=$1 AND h.id=nullif($3,'')::uuid AND coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? p.module_code)
+  WHERE p.code=$2 AND p.code <> 'hotels.create' AND p.code NOT LIKE 'platform.%' AND m.ready AND tm.entitled AND tm.enabled
+ AND NOT EXISTS (SELECT 1 FROM hotels h WHERE h.tenant_id=$1 AND h.id=nullif($3,'')::uuid AND coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? (CASE WHEN p.code LIKE 'rates.%' THEN 'SPECIAL_PRICING' ELSE p.module_code END))
 )`
 
 const sqlMembershipActive = `SELECT EXISTS(
@@ -87,8 +87,8 @@ const sqlDelegationDelete = `DELETE FROM user_delegations WHERE tenant_id=$1 AND
 RETURNING delegate_user_id::text, recipient_user_id::text, permission_code, coalesce(hotel_id::text,''), action`
 
 const sqlPermissionModuleState = `SELECT p.code, p.module_code, md.ready,
-  coalesce(tm.enabled,false) AND NOT EXISTS (SELECT 1 FROM hotels h WHERE h.tenant_id=$1 AND h.id=$2 AND coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? p.module_code) enabled,
+  coalesce(tm.enabled,false) AND NOT EXISTS (SELECT 1 FROM hotels h WHERE h.tenant_id=$1 AND h.id=$2 AND coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? (CASE WHEN p.code LIKE 'rates.%' THEN 'SPECIAL_PRICING' ELSE p.module_code END)) enabled,
   coalesce(tm.entitled,false) entitled
 FROM permissions p
 JOIN modules md ON md.code=p.module_code
-LEFT JOIN tenant_modules tm ON tm.module_code=p.module_code AND tm.tenant_id=$1`
+LEFT JOIN tenant_modules tm ON tm.module_code=p.module_code AND tm.tenant_id=$1 WHERE p.code <> 'hotels.create'`

@@ -159,6 +159,15 @@ func PostAssignment(c context.Context, x pgx.Tx, s access.Scope, op string, b re
 		}
 	}
 
+	var eligible bool
+	err := x.QueryRow(c, `SELECT m.active AND u.active FROM memberships m JOIN users u ON u.id=m.user_id
+    WHERE m.tenant_id=$1 AND m.user_id=$2 FOR SHARE OF m,u`, t, userID).Scan(&eligible)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !eligible {
+		return nil, httpx.Bad("Select an active member of this company.")
+	}
+	if err != nil {
+		return nil, err
+	}
 	q := sqlPostAssignmentInsert
 	if ownerRole {
 		q = sqlPostAssignmentInsertOwner
@@ -218,6 +227,10 @@ func PostRevoke(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 				return nil, err
 			}
 		}
+	}
+	// Coordinate legacy and bulk revocations with the Team editor's snapshot.
+	if _, err := x.Exec(c, "SELECT 1 FROM memberships WHERE tenant_id=$1 AND user_id=$2 FOR UPDATE", t, userID); err != nil {
+		return nil, err
 	}
 	if _, err := database.Exec(c, x, q, t, id); err != nil {
 		return nil, err

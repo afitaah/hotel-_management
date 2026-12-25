@@ -18,7 +18,7 @@ export function settingsTabs(has) {
   const sections = {
     Roles: ["roles.view", "roles.create", "roles.update"],
     Team: ["members.view", "members.create", "roles.assign", "roles.revoke"],
-    Hotels: ["hotels.view", "hotels.create", "hotels.update"],
+    Hotels: ["hotels.view", "hotels.update"],
     Modules: ["modules.view", "modules.manage"],
     Menus: ["menus.view", "menus.manage"],
     Security: [],
@@ -92,6 +92,7 @@ export function Settings({
       </div>
       {tab === "Team" && (
         <UserAccess
+          {...{mutate,dirty,setDirty,loading}}
           key={context.info.hotel_id}
           hotelName={context.info.hotel}
           members={members}
@@ -116,27 +117,7 @@ export function Settings({
       {tab === "Hotels" && (
         <Panel
           title="Hotel properties"
-          subtitle={`${context.info.currency} / ${context.info.timezone}. Each hotel has its own rooms, reservations, tax rate and business date.`}
-          action={
-            (has("hotels.create") || has("admin.manage")) && (
-              <Button
-                icon="plus"
-                onClick={() =>
-                  open(
-                    "Add hotel",
-                    `Billing currency ${context.info.currency} / Local time ${context.info.timezone}. Its code cannot be changed later.`,
-                    fields(["name", "Hotel name"], ["code", "Hotel code"],
-                      ["tax_rate","Tax rate %","number",undefined,true,{min:0,max:100,step:0.01,placeholder:"Enter 0 if no tax applies"}]),
-                    {},
-                    "hotel",
-                    "Create hotel",
-                  )
-                }
-              >
-                Add hotel
-              </Button>
-            )
-          }
+          subtitle={`${context.info.currency} / ${context.info.timezone}. Only a platform administrator can add a hotel.`}
         >
           <Table compact
             rows={hotels}

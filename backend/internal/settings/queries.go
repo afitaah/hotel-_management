@@ -4,6 +4,7 @@ package settings
 const sqlGetSettingsSelect = `SELECT m.code,m.title,m.core,m.ready,
   to_jsonb(h) ? 'disabled_modules' branch_supported,
   coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? m.code branch_off,
+  coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? 'SPECIAL_PRICING' pricing_off,
   coalesce(tm.entitled,false) entitled,
   coalesce(tm.enabled,false) enabled,
   coalesce((SELECT jsonb_agg(d.depends_on ORDER BY d.depends_on) FROM module_dependencies d WHERE d.module_code=m.code),'[]'::jsonb) dependencies
@@ -16,7 +17,7 @@ const sqlMenuIcons = `SELECT DISTINCT icon FROM menus WHERE icon<>'' ORDER BY ic
 
 const sqlGetSettingsSelect3 = `SELECT r.id,r.title,r.system_role,r.code,r.template_code,
  EXISTS(SELECT 1 FROM assignments a WHERE a.tenant_id=r.tenant_id AND a.role_id=r.id AND a.hotel_id IS DISTINCT FROM $2::uuid) AS shared,
- coalesce(jsonb_agg(rp.permission_code) FILTER(WHERE rp.permission_code IS NOT NULL),'[]') permissions
+ coalesce(jsonb_agg(rp.permission_code) FILTER(WHERE rp.permission_code <> 'hotels.create'),'[]') permissions
  FROM roles r LEFT JOIN role_permissions rp ON rp.role_id=r.id AND rp.tenant_id=r.tenant_id
  WHERE r.tenant_id=$1 GROUP BY r.id ORDER BY r.title`
 
@@ -46,11 +47,11 @@ JOIN users u ON u.id=a.user_id
 JOIN memberships m ON m.tenant_id=a.tenant_id AND m.user_id=a.user_id
 JOIN roles r ON r.id=a.role_id
 LEFT JOIN hotels h ON h.id=a.hotel_id
-WHERE a.tenant_id=$1 AND a.hotel_id=$2
+WHERE a.tenant_id=$1 AND (a.hotel_id=$2 OR a.hotel_id IS NULL)
 ORDER BY member,r.title`
 
 const sqlGetSettingsSelect6 = `SELECT id,code,name,active,business_date,tax_rate FROM hotels WHERE tenant_id=$1 ORDER BY name`
 
 const sqlGetSettingsSelect6Hotel = `SELECT id,code,name,active,business_date,tax_rate FROM hotels WHERE tenant_id=$1 AND id=$2 ORDER BY name`
 
-const sqlGetSettingsSelect7 = `SELECT code,title,module_code FROM permissions ORDER BY module_code,title`
+const sqlGetSettingsSelect7 = `SELECT code,title,module_code FROM permissions WHERE code <> 'hotels.create' ORDER BY module_code,title`

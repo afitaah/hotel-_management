@@ -1,5 +1,7 @@
 package nightaudit
 
+import "hms.local/backend/internal/database"
+
 // SQL statements for this domain. Parameters are bound through pgx.
 const sqlGetNightAuditSelect = `SELECT business_date,closed_at FROM night_audits WHERE tenant_id=$1 AND hotel_id=$2 ORDER BY business_date DESC LIMIT 100`
 
@@ -48,7 +50,7 @@ const sqlPendingCharges = `SELECT r.number AS room, b.departure=$3::date AS rene
  LEFT JOIN reservation_night_rates nr ON nr.tenant_id=$1 AND nr.hotel_id=$2
    AND nr.reservation_id=b.id AND nr.stay_date=$3::date
  LEFT JOIN rate_calendar rc ON rc.tenant_id=$1 AND rc.hotel_id=$2
-   AND rc.type_id=r.type_id AND rc.stay_date=$3::date AND rc.retired_at IS NULL
+   AND rc.type_id=r.type_id AND rc.stay_date=$3::date AND rc.retired_at IS NULL AND ` + database.SpecialPricingSQL + `
  WHERE b.tenant_id=$1 AND b.hotel_id=$2 AND b.status='CHECKED_IN'
    AND b.arrival<=$3::date AND (b.departure>$3::date OR (b.flexible AND b.departure=$3::date))
    AND NOT EXISTS (SELECT 1 FROM folio_entries e WHERE e.tenant_id=$1 AND e.hotel_id=$2

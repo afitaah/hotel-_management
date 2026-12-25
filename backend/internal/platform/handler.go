@@ -2,6 +2,7 @@ package platform
 
 import (
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -40,6 +41,11 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 	}
 	event.Actor = u.ID
 	if !u.Platform {
+		// Consume small posted forms before closing the connection so Windows
+		// clients receive the 403 even when they send headers and body separately.
+		if r.ContentLength > 0 && r.ContentLength <= 4096 && r.Header.Get("Expect") == "" {
+			_, _ = io.CopyN(io.Discard, r.Body, r.ContentLength)
+		}
 		e = httpx.Denied()
 		audit.LogDenied(c, e, event)
 		httpx.Fail(w, e)

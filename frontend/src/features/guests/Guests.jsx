@@ -1,25 +1,10 @@
 import React from "react";
-import { Button, PageHead, Panel, Table, fields } from "../../shared/ui";
+import { Button, PageHead, Panel, Table } from "../../shared/ui";
 import { useSearch } from "../../shared/useSearch";
 
-const idTypes = [
-  { value: "NATIONAL_ID", label: "National ID" },
-  { value: "PASSPORT", label: "Passport" },
-  { value: "DRIVER_LICENSE", label: "Driver license" },
-  { value: "OTHER", label: "Other" },
-];
+import { GuestFields, defaultNationality } from "./GuestFields";
 
-const guestFields = () =>
-  fields(
-    ["name", "Full name"],
-    ["phone", "Mobile number", "tel", undefined, false],
-    ["email", "Email", "email", undefined, false],
-    ["nationality", "Nationality", "text", undefined, false],
-    ["id_type", "ID document", "text", idTypes, false],
-    ["id_number", "ID number", "text", undefined, false],
-  );
-
-export function Guests({ list, has, open, loading }) {
+export function Guests({ list, has, open, loading, context }) {
   const { searchRows, searchBox } = useSearch();
   const editGuest = (guest) => {
     const phoneMatches = (phone, id) =>
@@ -29,9 +14,9 @@ export function Guests({ list, has, open, loading }) {
     open(
       guest ? "Edit guest" : "Register guest",
       guest
-        ? "Update this guest profile and ID document."
-        : "Create a reusable guest profile with ID details.",
-      guestFields(),
+        ? "Full name and mobile number are required."
+        : "Full name and mobile number are required. You can add other details later.",
+      [],
       guest
         ? {
             id: guest.id,
@@ -43,14 +28,18 @@ export function Guests({ list, has, open, loading }) {
             id_number: guest.id_number || "",
             confirm_duplicate: false,
           }
-        : { confirm_duplicate: false },
+        : { nationality: defaultNationality(context.info.country), confirm_duplicate: false },
       "guests",
       guest ? "Save guest" : "Register guest",
       false,
       (data, update) => {
         const dupes = phoneMatches(data.phone, data.id);
-        if (!dupes.length) return null;
-        return (
+        return <>
+          <GuestFields data={data} country={context.info.country} update={(name,value)=>{
+            update(name,value);
+            if(name==="phone") update("confirm_duplicate",false);
+          }}/>
+          {dupes.length>0&&(
           <div className="wide notice">
             <b>Possible duplicate:</b> {dupes[0].name} already uses this
             mobile number.
@@ -63,7 +52,8 @@ export function Guests({ list, has, open, loading }) {
               Save anyway
             </label>
           </div>
-        );
+          )}
+        </>;
       },
     );
   };

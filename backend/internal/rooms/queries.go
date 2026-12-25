@@ -1,5 +1,7 @@
 package rooms
 
+import "hms.local/backend/internal/database"
+
 // SQL statements for this domain. Parameters are bound through pgx.
 const sqlGetRoomsSelect = `SELECT r.id,r.number,r.floor,r.housekeeping,r.active,rt.active type_active,r.type_id,rt.name type,rt.rate,d0.today calendar_start,(d0.today+14) calendar_end,
   ARRAY(SELECT d::date FROM generate_series(d0.today::timestamp,d0.today::timestamp + interval '13 days',interval '1 day') d
@@ -67,8 +69,8 @@ const sqlRoomHasFutureBookings = `SELECT EXISTS(
 const sqlGetAvailableRoomsSelect = `SELECT r.id,r.number,r.floor,r.housekeeping,r.active,r.type_id,rt.name type,rt.rate,rt.capacity,
   rt.rate*($4::date-$3::date) + coalesce((SELECT sum(rc.rate-rt.rate) FROM rate_calendar rc
     WHERE rc.type_id=r.type_id AND rc.tenant_id=r.tenant_id AND rc.hotel_id=r.hotel_id
-    AND rc.stay_date >= $3::date AND rc.stay_date < $4::date AND rc.retired_at IS NULL),0) stay_total,
-  coalesce((SELECT rc.rate FROM rate_calendar rc WHERE rc.tenant_id=r.tenant_id AND rc.hotel_id=r.hotel_id AND rc.type_id=r.type_id AND rc.stay_date=$3::date AND rc.retired_at IS NULL), rt.rate) as stay_rate
+    AND rc.stay_date >= $3::date AND rc.stay_date < $4::date AND rc.retired_at IS NULL AND ` + database.SpecialPricingSQL + `),0) stay_total,
+  coalesce((SELECT rc.rate FROM rate_calendar rc WHERE rc.tenant_id=r.tenant_id AND rc.hotel_id=r.hotel_id AND rc.type_id=r.type_id AND rc.stay_date=$3::date AND rc.retired_at IS NULL AND ` + database.SpecialPricingSQL + `), rt.rate) as stay_rate
 FROM rooms r
 JOIN room_types rt ON rt.id=r.type_id
 JOIN hotels h ON h.id=r.hotel_id

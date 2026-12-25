@@ -1,0 +1,38 @@
+.team-directory select,.team-roles input[type=search] {
+  min-width:0;max-width:100%;padding:10px 12px;border:1px solid var(--line);
+  background:var(--surface-card);color:var(--ink);border-radius:9px;font:inherit;
+}
+.team-directory .tabs,.team-detail .row-actions {flex-wrap:wrap}
+.team-directory label,.team-person>div,.team-detail .panel-head {min-width:0;overflow-wrap:anywhere}
+.team-person strong {font-size:13px;font-weight:550}
+.team-roles {padding:0 22px 18px}
+.team-roles h3 {font-size:16px;margin:0}
+.team-roles p,.team-options small,.team-directory small {color:var(--muted);overflow-wrap:anywhere}
+.team-roles input[type=search] {width:100%;margin:6px 0 12px}
+.team-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px;max-height:38vh;overflow:auto;padding:3px}
+.team-options label,.team-confirm {display:flex;gap:10px;align-items:center;min-height:50px;padding:10px 12px;
+  border-radius:9px;border:1px solid var(--line);cursor:pointer;overflow-wrap:anywhere}
+.team-options label:has(:checked) {background:var(--teal-soft);border-color:var(--teal)}
+.team-options label:has(:disabled) {cursor:default}
+.team-options small {display:block;margin-top:3px}
+.team-options input,.team-confirm input {flex:none;width:18px;height:18px;accent-color:var(--teal)}
+.team-roles .row-actions {justify-content:flex-end;margin-top:14px}
+@media(max-width:680px){
+ .team-roles {padding-inline:14px}
+ .team-directory select {flex:1 1 128px}
+ .team-directory .tabs {gap:3px}
+ .team-directory .tabs button {padding-inline:7px}
+ .team-directory input[type=search] {flex-basis:100%}
+}
+.team-roster {display:none}
+@media(min-width:1150px){
+  .team-split {display:grid;grid-template-columns:minmax(300px,35%) minmax(0,1fr);gap:20px;align-items:start}
+  .team-roster {display:block;max-height:78vh;overflow:auto}
+  .team-roster .team-person {grid-template-columns:minmax(0,1fr);gap:5px;padding:14px}
+  .team-roster .team-tools {padding:14px}
+  .team-roster .team-directory select {width:100%}
+  .team-roster .tabs button {padding-inline:7px}
+  .team-detail {min-width:0}
+}
+
+.team-roster .team-person[aria-current=true] {background:var(--teal-soft);box-shadow:inset 3px 0 var(--teal)}

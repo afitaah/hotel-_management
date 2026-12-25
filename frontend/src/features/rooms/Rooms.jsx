@@ -14,6 +14,7 @@ import { useSearch } from "../../shared/useSearch";
 import { AvailabilityCalendar } from "../availability/AvailabilityCalendar";
 
 export function Rooms({
+  api,version,
   list,
   has,
   open,
@@ -57,10 +58,10 @@ export function Rooms({
                   onClick={() =>
                     open(
                       "New room type",
-                      context.info.hotel + " - Set a room category and base nightly rate.",
+                      context.info.hotel + " - Set the room category, price and capacity.",
                       fields(
                         ["name", "Type name"],
-                        ["rate", "Nightly rate", "number", undefined, true, { min: 0.01, step: 0.01 }],
+                        ["rate", "Default nightly price", "number", undefined, true, { min: 0.01, step: 0.01, hint: "This price applies every night unless you schedule a special price for specific dates." }],
                         ["capacity", "Guest capacity", "number", undefined, true, { min: 1, step: 1 }],
                       ),
                       { capacity: 2 },
@@ -105,21 +106,21 @@ export function Rooms({
                   kind="secondary"
                   onClick={() =>
                     open(
-                      "Date rate",
+                      "Schedule special price",
                       "Override the nightly rate for one room type and date.",
                       fields(
                         ["type_id", "Room type", "text", opts(activeTypes)],
                         ["stay_date", "Stay date", "date", undefined, true, { min: date }],
-                        ["rate", "Nightly rate", "number", undefined, true, { min: 0.01, step: 0.01 }],
+                        ["rate", "Special price per night", "number", undefined, true, { min: 0.01, step: 0.01 }],
                         ["reason", "Reason", "text"],
                       ),
                       { stay_date: date },
                       "rates",
-                      "Save date rate",
+                      "Save special price",
                     )
                   }
                 >
-                  Date rate
+                  Schedule special price
                 </Button>
               )}
             </div>
@@ -169,7 +170,7 @@ export function Rooms({
               <Pill value={r.housekeeping} />
               <b>{money(todayRates.get(r.type_id) ?? r.rate, c)}</b>
             </div>
-            <small>{todayRates.has(r.type_id) ? "Special rate today" : "Base rate"}</small>
+            <small>{todayRates.has(r.type_id) ? "Special rate today" : "Default price"}</small>
             <div className="row-actions">
               {canEditRoom && r.active !== false && (
                 <Button
@@ -247,18 +248,20 @@ export function Rooms({
         )
       )}
       <AvailabilityCalendar
-        rooms={list("rooms").filter((r) => r.active !== false)}
+        key={context.info.hotel_id}
+        {...{api,version,has,c}}
+        rooms={list("rooms")}
         date={date}
         rates={list("rates")}
       />
-      <Panel title="Room types" subtitle="Configured base rates">
+      <Panel title="Room types" subtitle="Default prices per night">
         <Table compact
           loading={loading}
           rows={roomTypes}
           columns={[
             ["Type", "name"],
             ["Capacity", "capacity"],
-            ["Nightly rate", (r) => money(r.rate, c)],
+            ["Default nightly price", (r) => money(r.rate, c)],
             [
               "Status",
               (r) => <Pill value={r.active === false ? "RETIRED" : "ACTIVE"} />,
@@ -273,10 +276,10 @@ export function Rooms({
                       onClick={() =>
                         open(
                           "Edit room type",
-                          "Update name, capacity or base nightly rate.",
+                          "Update the room category, price or capacity.",
                           fields(
                             ["name", "Type name"],
-                            ["rate", "Nightly rate", "number", undefined, true, { min: 0.01, step: 0.01 }],
+                            ["rate", "Default nightly price", "number", undefined, true, { min: 0.01, step: 0.01, hint: "This price applies every night unless you schedule a special price for specific dates." }],
                             ["capacity", "Guest capacity", "number", undefined, true, { min: 1, step: 1 }],
                           ),
                           {

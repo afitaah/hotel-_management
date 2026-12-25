@@ -72,6 +72,10 @@ func PostGuests(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 		return nil, httpx.Denied()
 	}
 
+	if !strings.ContainsAny(phone, "0123456789") {
+		return nil, httpx.Bad("Enter a mobile number for this guest.")
+	}
+
 	// Duplicate detection may scan business-wide when the actor can view widely.
 	wideView := canViewBusinessGuests(s)
 	var conflict string
