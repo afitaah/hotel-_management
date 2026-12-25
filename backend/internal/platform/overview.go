@@ -23,10 +23,14 @@ func overview(ctx context.Context, tx pgx.Tx, user string, deployment config.Dep
 	if legacy {
 		return items, nil
 	}
+	ready, err := subscriptions.Ready(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
 	return map[string]any{"defaults": deployment, "businesses": items, "manage": caps[access.CapTenantsManage],
 		"sales":         caps[access.CapHotelSalesView],
-		"subscriptions": caps[access.CapSubscriptionsManage],
-		"invoices":      caps[subscriptions.ViewInvoices],
+		"subscriptions": ready && caps[access.CapSubscriptionsManage],
+		"invoices":      ready && caps[subscriptions.ViewInvoices],
 		"enter":         caps[access.CapTenantWorkspaceEnter] && (caps[access.CapTenantConfigManage] || caps[access.CapTenantOperationsManage] || caps[access.CapAccessDelegate] || caps[access.CapAuditView]),
 		"delegate":      caps[access.CapAccessDelegate], "audit": caps[access.CapAuditView]}, nil
 }

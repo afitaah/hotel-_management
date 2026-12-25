@@ -79,6 +79,18 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch action {
+	case "GET:invoices", "POST:invoices", "GET:subscriptions", "POST:billing-access", "POST:subscription-plan", "POST:agreement", "POST:stop-agreement", "POST:subscription-draft", "POST:subscription-quote":
+		ready, err := subscriptions.Ready(c, x)
+		if err != nil {
+			httpx.Fail(w, err)
+			return
+		}
+		if !ready {
+			httpx.Fail(w, httpx.Denied())
+			return
+		}
+	}
+	switch action {
 	case "GET:invoices", "POST:invoices":
 		w.Header().Set("Cache-Control", "private, no-store")
 		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
@@ -435,7 +447,12 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		if e == nil {
 			level := b.S("billing_level")
 			if level != "" && level != "hidden" {
-				if !caps[access.CapSubscriptionsManage] || smoke || (level != "view" && level != "manager") || !b.B("confirm_billing") {
+				ready, err := subscriptions.Ready(c, x)
+				if err != nil {
+					e = err
+					break
+				}
+				if !ready || !caps[access.CapSubscriptionsManage] || smoke || (level != "view" && level != "manager") || !b.B("confirm_billing") {
 					e = httpx.Denied()
 					break
 				}

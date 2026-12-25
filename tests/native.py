@@ -187,7 +187,18 @@ def exercise(work, groups):
     try:
         sql = ["psql", "-X", "-q", "-w", "-h", "127.0.0.1", "-p", db_port,
                "-U", "hms_owner", "-d", "postgres", "-v", "ON_ERROR_STOP=1"]
-        if "subscriptions" in groups:
+        if "release-upgrade" in groups:
+            # Exact schema and fixtures from the last pre-billing main commit.
+            def previous(name):
+                return subprocess.check_output(["git","show","b3cf442:db/"+name],cwd=ROOT).decode("utf8")
+            run(*sql, input="CREATE SCHEMA site_et;\n" + r"""
+\set app_schema site_et
+\set app_role hms_app
+""" + previous("01-schema.sql") + """
+ALTER TABLE site_et.tenants ADD CONSTRAINT country_et CHECK(country='ET');
+ALTER ROLE hms_app IN DATABASE postgres SET search_path TO site_et,public;
+""" + previous("02-demo.sql"), text=True)
+        elif "subscriptions" in groups:
             # Rehearse upgrading a populated pre-subscription schema. Only the
             # disposable cluster gets the explicit test operator grant.
             base = (ROOT / "db/01-schema.sql").read_text(encoding="utf8")
@@ -243,7 +254,21 @@ def exercise(work, groups):
                 demo = LocalDemo(url, password)
                 for group in groups:
                     print("RUN", group, flush=True)
-                    if group == "shared-db":
+                    if group == "release-upgrade":
+                        from regression import check_monitoring_owner
+                        check_monitoring_owner(demo)
+                        assert not demo.call("platform/overview",demo.platform)["subscriptions"]
+                        assert not demo.call("hms/context",demo.owner,demo.jigjiga)["owner_invoices"]
+                        demo.call("platform/subscriptions",demo.platform,expected=403)
+                        demo.call("hms/owner-invoices",demo.owner,demo.jigjiga,expected=403)
+                        demo.call("hms/dashboard",demo.owner,demo.jigjiga)
+                        run(*sql,"-1","-v","site=site_et","-f",ROOT/"db/railway-billing-upgrade.sql")
+                        assert not demo.call("platform/overview",demo.platform)["subscriptions"]
+                        demo.sql("INSERT INTO site_et.platform_capabilities SELECT id,'subscriptions.manage' FROM site_et.users WHERE platform_admin")
+                        assert demo.call("platform/overview",demo.platform)["subscriptions"]
+                        assert not demo.call("platform/subscriptions",demo.platform)["plans"]
+                        demo.call("hms/dashboard",demo.owner,demo.jigjiga)
+                    elif group == "shared-db":
                         shared_database(demo,api_path,api_env,run,sql)
                     elif group == "somalia":
                         GROUPS["countries"](demo,"SO")
@@ -263,7 +288,7 @@ def exercise(work, groups):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=(*GROUPS, "browser", "somalia", "shared-db", "subscriptions", "all"), default="all", nargs="?")
+    parser.add_argument("group", choices=(*GROUPS, "browser", "somalia", "shared-db", "subscriptions", "release-upgrade", "all"), default="all", nargs="?")
     group = parser.parse_args().group
     local = ROOT / ".local"
     local.mkdir(exist_ok=True)

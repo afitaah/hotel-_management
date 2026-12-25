@@ -3,20 +3,41 @@ package subscriptions
 import (
 	"context"
 	"encoding/json"
+	"net/mail"
+	"os"
+
 	"github.com/jackc/pgx/v5"
 	"hms.local/backend/internal/access"
 	"hms.local/backend/internal/httpx"
 	"hms.local/backend/internal/request"
-	"net/mail"
 )
+
+// Railway deploys application code separately from owner-run migrations.
+// Never resolve a missing site table through another schema on the search path.
+func Ready(ctx context.Context, tx pgx.Tx) (bool, error) {
+	if os.Getenv("HMS_ENV") == "production" && os.Getenv("HMS_BILLING_ENABLED") != "true" {
+		return false, nil
+	}
+	var ready bool
+	err := tx.QueryRow(ctx, `SELECT NOT EXISTS (
+	 SELECT FROM (VALUES
+	 ('subscription_plans','commission_rate'),('hotel_agreements','grace_days'),
+	 ('hotel_agreements','fixed_share'),('subscription_drafts','source_digest'),
+	 ('invoice_settings','enabled'),('invoice_pilots','reminders'),('invoice_events','kind'),
+	 ('invoice_balances','balance'),('billing_access_events','contact_email'),
+	 ('billing_members','revision')) AS required(tbl,col)
+	 WHERE NOT EXISTS (SELECT FROM pg_catalog.pg_attribute a
+	  WHERE a.attrelid=to_regclass(format('%I.%I',current_schema(),required.tbl))
+	  AND a.attname=required.col AND NOT a.attisdropped))`).Scan(&ready)
+	return ready, err
+}
 
 // Do not grant billing access to platform sessions or via role names.
 func BillingLevel(ctx context.Context, tx pgx.Tx, s access.Scope) (string, error) {
 	if s.Mode != access.ModeMember || s.User.Platform || !s.Perm["dashboard.view"] {
 		return "hidden", nil
 	}
-	var installed bool
-	if err := tx.QueryRow(ctx, `SELECT to_regclass(format('%I.billing_members',current_schema())) IS NOT NULL`).Scan(&installed); err != nil || !installed {
+	if installed, err := Ready(ctx, tx); err != nil || !installed {
 		return "hidden", err
 	}
 	var level string

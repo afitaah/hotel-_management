@@ -30,6 +30,22 @@ Grace days range from zero through 90. They pause overdue reminders after the du
 
 ## Installation
 
+### Railway rollout
+
+Production billing defaults to off. Deploy the compatible application first with `HMS_BILLING_ENABLED` unset. Verify login, hotel selection and the dashboard. The service never migrates the production database at startup.
+
+For the original pre-billing Railway schema only, take an independent backup and verify recovery. With a trusted database owner connection to the intended database, run the following from the repository root for the approved site. Keep the owner credential outside the application.
+
+```sh
+psql -X -1 -v site=site_et -f db/railway-billing-upgrade.sql
+```
+
+This runs migrations 27 through 31 atomically and rejects already upgraded sites. For partial upgrades, inspect the installed migrations first. The script preserves existing owner access per branch and creates no operator grants or charges. Review those assignments and grant only the authorized platform operator [subscriptions.manage](platform-subscriptions.md). Set `HMS_BILLING_ENABLED=true` on the corresponding app service after verification. Confirm billing access for that site before enabling invoicing separately. Unset the flag and redeploy to disable billing while preserving hotel operations. Repeat only for separately approved deployments.
+
+Rehearse using `python tests/native.py release-upgrade` with Git history including commit `b3cf442`. This uses disposable data and does not connect to Railway.
+
+### Existing Phase 5 sites
+
 New installations include billing-access.inc. For a site already on migration 30, verify a backup by restoring to an isolated database. Rehearse this command against the restore before applying to the intended site. Use the correct database, schema and schema owner.
 
 ```sh
