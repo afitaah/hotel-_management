@@ -44,6 +44,12 @@ Test local registration and startup mismatch rejection with `python tests/native
 
 Only platform administrators with `tenants.manage` can create properties. In **Platform > Hotel Businesses**, use **Add branch** on the existing company. Hotel settings only manage existing properties. Legacy `hotels.create` grants have no effect.
 
+### Unique login emails
+
+All country sites bound to the same control database share a login email registry. This includes hotel staff, owners, country admins and private operators. Disabled accounts keep their addresses reserved. Guest contact details are unaffected. Case and surrounding spaces are ignored.
+
+New control installations include this rule. For an existing shared database, verify an encrypted backup first and run `psql -X -1 -v ON_ERROR_STOP=1 -f db/33-login-emails.sql` once as the database owner. The migration locks account writes briefly. It preserves existing duplicates and blocks new ones. Check `SELECT count(*) FROM control.login_emails WHERE holders > 1` and resolve any remaining collisions using distinct approved addresses. Never merge accounts across countries. If another site is added later, register its existing addresses and install its reservation trigger before enabling sign-in.
+
 **Register Business** creates a company, its first property and the owner in one transaction. Verify the currency and time zone before submitting. Monitoring is the default. With access delegation authority, you can approve additional tasks for the first property. They are stored as a separate Property management role. Existing owners keep their assignments.
 
 Use **Continue setup → Initial setup → Enter hotel** to configure rooms and rates. The checklist reads saved room types, active rooms and an active member's booking role. It does not certify readiness for production. Verify tax, services, staff permissions and business date before taking bookings. **Exit hotel** closes the audited two-hour session.

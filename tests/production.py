@@ -88,6 +88,19 @@ def main(work):
                 env=dict(env, PGUSER=role, PGPASSWORD=env[password]), text=True)
             assert result.strip() == site + "|0"
         print("PASS production bootstrap, demo rejection and separate logins", flush=True)
+        # Concurrent requests must contend on one database key even though the
+        # two services have separate search paths and no cross-schema grants.
+        attempts = []
+        for role, password in [("hms_app","HMS_ET_DB_PASSWORD"), ("hms_so","HMS_SO_DB_PASSWORD")]:
+            attempts.append(subprocess.Popen([*sql, "-c",
+                "INSERT INTO users(email,name,password_hash) VALUES ('race@example.org','Race','disabled')"],
+                env=dict(env, PGUSER=role, PGPASSWORD=env[password]), stderr=subprocess.PIPE))
+        for attempt in attempts:
+            attempt.communicate(timeout=15)
+        assert sorted(p.returncode == 0 for p in attempts) == [False,True]
+        run(*sql,"-c","DELETE FROM site_et.users WHERE email='race@example.org'; DELETE FROM site_so.users WHERE email='race@example.org'")
+        assert subprocess.check_output([*sql,"-c","SELECT count(*) FROM control.login_emails WHERE email='race@example.org'"],env=env,text=True).strip()=="0"
+        print("PASS concurrent country email reservation and release", flush=True)
         for country in ("ET", "SO"):
             setup = dict(env, HMS_COUNTRY=country, HMS_ADMIN_EMAIL=country.lower()+"@example.org",
                          HMS_ADMIN_INITIAL=secrets.token_hex(20))

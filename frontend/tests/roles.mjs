@@ -15,17 +15,29 @@ try {
     const [email,password] = users[role];
     const page = await browser.newPage({viewport:{width:1366,height:800}});
     page.setDefaultTimeout(5000);
+    let rejectedLogin = role === "platform";
     page.on("pageerror", e => failures.push([role, e.message]));
     page.on("response", r => {
+      if (rejectedLogin && r.status()===401 && r.url().endsWith("/api/login")) {
+        rejectedLogin=false;
+        return;
+      }
       if (r.status() >= 400 && r.url().includes("/api/"))
         failures.push([role,new URL(r.url()).pathname,r.status()]);
     });
     try {
       await page.goto(server.resolvedUrls.local[0]);
       await page.getByLabel("Email address").fill(email);
+      if (role==="platform") {
+        await page.getByLabel("Password",{exact:true}).fill("deliberately-invalid");
+        await page.getByRole("button",{name:"Sign in",exact:true}).click();
+        await page.getByText(/Invalid email or password/i).waitFor();
+        assert.equal(rejectedLogin,false);
+      }
       await page.getByLabel("Password",{exact:true}).fill(password);
       await page.getByRole("button",{name:"Sign in",exact:true}).click();
       await page.locator("nav button").first().waitFor();
+      assert.equal(await page.getByText(/Session expired/i).count(),0);
       if (role === "owner") {
         await page.getByLabel("Hotel",{exact:true}).selectOption({label:"Royal Hotel Jigjiga"});
         await page.getByRole("heading",{name:"Royal Hotel Jigjiga",exact:true}).waitFor();

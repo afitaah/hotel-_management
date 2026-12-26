@@ -1,3 +1,14 @@
+// Keep the bearer token off the event bus, including for delayed responses.
+const sessionEvents = new WeakMap();
+function notifySession(type, session) {
+  const event = new Event(type);
+  sessionEvents.set(event, session);
+  window.dispatchEvent(event);
+}
+export function belongsToSession(event, session) {
+  return !!session && sessionEvents.get(event) === session;
+}
+
 export class AuthError extends Error {
   constructor(message = "Session expired. Sign in again.") {
     super(message);
@@ -23,11 +34,10 @@ export async function request(path, session, scope, body) {
   });
   const data = await r.json().catch(() => ({ error: "Server unavailable." }));
   if (r.status === 401) {
-    window.dispatchEvent(
-      new CustomEvent("haven:unauthorized", {
-        detail: data.error || "Session expired. Sign in again.",
-      }),
-    );
+    // A rejected login or OTP has no authenticated session to expire.
+    if (session?.token) {
+      notifySession("haven:unauthorized", session);
+    }
     throw new AuthError(data.error || "Session expired. Sign in again.");
   }
   if (!r.ok) {
@@ -36,7 +46,7 @@ export async function request(path, session, scope, body) {
     throw error;
   }
   if (session?.token) {
-    window.dispatchEvent(new CustomEvent("haven:activity"));
+    notifySession("haven:activity", session);
   }
   return data;
 }

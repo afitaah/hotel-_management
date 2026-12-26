@@ -1,6 +1,6 @@
 import { reportTypes } from "../features/dashboard/reportTypes";
 import React, { useEffect, useState, useCallback, useRef } from "react";
-import { request } from "../shared/api";
+import { belongsToSession, request } from "../shared/api";
 import {
   clearSession,
   isSessionFresh,
@@ -65,6 +65,7 @@ export function App() {
   const mobileWasOpen = useRef(false);
 
   const resetClient = useCallback(() => {
+    sessionRef.current = null;
     clearSession();
     clearScope();
     setSession(null);
@@ -82,7 +83,9 @@ export function App() {
   }, []);
 
   const login = (s) => {
-    setSession(saveSession(s));
+    setError("");
+    sessionRef.current = saveSession(s);
+    setSession(sessionRef.current);
   };
 
   const logout = useCallback(async () => {
@@ -107,6 +110,7 @@ export function App() {
   const loadWork = useCallback(async () => {
     if (!session) return;
     const w = await request("workspaces", session);
+    if (sessionRef.current !== session) return;
     const saved = loadScope();
     const hasSavedWorkspace = saved && (
       (saved.managementToken && session.platform) ||
@@ -136,6 +140,7 @@ export function App() {
     const path = normalizePath();
     loadWork()
       .then((result) => {
+        if (sessionRef.current !== session) return;
         const hasHotel = !!result?.scope;
         if (isPlatformPath(path) && session.platform) {
           setPlatformView(true);
@@ -155,18 +160,19 @@ export function App() {
         if (!isPlatformPath(path)) setPage(path);
       })
       .catch((e) => {
-        if (e?.name === "AuthError") return;
+        if (sessionRef.current !== session || e?.name === "AuthError") return;
         setError(e.message);
       });
   }, [session, loadWork]);
 
   useEffect(() => {
-    const onUnauthorized = () => {
+    const onUnauthorized = (event) => {
+      if (!belongsToSession(event, sessionRef.current)) return;
       resetClient();
       setError("Session expired. Sign in again.");
     };
-    const onActivity = () => {
-      if (sessionRef.current?.token) touchActivity();
+    const onActivity = (event) => {
+      if (belongsToSession(event, sessionRef.current)) touchActivity();
     };
     const onUserActivity = () => {
       if (sessionRef.current?.token) touchActivity();
@@ -445,7 +451,7 @@ export function App() {
     });
   };
 
-  if (!session) return <Login onLogin={login} />;
+  if (!session) return <Login onLogin={login} notice={error} />;
 
   const managementMode = !!(scope?.managementToken && session.platform);
   const tenant = work?.tenants.find((t) => t.id === scope?.tenant);

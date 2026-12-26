@@ -3,6 +3,23 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
+import { request, belongsToSession } from "../src/shared/api.js";
+
+test("only an authenticated response from the current session can expire it",async t=>{
+  const original=globalThis.window;
+  globalThis.window=new EventTarget();
+  t.after(()=>{if(original===undefined)delete globalThis.window;else globalThis.window=original});
+  t.mock.method(globalThis,"fetch",async()=>new Response("{}",{status:401}));
+  const events=[];
+  window.addEventListener("haven:unauthorized",event=>events.push(event));
+  await assert.rejects(request("login",null,null,{}),{status:401});
+  assert.equal(events.length,0);
+  const old={token:"old"},current={token:"new"};
+  await assert.rejects(request("workspaces",old),{status:401});
+  assert.equal(belongsToSession(events[0],current),false);
+  await assert.rejects(request("workspaces",current),{status:401});
+  assert.equal(belongsToSession(events[1],current),true);
+});
 
 test("room calendar and departure actions", async (t) => {
   const server = await createServer({

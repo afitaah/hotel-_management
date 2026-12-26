@@ -236,7 +236,11 @@ func (p *portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if errors.As(e, &pg) {
 			switch pg.Code {
 			case "23505":
-				e = httpx.Conflict("This platform or email already exists.")
+				if r.URL.Path == "/admin" {
+					e = httpx.Conflict("This email is already in use. Enter a different login email.")
+				} else {
+					e = httpx.Conflict("This platform already exists.")
+				}
 			case "P0002":
 				e = httpx.Conflict("Check the platform and keep at least one active administrator.")
 			default:

@@ -85,7 +85,7 @@ def shared_database(demo, api_path, env, run, sql):
         demo.call("platform/overview", token, expected=401)
         so.call("platform/business-detail", token, payload={"id":demo.jigjiga[0]}, expected=403)
         form = dict(defaults_revision=info["defaults"].get("revision"),tenant_name="Test business",code="MOG",hotel_name="Test Hotel",tax_rate="0",
-                    name="Test owner",email="owner@demo.local",password=demo.fixture_password)
+                    name="Test owner",email="owner.so@demo.local",password=demo.fixture_password)
         created = so.call("platform/tenants", token, payload=form)
         assert so.call("platform/overview",token)["businesses"][0]["currency"] == "USD"
         so.call("platform/subscription-plan", token, payload={"name":"Mogadishu","amount":"15.00","currency":"USD"})
@@ -129,6 +129,14 @@ def control_test(api_path,env,run,sql,demo,so,token,form):
         so.call("platform/overview",root,expected=401)
         portal.call("hms/guests",root,payload={},expected=403)
         info=portal.call("overview",root,payload={})
+        # Registration must roll back across schemas without naming another site.
+        for existing in (" Owner@DEMO.local ", "SUPER@local.test", "owner.so@demo.local"):
+            duplicate = dict(form,email=existing,code="DUPLICATE",defaults_revision=1)
+            response = so.call("platform/tenants",token,payload=duplicate,expected=409)
+            assert "email is already in use" in response["error"], response
+            portal.call("admin",root,payload=dict(country="ET",name="Duplicate",email=existing,password=demo.fixture_password),expected=409)
+        assert len(so.call("platform/overview",token)["businesses"])==1
+        demo.manage_access("member",dict(name="Duplicate", email="OWNER.SO@demo.local",password=demo.fixture_password), expected=409)
         assert len(info["sites"])==2 and "SOS" in info["currencies"]
         site=next(s for s in info["sites"] if s["country"]=="SO")
         status=dict(country="SO",id=site["admins"][0]["id"],active=False,confirm=True)

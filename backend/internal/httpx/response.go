@@ -34,7 +34,9 @@ func Fail(w http.ResponseWriter, e error) {
 	case errors.Is(e, pgx.ErrNoRows):
 		Reply(w, 404, map[string]string{"error": "Record not found or unavailable."})
 	case errors.As(e, &pe):
-		if pe.Code == "23P01" || pe.Code == "23505" {
+		if pe.Code == "23505" && (pe.ConstraintName == "login_email_unique" || pe.ConstraintName == "users_email_key" || pe.ConstraintName == "operators_email_key") {
+			Reply(w, 409, map[string]string{"error": "This email is already in use. Enter a different login email."})
+		} else if pe.Code == "23P01" || pe.Code == "23505" {
 			Reply(w, 409, map[string]string{"error": "Conflicting record or room is already booked."})
 		} else if strings.HasPrefix(pe.Code, "22") || strings.HasPrefix(pe.Code, "23") {
 			Reply(w, 400, map[string]string{"error": "Invalid data or conflicting reference."})

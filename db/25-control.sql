@@ -94,3 +94,4 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION control.admins,control.add_admin,control.admin_status FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION control.admins,control.add_admin,control.admin_status TO hms_control;
+\ir 33-login-emails.sql

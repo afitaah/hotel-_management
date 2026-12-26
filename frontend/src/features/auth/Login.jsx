@@ -2,10 +2,10 @@ import React, { useState } from "react";
 import { Brand, Button, Icon, branding } from "../../shared/ui";
 import { request } from "../../shared/api";
 
-export function Login({ onLogin }) {
+export function Login({ onLogin, notice = "" }) {
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState(notice);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState("login");
   const [mfaToken, setMfaToken] = useState("");
