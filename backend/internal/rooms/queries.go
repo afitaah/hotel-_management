@@ -9,11 +9,13 @@ const sqlGetRoomsSelect = `SELECT r.id,r.number,r.floor,r.housekeeping,r.active,
       AND b.arrival<=d::date AND d::date<b.departure)) reserved_dates,
   CASE WHEN EXISTS(SELECT 1 FROM reservations b WHERE b.room_id=r.id AND b.status='CHECKED_IN') THEN 'OCCUPIED' WHEN EXISTS(SELECT 1 FROM reservations b WHERE b.room_id=r.id AND b.status='CONFIRMED' AND b.arrival<=d0.today AND b.departure>d0.today) THEN 'RESERVED' ELSE 'VACANT' END occupancy FROM rooms r JOIN room_types rt ON rt.id=r.type_id JOIN tenants t ON t.id=r.tenant_id CROSS JOIN LATERAL (SELECT (now() AT TIME ZONE t.timezone)::date AS today) d0 WHERE r.tenant_id=$1 AND r.hotel_id=$2 ORDER BY r.number`
 
-const sqlGetRoomTypesSelect = `SELECT id,name,rate,capacity,active FROM room_types WHERE tenant_id=$1 AND hotel_id=$2 ORDER BY name`
+const sqlGetRoomTypesSelect = `SELECT id,name,rate,capacity,active,type_code FROM room_types WHERE tenant_id=$1 AND hotel_id=$2 ORDER BY name`
 
-const sqlPostRoomTypesInsert = `INSERT INTO room_types(tenant_id,hotel_id,name,rate,capacity) VALUES($1,$2,$3,$4::numeric,$5::int)`
+const sqlPostRoomTypesInsert = `INSERT INTO room_types(tenant_id,hotel_id,name,rate,capacity,type_code) VALUES($1,$2,$3,$4::numeric,$5::int,NULLIF($6,''))`
 
-const sqlPostRoomTypesUpdate = `UPDATE room_types SET name=COALESCE(NULLIF($4,''),name), rate=COALESCE($5::numeric,rate), capacity=COALESCE($6::int,capacity) WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3::uuid`
+const sqlPostRoomTypesUpdate = `UPDATE room_types SET name=COALESCE(NULLIF($4,''),name), rate=COALESCE($5::numeric,rate), capacity=COALESCE($6::int,capacity),
+ type_code=COALESCE(type_code,NULLIF($7,''))
+ WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3::uuid AND (type_code IS NULL OR $7='' OR type_code=$7)`
 
 const sqlPostRoomTypesActive = `UPDATE room_types SET active=$4 WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3::uuid`
 

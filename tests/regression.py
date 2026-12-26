@@ -771,8 +771,29 @@ def stays(demo):
     departure = (date.fromisoformat(arrival) + timedelta(days=1)).isoformat()
     room_number = f"9{demo.tag}"
     type_name = f"Regression type {demo.tag}"
-    call("hms/room-types", owner, scope, {"name": type_name, "rate": "1250.50", "capacity": 2})
-    room_type = find_row(call("hms/room-types", owner, scope), "name", type_name)["id"]
+    type_data = {"name": type_name, "rate": "1250.50", "capacity": 2}
+    for invalid in ("123456", "sgl001", "AAA11", "AB12CD"):
+        call("hms/room-types", owner, scope, {**type_data, "type_code": invalid}, expected=400)
+    call("hms/room-types", owner, scope, type_data)
+    saved = find_row(call("hms/room-types", owner, scope), "name", type_name)
+    assert saved["type_code"].startswith("REG") and saved["type_code"][3:].isdigit()
+    room_type = saved["id"]
+    call("hms/room-types", owner, scope, {**type_data, "name": type_name.upper()}, expected=409)
+    call("hms/room-types", owner, scope, {"id":room_type, "type_code":"SGL002"}, expected=409)
+    extra = {**type_data, "name": "Twin Room"}
+    call("hms/room-types",owner,scope,{"rows":[extra, type_data]},expected=409)
+    assert not any(t["name"]==extra["name"] for t in call("hms/room-types",owner,scope))
+    call("hms/room-types",owner,scope,{"rows":[extra, {**type_data, "name":"Family Room"}]})
+    types = call("hms/room-types",owner,scope)
+    twin = find_row(types, "name", "Twin Room")["type_code"]
+    assert twin.startswith("TWN")
+    imported = {"number":"00"+demo.tag,"type_code":twin,"floor":"1"}
+    call("hms/rooms",owner,scope,{"rows":[imported,dict(imported,number="Bad",type_code="ZZZ999")]},expected=409)
+    assert not any(r["number"]==imported["number"] for r in call("hms/rooms",owner,scope))
+    call("hms/rooms",owner,scope,{"rows":[imported,dict(imported,number="01"+demo.tag,type_code=saved["type_code"],floor="2")]})
+    for item in call("hms/rooms",owner,scope):
+        if item["number"] in (imported["number"],"01"+demo.tag):
+            call("hms/rooms",owner,scope,{"id":item["id"],"active":False})
     call("hms/rooms", owner, scope, {"number": room_number, "type_id": room_type, "floor": "9"})
     room = find_row(call("hms/rooms", owner, scope), "number", room_number)["id"]
     guest = call("hms/guests", owner, scope, {"phone": test_phone(), "name": f"Stay guest {demo.tag}"})["id"]

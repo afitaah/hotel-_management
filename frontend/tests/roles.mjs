@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
+import {zipSync,unzipSync,strToU8,strFromU8} from "fflate";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
 const { chromium } = createRequire(import.meta.url)("playwright-core");
@@ -369,6 +370,8 @@ try {
           await button("Exit hotel").waitFor();
           await button("Room type").click();
           await fill("Type name","First suite");
+
+          assert.equal(await dialog.getByLabel(/Automatic code/).inputValue(),"FIR001");
           await fill("Default nightly price","2700");
           await submit();
           await button("Add multiple rooms").click();
@@ -376,6 +379,32 @@ try {
           await dialog.locator("select").selectOption({label:"First suite"});
           await submit();
           await page.getByRole("heading",{name:"403",exact:true}).waitFor();
+          for (const isType of [true,false]) {
+            await button(isType?"Room type":"Add multiple rooms").click();
+            await dialog.getByText("Import from Excel",{exact:true}).click();
+            const download=page.waitForEvent("download");
+            await dialog.getByText("Download Excel template").click();
+            const files=unzipSync(readFileSync(await (await download).path()));
+            if(!isType) assert(strFromU8(files["xl/worksheets/sheet2.xml"]).includes("TWN002"));
+            const sheet="xl/worksheets/sheet1.xml";
+            const values=isType?["Twin Room","30","2"]:["005","TWN002","Ground"];
+            const row=values.map((v,i)=>'<c r="'+("ABC"[i])+'2" t="inlineStr"><is><t>'+v+'</t></is></c>').join("");
+            files[sheet]=strToU8(strFromU8(files[sheet]).replace("</sheetData>",'<row r="2">'+row+'</row></sheetData>'));
+            await dialog.locator("input[type=file]").setInputFiles({name:"hotel.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:Buffer.from(zipSync(files))});
+            await dialog.getByText("Ready",{exact:true}).waitFor();
+            if(isType) await dialog.getByText("TWN002",{exact:true}).waitFor();
+            else {
+              assert.equal(await dialog.getByLabel("Type code row 2").inputValue(),"TWN002");
+              const number=dialog.getByLabel("Room number row 2");
+              await number.fill("401");
+              await dialog.getByText(/Room 401 already exists/).waitFor();
+              await dialog.getByText("Go to first issue").click();
+              assert(await number.evaluate(el=>el===document.activeElement));
+              await number.fill("005");
+            }
+            await submit();
+          }
+          await page.getByRole("heading",{name:"005",exact:true}).waitFor();
           await button("Exit hotel").click();
           await page.getByLabel("Search businesses").fill("BROWSER01");
           await page.locator(".setup-needed").filter({hasText:"Assign booking access"}).waitFor();
@@ -430,6 +459,7 @@ try {
         if (screen === "/rooms" && role === "owner") {
           await button("Room type").click();
           await fill("Type name","Browser Suite");
+
           await fill("Default nightly price","4100");
           await submit();
           await button("Add room").click();

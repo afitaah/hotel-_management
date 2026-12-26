@@ -3,6 +3,7 @@ package rooms
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -21,61 +22,71 @@ func GetRoomTypes(c context.Context, x pgx.Tx, s access.Scope, op string, b requ
 	return database.List(c, x, sqlGetRoomTypesSelect, s.Tenant, s.Hotel)
 }
 
+var roomTypeCode = regexp.MustCompile(`^[A-Z]{3}[0-9]{3}$`)
+
 func PostRoomTypes(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
+	if _, ok := b["rows"]; ok {
+		rows, err := importRows(b)
+		if err != nil {
+			return nil, err
+		}
+		return createTypes(c, x, s, rows)
+	}
+	if b.S("id") == "" {
+		return createTypes(c, x, s, []request.Input{b})
+	}
 	t, h := s.Tenant, s.Hotel
 	id := b.S("id")
-	if id == "" || b.N("rate") != "" {
+	code := b.S("type_code")
+	if _, supplied := b["type_code"]; supplied && !roomTypeCode.MatchString(code) {
+		return nil, httpx.Bad("Use three capital letters followed by three digits, such as SGL001.")
+	}
+	if b.N("rate") != "" {
 		var valid bool
 		if err := x.QueryRow(c, `SELECT $1::numeric > 0 AND $1::numeric < 1000000000000 AND round($1::numeric,2)=$1::numeric`, b.N("rate")).Scan(&valid); err != nil || !valid {
 			return nil, httpx.Bad("Enter a positive base rate with up to two decimal places. Use Tariffs for complimentary nights.")
 		}
 	}
-	if id != "" {
-		if _, ok := b["active"]; ok {
-			if !access.Has(s, "room_types.deactivate") {
-				return nil, httpx.Denied()
-			}
-			if e := database.LockHotel(c, x, t, h); e != nil {
-				return nil, e
-			}
-			active := b.B("active")
-			if !active {
-				var used bool
-				if e := x.QueryRow(c, sqlRoomTypeHasActiveRooms, t, h, id).Scan(&used); e != nil {
-					return nil, e
-				}
-				if used {
-					return nil, httpx.Conflict("Retire or reassign active rooms before retiring this room type.")
-				}
-			}
-			return database.Exec(c, x, sqlPostRoomTypesActive, t, h, id, active)
-		}
-		if !access.Has(s, "room_types.update") {
+	if _, ok := b["active"]; ok {
+		if !access.Has(s, "room_types.deactivate") {
 			return nil, httpx.Denied()
 		}
 		if e := database.LockHotel(c, x, t, h); e != nil {
 			return nil, e
 		}
-		var rate any
-		var capacity any
-		if b.N("rate") != "" {
-			rate = b.N("rate")
+		active := b.B("active")
+		if !active {
+			var used bool
+			if e := x.QueryRow(c, sqlRoomTypeHasActiveRooms, t, h, id).Scan(&used); e != nil {
+				return nil, e
+			}
+			if used {
+				return nil, httpx.Conflict("Retire or reassign active rooms before retiring this room type.")
+			}
 		}
-		if b.N("capacity") != "" {
-			capacity = b.N("capacity")
-		}
-		return database.Exec(c, x, sqlPostRoomTypesUpdate, t, h, id, b.S("name"), rate, capacity)
+		return database.Exec(c, x, sqlPostRoomTypesActive, t, h, id, active)
 	}
-	if !access.Has(s, "room_types.create") {
+	if !access.Has(s, "room_types.update") {
 		return nil, httpx.Denied()
 	}
-	if b.S("name") == "" {
-		return nil, httpx.Bad("Name is required.")
+	if e := database.LockHotel(c, x, t, h); e != nil {
+		return nil, e
 	}
-	return database.Exec(c, x, sqlPostRoomTypesInsert, t, h, b.S("name"), b.N("rate"), b.N("capacity"))
+	var rate any
+	var capacity any
+	if b.N("rate") != "" {
+		rate = b.N("rate")
+	}
+	if b.N("capacity") != "" {
+		capacity = b.N("capacity")
+	}
+	return database.Exec(c, x, sqlPostRoomTypesUpdate, t, h, id, b.S("name"), rate, capacity, code)
 }
 
 func PostRooms(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
+	if _, ok := b["rows"]; ok {
+		return importRooms(c, x, s, b)
+	}
 	t, h := s.Tenant, s.Hotel
 	id := b.S("id")
 	if id != "" {

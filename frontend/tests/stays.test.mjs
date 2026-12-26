@@ -457,3 +457,26 @@ test("room calendar and departure actions", async (t) => {
     assert.doesNotMatch(render(true, "CHECKED_OUT"), /Extend stay/);
   });
 });
+
+import {parseRows,reviewRows} from "../src/features/rooms/inventory.js";
+
+test("Excel review keeps source lines, distinguishes existing and repeated rooms and rechecks edits",()=>{
+  const draft=parseRows("Room number\tType code\tFloor\n202\tSGL001\t2\n203\tSGL001\t2",false);
+  const check=()=>reviewRows(draft,false,[{name:"Single",type_code:"SGL001"}],[{number:"202",type:"Deluxe Room"}]);
+  assert.match(check()[0].errors[0],/Room 202 already exists as Deluxe Room/);
+  draft[0].cells[0]="203";
+  assert.match(check()[1].error,/repeats row 2/);
+  draft[0].cells[0]="004";
+  assert.ok(check().every(r=>!r.error));
+  assert.equal(check()[0].value.number,"004");
+  draft[0].cells[1]="";
+  assert.ok(check()[0].errors[1]);
+  assert.throws(()=>parseRows("101\tSGL001\t1\textra",false));
+});
+
+test("Excel review identifies both price and capacity errors",()=>{
+  const draft=parseRows("Twin Room\t-1\t0",true);
+  const [row]=reviewRows(draft,true,[],[]);
+  assert.ok(row.errors[1] && row.errors[2]);
+  assert.equal(row.detail,"TWN001");
+});

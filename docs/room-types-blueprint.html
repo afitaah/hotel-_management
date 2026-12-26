@@ -1,0 +1,138 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HotelHub | Room types preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff5f3;color:#123039;font:15px/1.5 system-ui}header{background:#143239;color:white;padding:18px 6%;display:flex;align-items:center;gap:16px}header b{font-size:21px}header span{color:#c2e6d9}main{max-width:810px;margin:5vh auto;padding:0 14px}article{background:white;border:1px solid #d4e2df;border-radius:20px;box-shadow:0 14px 40px #17362d0a;overflow:hidden}section,footer{padding:24px 28px}section+section,footer{border-top:1px solid #dce7e4}h1,h2,p{margin:0}h1{font-size:26px;letter-spacing:-.7px}h2{font-size:17px}small,p{color:#526b71;font-size:14px}nav{display:flex;gap:6px;margin-top:20px;background:#edf3f1;border-radius:12px;padding:5px}button,a,input,textarea{font:inherit}button,a{font-size:14px;font-weight:600;color:#10685f;cursor:pointer}button{border:1px solid #cedfda;padding:11px 16px;background:white;border-radius:9px}nav button{flex:1;border:none;background:none;color:#4f686b}nav [aria-pressed=true]{color:#08685e;background:white;box-shadow:0 2px 5px #1233}button.primary{background:#106f64;color:white;border-color:transparent}button:disabled{opacity:.45;cursor:default}.grid{display:grid;grid-template-columns:2fr 1fr;gap:18px}label,.label{font-size:14px;font-weight:600}input,textarea,output{display:block;background:white;border:1px solid #bcd2cd;color:#183940;width:100%;padding:12px;border-radius:9px;margin-top:6px;font-weight:400}output{background:#ebf7f2;border:1px dashed #99c4b8;color:#11695c;font-weight:bold;letter-spacing:2px}textarea{font:14px/1.9 monospace;tab-size:18;resize:vertical}input:focus,textarea:focus{outline:3px solid #a5dacb}footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}footer{background:#f8fbfa}#msg{color:#a03a21}table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0}td,th{text-align:left;border-bottom:1px solid #e0eae7;padding:10px 6px}th{color:#526b71;background:#f4f8f7}td:nth-child(2){font-family:monospace;color:#10695e;font-weight:bold}.scroller{overflow:auto}details{padding:18px 6px;color:#526b71;font-size:14px}summary{cursor:pointer;font-weight:600}li{margin-bottom:8px}[hidden]{display:none!important}.note{margin-top:16px}#status{color:#10685f}button:hover{filter:brightness(.95)}@media(max-width:530px){section,footer{padding:18px}.grid{grid-template-columns:1fr}main{margin-top:16px}header span{font-size:13px}textarea{tab-size:10}}
+</style>
+<header><b>HotelHub</b><span>Room board &nbsp; / &nbsp; Design preview</span></header>
+<main><article><section><h1>New room type</h1><p>Liido Beach Hotel · USD</p>
+<nav><button id="single" aria-pressed="true">One room type</button><button id="batch" aria-pressed="false">Import from Excel</button></nav></section>
+<section>
+<div id="one"><div class="grid">
+<label>Type name<input id="room" value="Twin Room" placeholder="e.g. Twin Room"></label>
+<div class="label">Automatic code<output id="code" for="room"></output></div>
+<label>Nightly price (USD)<input id="price" type="number" value="35" min="0.01" step=".01"></label>
+<label>Guest capacity<input id="capacity" type="number" min="1" value="2"></label></div>
+<p class="note">HotelHub assigns a unique code when you save. Renaming a type keeps its code.</p></div>
+<div id="many" hidden><div class="row"><h2>Import room types</h2><button id="pick">Choose .xlsx file</button></div>
+<input hidden type="file" id="file" accept=".xlsx">
+<p class="note">Use one sheet with these three columns, or paste rows from Excel. Up to 100 types.</p>
+<label>Type name · Nightly price · Guest capacity<textarea id="paste" rows="4" spellcheck="false"></textarea></label>
+<div class="row"><small>Codes are generated for you.</small><button id="example">Load sample</button></div>
+<div class="scroller"><table><thead><tr><th>Type name</th><th>Auto code</th><th>USD / night</th><th>Guests</th></tr></thead><tbody id="rows"></tbody></table></div></div>
+<p id="msg" role="alert"></p></section>
+<footer><small>Preview only · No changes saved</small><button id="save" class="primary">Create room type</button></footer></article>
+<section><div class="row"><h2>Hotel room types</h2><button id="reset">Reset preview</button></div>
+<p id="status" role="status"></p>
+<div class="scroller"><table><thead><tr><th>Type name</th><th>Type code</th><th>USD / night</th><th>Guests</th></tr></thead><tbody id="catalog"></tbody></table></div>
+<p>Use these codes in the room list. For example, room 301 · SGL001 · floor 3.</p>
+<a href="room-import-blueprint.html">Explore room import with a separate sample hotel →</a>
+<details><summary>How the proposed setup works</summary><ol>
+<li>Use standard prefixes for common types. For other names, take three letters from the name, pad short names with X and use RMT when there are no Latin letters.</li>
+<li>The next number belongs to this hotel. Skip numbers already assigned, including retired types. After 999, continue with free three-digit numbers under each prefix. A full prefix needs a new available prefix.</li>
+<li>The server assigns final codes in one transaction. Keep existing codes. Assign codes to older types missing one before exporting a hotel-specific room template.</li>
+<li>Check access, duplicate names, prices and capacities again before saving. If a row fails, show its error and save nothing. Record the import in activity history.</li>
+<li>The planned room workbook lists active types for this hotel. Select a code to see the room type name. Verify room numbers, floor and codes before creating rooms.</li>
+</ol></details></section></main>
+<script>
+const $=id=>document.getElementById(id), initial=[['Single Room','SGL001',25,1],['Double Room','DBL002',40,2],['Deluxe Room','DLX003',60,3]];
+let list=initial.slice(),bulk=false,pending=[];
+function render(id,data){
+ const table=$(id); table.replaceChildren();
+ for(const row of data){const tr=table.insertRow();for(const val of row)tr.insertCell().textContent=val}
+}
+function refresh(){
+ $('msg').textContent='';$('code').textContent='—';pending=[];
+ const rows=bulk?$('paste').value.split(/\r?\n/).map(s=>s.split('\t')):[[$('room').value,$('price').value,$('capacity').value]];
+ const errors=[],names=new Set(list.map(r=>r[0].toLowerCase()));
+ let seq=Math.max(...list.map(r=>Number(r[1].slice(3))));
+ let count=0;
+ rows.forEach((r,i)=>{
+ if(!r.some(s=>s.trim()))return;
+ const [name,rate='',cap='']=r.map(v=>v.trim()),key=name.toLowerCase();
+ if(!i&&bulk&&key==='type name'&&rate.toLowerCase()==='nightly price'&&cap.toLowerCase()==='guest capacity'&&r.length===3)return;
+ const err=reason=>errors.push((bulk?'Row '+(i+1)+' · ':'')+reason);
+ if(++count>100){if(count===101)err('Import up to 100 types at once.');return}
+ if(r.length!==3)return err('Use three columns.');
+ if(!name)return err('Enter a type name.');
+ if(names.has(key))return err(name+' already exists. Choose another name.');
+ names.add(key);
+ const prefix=({__proto__:null,'single':'SGL','double':'DBL','deluxe':'DLX','twin':'TWN','suite':'STE','family':'FAM'})[key.replace(/ room$/,'')]||((name.toUpperCase().replace(/[^A-Z]/g,'')||'RMT')+'XX').slice(0,3);
+ let n=++seq;if(n>999){n=1;while(n<=999&&[...list,...pending].some(r=>r[1]===prefix+String(n).padStart(3,'0')))n++;if(n>999)return err('No codes left under this prefix.');}const code=prefix+String(n).padStart(3,'0');
+ if(!bulk)$('code').textContent=code;
+ if(!/^\d+(\.\d{1,2})?$/.test(rate)||+rate<=0||+rate>=1e12)return err('Enter a positive price with up to two decimals.');
+ if(!/^\d+$/.test(cap)||+cap<1)return err('Enter a whole guest count of at least 1.');
+ pending.push([name,code,Number(rate).toFixed(2),cap]);
+ });
+ render('rows',pending);$('msg').textContent=errors.join(' · ');
+ $('save').disabled=!!errors.length||!pending.length;
+ $('save').textContent=bulk?'Import '+pending.length+' room type'+(pending.length===1?'':'s'):'Create room type';
+}
+function mode(b){bulk=b;$('one').hidden=b;$('many').hidden=!b;$('single').setAttribute('aria-pressed',!b);$('batch').setAttribute('aria-pressed',b);refresh()}
+$('single').onclick=()=>mode(false);$('batch').onclick=()=>mode(true);
+for(const id of ['room','price','capacity','paste'])$(id).oninput=refresh;
+$('example').onclick=()=>{$('paste').value='Type name\tNightly price\tGuest capacity\nTwin Room\t35\t2\nFamily Room\t75\t4';refresh()};
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;e.target.value='';$('paste').value='';refresh();
+try{const data=await readSheet(file);if(data.some(row=>row.some(value=>/[\r\n\t]/.test(value))))throw Error('Remove embedded tabs and line breaks.');
+$('paste').value=data.map(r=>r.join('\t')).join('\n');refresh();if(!$('paste').value.trim())throw Error('The sheet is empty.')}
+catch(err){$('msg').textContent=err.message||'Check the workbook format.'}};
+$('save').onclick=()=>{refresh();if($('save').disabled)return;list.push(...pending);render('catalog',list);$('status').textContent='Added to preview · '+pending.map(r=>r[1]).join(', ');$('room').value=$('price').value=$('paste').value='';refresh();$('status').scrollIntoView({block:'nearest'})};
+$('reset').onclick=()=>location.reload();
+render('catalog',list);$('example').click();
+async function readSheet(file){
+ if(!/\.xlsx$/i.test(file.name)||file.size>1000000)throw Error('Choose an .xlsx file under 1 MB.');
+ const bytes=new Uint8Array(await file.arrayBuffer()),view=new DataView(bytes.buffer);
+ const u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true),decoder=new TextDecoder();
+ let end=bytes.length-22;
+ while(end>=0&&u32(end)!==0x06054b50)end--;
+ if(end<0||u16(end+10)>200)throw Error('Choose a simple Excel workbook.');
+ const entries=new Map();
+ for(let n=0,pos=u32(end+16);n<u16(end+10);n++){
+  if(u32(pos)!==0x02014b50)throw Error();
+  const key=decoder.decode(bytes.slice(pos+46,pos+46+u16(pos+28)));
+  entries.set(key,{method:u16(pos+10),length:u32(pos+20),offset:u32(pos+42)});
+  pos+=46+u16(pos+28)+u16(pos+30)+u16(pos+32);
+ }
+ const multi=[...entries.keys()].filter(k=>/^xl\/worksheets\/sheet\d+\.xml$/.test(k)).length>1;
+ if(multi)throw Error('Use a single sheet for room types.');
+ async function xml(key){
+  const {method,length,offset}=entries.get(key);
+  const start=offset+30+u16(offset+26)+u16(offset+28);
+  let stream=new Blob([bytes.slice(start,start+length)]).stream();
+  if(method===8)stream=stream.pipeThrough(new DecompressionStream('deflate-raw'));
+  else if(method!==0)throw Error();
+  const chunks=[];let total=0;
+  for await(const chunk of stream){
+   total+=chunk.length;if(total>2000000)throw Error('This sheet is too large. Paste up to 100 rows instead.');
+   chunks.push(chunk);
+  }
+  const source=await new Blob(chunks).text();
+  if(/<!DOCTYPE/i.test(source))throw Error();
+  const doc=new DOMParser().parseFromString(source,'application/xml');
+  if(doc.querySelector('parsererror'))throw Error();
+  return doc;
+ }
+ const strings=entries.has('xl/sharedStrings.xml')?[...(await xml('xl/sharedStrings.xml')).querySelectorAll('si')].map(s=>s.textContent):[];
+ const sheet=await xml('xl/worksheets/sheet1.xml');
+ const result=[];
+ for(const row of sheet.querySelectorAll('sheetData row')){
+  const line=Number(row.getAttribute('r'));
+  if(!Number.isInteger(line)||line<1||line>500)throw Error('Move the type list to the top of the worksheet.');
+  const values=['','',''];
+  for(const cell of row.querySelectorAll('c')){
+   const ref=cell.getAttribute('r')?.replace(/\d+$/,'');
+   // The template's calculated name is display-only. Match codes to the demo hotel.
+   if(cell.querySelector('f'))throw Error('Remove formulas from the three input columns.');
+   const kind=cell.getAttribute('t'),raw=cell.querySelector('v')?.textContent??'';
+   const value=kind==='s'?strings[Number(raw)]:kind==='inlineStr'?cell.querySelector('is')?.textContent:raw;
+   if(!value)continue;
+   const column='ABC'.indexOf(ref);
+   if(column<0||ref.length!==1||!['s','inlineStr','n','str',null].includes(kind))throw Error('Use only the three type columns with plain text or numbers.');
+   values[column]=value;
+  }
+  result[line-1]=values;
+ }
+ return result;
+
+}
+</script></html>

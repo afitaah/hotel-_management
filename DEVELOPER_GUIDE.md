@@ -58,6 +58,14 @@ Use **Continue setup → Initial setup → Enter hotel** to configure rooms and 
 
 For existing databases, back up and verify the target first. Run `psql -X -1 -v ON_ERROR_STOP=1 -v site=public -f db/32-branch-services.sql` against the intended Ethiopia database. Use the correct schema name for other deployments. Sites awaiting migration retain company-wide controls. Fresh installs include the column.
 
+### Room type codes
+
+Before deploying the API to an existing site, verify a backup and apply `psql -X -1 -v ON_ERROR_STOP=1 -v site=public -f db/34-room-type-codes.sql` once as the schema owner against the intended database. Replace `public` with the exact schema for each site, such as `site_et` or `site_so` on Railway. Fresh installations already include the column.
+
+After migration 34, run the same command with `db/35-existing-room-codes.sql` to assign missing codes before exporting. Existing codes stay fixed even when a type is renamed or retired. Another hotel can use the same code.
+
+Room board > Room type generates a code from three letters and three digits. The API assigns the final number at save time. Choose Import from Excel to download the three-column type template. Use Add multiple rooms > Import from Excel for room numbers, type codes and floors. Download a fresh template for the selected hotel. Use the first sheet and keep the headers. Use text for room numbers with leading zeros. Paste tab-separated rows or choose an .xlsx up to 1 MB. Review up to 100 rows per import. An error cancels the entire batch. The original workbook stays in the browser.
+
  **Activity history** shows up to 100 recent platform events for that company. Global registry changes are logged separately on the server.
 
 Codes beginning with `SMOKE_` identify test businesses. They are excluded from overview totals and listed in **Developer tools**. This filter does not isolate databases. Use the disposable native test runner for automated testing.

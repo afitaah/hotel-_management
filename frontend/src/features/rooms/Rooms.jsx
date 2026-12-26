@@ -13,8 +13,10 @@ import { money, pretty } from "../../shared/format";
 import { useSearch } from "../../shared/useSearch";
 import { AvailabilityCalendar } from "../availability/AvailabilityCalendar";
 
+import { InventoryDialog } from "./InventoryDialog";
+
 export function Rooms({
-  api,version,
+  api,version,mutate,
   list,
   has,
   open,
@@ -27,6 +29,7 @@ export function Rooms({
 }) {
   const { searchRows, searchBox } = useSearch();
   const [filter, setFilter] = useState("All");
+  const [inventory,setInventory] = useState(null);
   const roomTypes = list("room-types");
   const activeTypes = roomTypes.filter((t) => t.active !== false);
   const rs = searchRows(list("rooms")).filter((r) => {
@@ -43,6 +46,8 @@ export function Rooms({
   const canSetDateRate = has("rates.create") || has("rates.update");
   return (
     <>
+      {inventory && <InventoryDialog creatingTypes={inventory==="types"} hotel={context.info.hotel} currency={c}
+        types={roomTypes} rooms={list("rooms")} mutate={mutate} close={()=>setInventory(null)}/>}
       <PageHead
         eyebrow="FRONT OFFICE / INVENTORY"
         title="Room board"
@@ -53,23 +58,7 @@ export function Rooms({
             canSetDateRate) && (
             <div className="row-actions">
               {has("room_types.create") && (
-                <Button
-                  kind="secondary"
-                  onClick={() =>
-                    open(
-                      "New room type",
-                      context.info.hotel + " - Set the room category, price and capacity.",
-                      fields(
-                        ["name", "Type name"],
-                        ["rate", "Default nightly price", "number", undefined, true, { min: 0.01, step: 0.01, hint: "This price applies every night unless you schedule a special price for specific dates." }],
-                        ["capacity", "Guest capacity", "number", undefined, true, { min: 1, step: 1 }],
-                      ),
-                      { capacity: 2 },
-                      "room-types",
-                      "Create room type",
-                    )
-                  }
-                >
+                <Button kind="secondary" disabled={loading} onClick={()=>setInventory("types")}>
                   Room type
                 </Button>
               )}
@@ -96,11 +85,7 @@ export function Rooms({
                 </Button>
               )}
               {has("rooms.create") && activeTypes.length > 0 &&
-                <Button kind="secondary" disabled={loading} onClick={()=>open("Add multiple rooms",
-                  context.info.hotel + " - Enter up to 100 room numbers separated by commas. All rooms will use the same type and floor.",
-                  fields(["numbers","Room numbers","text",undefined,true,{placeholder:"101, 102, 103"}],
-                    ["type_id","Room type","text",opts(activeTypes)],["floor","Floor","text",undefined,false]),
-                  {},"rooms","Create rooms")}>Add multiple rooms</Button>}
+                <Button kind="secondary" disabled={loading} onClick={()=>setInventory("rooms")}>Add multiple rooms</Button>}
               {canSetDateRate && activeTypes.length > 0 && (
                 <Button
                   kind="secondary"
@@ -260,6 +245,7 @@ export function Rooms({
           rows={roomTypes}
           columns={[
             ["Type", "name"],
+            ["Type code", (r) => r.type_code || "Not assigned"],
             ["Capacity", "capacity"],
             ["Default nightly price", (r) => money(r.rate, c)],
             [
@@ -279,12 +265,14 @@ export function Rooms({
                           "Update the room category, price or capacity.",
                           fields(
                             ["name", "Type name"],
+                            ["type_code","Type code","text",undefined,false,{readOnly:true,hint:"Permanent code for Excel"}],
                             ["rate", "Default nightly price", "number", undefined, true, { min: 0.01, step: 0.01, hint: "This price applies every night unless you schedule a special price for specific dates." }],
                             ["capacity", "Guest capacity", "number", undefined, true, { min: 1, step: 1 }],
                           ),
                           {
                             id: r.id,
                             name: r.name,
+                            type_code: r.type_code || "",
                             rate: r.rate,
                             capacity: r.capacity,
                           },

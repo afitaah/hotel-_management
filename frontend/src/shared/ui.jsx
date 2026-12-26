@@ -113,7 +113,7 @@ export function Field({
   min,
   max,
   step,
-  hint, pattern, title,
+  hint, pattern, title, maxLength, readOnly, uppercase,
 }) {
   return (
     <label className="field">
@@ -135,10 +135,12 @@ export function Field({
         <input
           type={type}
           pattern={pattern}
+          maxLength={maxLength}
+          readOnly={readOnly}
           title={title}
           required={required}
           value={value ?? ""}
-          onChange={(e) => onChange(name, e.target.value)}
+          onChange={(e) => onChange(name, uppercase ? e.target.value.toUpperCase() : e.target.value)}
           placeholder={placeholder}
           min={min}
           max={max}

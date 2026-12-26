@@ -1,0 +1,240 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HotelHub · Add multiple rooms</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#142f37;font:14px/1.5 "Segoe UI",Arial,sans-serif;background:#eaf2f0;--ink:#142f37;--muted:#506a71;--teal:#096d60;--line:#d9e5e2}
+main{max-width:872px;margin:clamp(12px,4vh,50px) auto;padding:0 16px}
+header,.row,footer,.flex,.tabs,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.row,footer,.bar{justify-content:space-between}
+header{margin:0 3px 18px;font-weight:650;color:#476269;font-size:13px}.logo{font-size:20px;letter-spacing:-.7px;color:var(--ink);font-weight:750}
+.logo svg{background:var(--teal);color:white;border-radius:10px;padding:7px;width:35px;height:35px}
+svg{width:18px;height:18px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+article{background:white;border:1px solid var(--line);border-radius:20px;box-shadow:0 12px 48px #12433d0b;overflow:hidden}
+.top,section,footer{padding:22px 28px}.top{padding-bottom:0}h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-.8px}h2{font-size:16px;letter-spacing:-.2px}small,.muted{font-size:13px;color:var(--muted)}.tag{color:var(--teal);font-size:12px;background:#e3f5ee;border-radius:30px;padding:5px 12px;font-weight:650}
+button,input,select,textarea{font:inherit;color:inherit;max-width:100%;min-width:0}
+button{border:1px solid #cadcd8;background:#fff;padding:10px 16px;border-radius:9px;font-weight:600;font-size:13px;cursor:pointer;min-height:40px}
+button:hover{background:#eef8f4}button:disabled{opacity:.48;cursor:default}button:focus-visible,textarea:focus,input:focus,select:focus,summary:focus-visible{outline:3px solid #8fcfc2;outline-offset:2px}
+.primary{background:var(--teal);border-color:var(--teal);color:white}.primary:hover{background:#07564e}
+.tabs{margin-top:18px;gap:24px;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:0;border-radius:0;border-bottom:3px solid transparent;color:var(--muted);padding:9px 2px 12px}
+.tabs button[aria-pressed=true]{border-color:var(--teal);color:var(--teal)}.tabs svg{margin-right:5px}
+.drop{border:1.5px dashed #8ebfb6;background:#f6fbf9;border-radius:14px;text-align:center;padding:20px 12px}
+.drop.over{background:#dbf2eb}.drop>svg{width:40px;height:40px;color:var(--teal);background:#def2ea;padding:9px;border-radius:11px;margin-bottom:7px}.drop p{margin:4px auto 14px}.drop .flex{justify-content:center}
+.bar{margin:18px 0 9px}.link{background:none;border:none;color:var(--teal);padding:3px 5px;min-height:32px}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}td,th{padding:9px 13px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}tr:last-child td{border:0}th{background:#f4f8f7;color:#36565c;font-size:12px;font-weight:650;white-space:nowrap}
+.grid{border:1px solid var(--line);border-radius:11px;overflow:auto;max-height:335px}
+th{position:sticky;top:0}.grid+p{margin-top:10px}
+footer{background:#f8fbfa;border-top:1px solid var(--line);padding-block:16px}
+textarea,input,select{padding:10px;border:1px solid #c7d9d6;border-radius:7px;width:100%;background:white}
+textarea{resize:vertical;min-height:130px;margin-top:10px}
+label{font-weight:600;display:block;margin:14px 0 6px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.alert,.good{padding:12px 15px;border-radius:10px;background:#fff2e6;color:#853e10;margin-bottom:15px}.good{color:#075d4b;background:#e6f6ee}
+#err:empty,[hidden]{display:none!important}
+#review input,#review select{padding:7px;font-weight:400;min-width:76px}#review select{min-width:135px}#review td{padding:7px}
+.issue{color:#9d3629;font-weight:600}.issue td{background:#fff6f2}.pass{color:#096d60}
+#done{text-align:center;padding:44px 24px}#done p{margin:8px auto 18px}
+details{padding:16px 5px;color:#496369;font-size:13px}summary{cursor:pointer;font-weight:650}li{margin:6px 0}
+@media(max-width:570px){.top,section,footer{padding:16px}.top{padding-bottom:0}.tabs{gap:16px}main{padding:0 9px}td,th{padding:8px}footer .flex{width:100%}footer button{flex:1}.fields{grid-template-columns:1fr}#review table,#review tbody{display:block}#review thead{display:none}#review tr{display:grid;grid-template-columns:1fr 1fr;gap:0 5px;border-bottom:1px solid var(--line);padding:8px}#review td{display:block;border:none;min-width:0}#review td:before{content:attr(data-label);font-size:12px;display:block;color:#526871}#review td:nth-child(3),#review td:last-child{grid-column:1/-1}#review select{min-width:0}.grid{max-height:410px}}
+</style>
+<main>
+<header><div class="logo flex"><svg viewBox="0 0 24 24"><path d="M4 21V3h16v18M2 21h20M10 21v-6h4v6M8 7h1m6 0h1m-8 4h1m6 0h1"/></svg>HotelHub</div>Room board / Design preview</header>
+<article>
+<div class="top"><div class="row"><h1>Add multiple rooms</h1><span class="tag">Demo Hotel · Main branch</span></div>
+<p class="muted" id="intro">Add up to 100 rooms. Review every row before confirming.</p>
+<div class="tabs" id="tabs"><button id="excel" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 10v10"/></svg>Import Excel</button><button id="manual" aria-pressed="false">Enter manually</button></div></div>
+<section id="source">
+<p id="err" role="alert" class="alert"></p>
+<div id="sheet">
+<div class="drop" id="drop"><svg viewBox="0 0 24 24"><path d="M12 16V3M6 9l6-6 6 6M4 15v5h16v-5"/></svg>
+<h2>Drop your Excel file here</h2><p class="muted">.xlsx · Up to 1 MB · One row per room<br><a href="../outputs/room-import-20261226/HotelHub-Rooms-Codes.xlsx" download>Download Excel template</a></p>
+<div class="flex"><button class="primary" id="choose">Choose Excel file</button><button id="paste">Paste from Excel</button></div>
+<input type="file" id="file" accept=".xlsx" hidden></div>
+<div id="clipboard" hidden><label for="cells">Paste three columns from Excel</label><p class="muted">Room number, room type and floor, in that order. The header row is optional.</p><textarea id="cells" placeholder="Paste your rows here"></textarea><button id="instead" class="link">Choose a file instead</button></div>
+<div class="bar"><h2>Example sheet</h2><button id="copy" class="link">Copy table for Excel</button></div>
+<div class="grid"><table id="sample"><thead><tr><th>Room number</th><th>Type code</th><th>Floor (optional)</th></tr></thead><tbody></tbody></table></div>
+<p class="muted">Use an existing room type. Its price and capacity apply automatically. Format room numbers as Text in Excel to keep leading zeros.</p>
+</div>
+<div id="single" hidden><h2>One type and floor for all rooms</h2><label for="numbers">Room numbers</label><input id="numbers" value="102, 103, 104, 105"><div class="fields"><div><label for="type">Room type</label><select id="type"></select></div><div><label for="level">Floor (optional)</label><input id="level" value="1"></div></div></div>
+</section>
+<section id="review" hidden><div class="bar"><h2>Review rooms</h2><span class="muted" id="filename"></span></div>
+<p id="counts" role="status"></p><div class="grid"><table><thead><tr><th>Row</th><th>Room number</th><th>Room type</th><th>Floor</th><th>Check</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="muted">Edit a cell to fix an issue. Room 101 already exists at this demo hotel. Existing rooms stay unchanged.</p></section>
+<section id="done" hidden><h2 id="result"></h2><p class="muted">Preview complete. No rooms were saved.</p><button id="again">Try another list</button></section>
+<footer id="foot"><small>Preview only · No data sent to HotelHub</small><div class="flex"><button id="problem">Try errors</button><button id="action" class="primary">Review example</button></div></footer>
+</article>
+<details><summary>Proposed rules for the live app</summary><ul>
+<li>Only users allowed to create rooms at the selected hotel can import. Generate a blank Excel template with that hotel's active room types as a dropdown. Keep sample data separate.</li>
+<li>Check the hotel, permissions, room numbers and types again when saving. If any row conflicts, save nothing and explain which row needs attention.</li>
+<li>Keep room numbers as text. Accept plain values only. Skip empty rows and leave blank floors unassigned.</li>
+<li>Create all rooms together and record the user, hotel and room numbers in the activity history. Never change existing rooms, prices or capacity.</li>
+</ul></details>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const catalog=new Map([['SGL001','Single Room'],['TWN002','Twin Room'],['DLX003','Deluxe Room']]);
+const types=[...catalog.keys()];
+const example=[['102',types[0],'1'],['103',types[0],'1'],['201',types[1],'2'],['301',types[2],'3']];
+const heading=['Room number','Type code','Floor (optional)'];
+let mode='excel',step=0,data=[],revision=0;
+function options(select,current){
+ for(const code of types)select.add(new Option(code+' · '+catalog.get(code),code));
+ if(!types.includes(current))select.add(new Option(current||'Choose type',current));
+ select.value=current;
+}
+options($('type'),types[0]);
+for(const row of example){const tr=$('sample').tBodies[0].insertRow();for(const value of row)tr.insertCell().textContent=value}
+function reset(next='excel'){
+ revision++;step=0;mode=next;
+ for(const id of ['manual','excel'])$(id).setAttribute('aria-pressed',String(next===id));
+ $('tabs').hidden=$('source').hidden=$('foot').hidden=false;
+ $('review').hidden=$('done').hidden=true;
+ $('sheet').hidden=next==='manual';$('single').hidden=next!=='manual';
+ $('drop').hidden=next==='paste';$('clipboard').hidden=next!=='paste';
+ $('excel').setAttribute('aria-pressed',String(next!=='manual'));
+ $('err').textContent='';$('action').disabled=false;
+ $('problem').textContent='Try errors';$('problem').hidden=next!=='excel';
+ $('action').textContent=next==='excel'?'Review example':'Review rooms';
+}
+$('excel').onclick=$('again').onclick=$('instead').onclick=()=>reset();
+$('manual').onclick=()=>reset('manual');
+$('paste').onclick=()=>{reset('paste');$('cells').focus()};
+$('copy').onclick=async()=>{
+ const text=[heading,...example].map(r=>r.join('\t')).join('\n');
+ try{await navigator.clipboard.writeText(text);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy table for Excel',1500)}
+ catch{reset('paste');$('cells').value=text;$('cells').select()}
+};
+function error(message){$('err').textContent=message}
+function validate(){
+ const count=new Map();
+ for(const row of data){const num=row.values[0].trim();count.set(num,(count.get(num)||0)+1)}
+ let issues=0;
+ for(const {values,tr} of data){
+  const [num,type,floor]=values.map(s=>s.trim());
+  const reason=!num?'Enter a number':num==='101'?'Already exists':count.get(num)>1?'Duplicate number':num.includes(',')?'One room per row':!types.includes(type)?'Choose a listed type':/^[=+@]/.test(num)||/^=/.test(floor)?'Use plain text':'';
+  tr.className=reason?'issue':'';
+  tr.cells[4].textContent=reason||'Ready';tr.cells[4].className=reason?'':'pass';
+  if(reason)issues++;
+ }
+ $('counts').className=issues?'alert':'good';
+ $('counts').textContent=(data.length-issues)+' ready · '+(issues?issues+' to fix before importing':'All rooms checked');
+ $('action').disabled=!!issues;
+ $('action').textContent='Simulate adding '+data.length+(data.length===1?' room':' rooms');
+}
+function review(rows,name){
+ revision++;
+ const items=rows.map((r,i)=>({values:r.map(v=>v.trim()),line:i+1})).filter(r=>r.values.some(Boolean));
+ if(items[0]?.values[0].toLowerCase()==='room number'){
+ const h=items.shift().values.map(v=>v.toLowerCase());
+ if(!['room type','type code'].includes(h[1])||!['floor','floor (optional)','',undefined].includes(h[2])||h.slice(3).some(Boolean))return error('Use the column order shown in the example.');
+ }
+ if(!items.length||items.length>100)return error('Enter between 1 and 100 rooms.');
+ if(items.some(r=>r.values.slice(3).some(Boolean)))return error('Use only the three columns shown below.');
+ data=items;step=1;$('source').hidden=$('tabs').hidden=true;$('review').hidden=false;
+ $('filename').textContent=name;$('rows').replaceChildren();
+ for(const row of items){
+  row.values[1]=types.find(code=>catalog.get(code)===row.values[1])||row.values[1];
+  const tr=row.tr=$('rows').insertRow();
+  tr.insertCell().textContent=row.line;tr.cells[0].dataset.label='Row';
+  for(let i=0;i<3;i++){
+   const td=tr.insertCell(),control=document.createElement(i===1?'select':'input');
+   td.dataset.label=heading[i];control.setAttribute('aria-label',heading[i]+' row '+row.line);
+   row.values[i]??='';
+   if(i===1)options(control,row.values[i]);else control.value=row.values[i];
+   control.oninput=()=>{row.values[i]=control.value;validate()};td.append(control);
+  }
+  tr.insertCell().dataset.label='Check';
+ }
+ $('problem').hidden=false;$('problem').textContent='Back';validate();
+}
+$('problem').onclick=()=>step?reset(mode):review([heading,...example,['101',types[0],'1'],['302','Suite','3']],'Example with two errors');
+$('action').onclick=()=>{
+ if(step===1){
+  validate();if($('action').disabled)return;
+  $('result').textContent=data.length+(data.length===1?' room is':' rooms are')+' ready for Demo Hotel';
+  $('done').hidden=false;$('review').hidden=$('foot').hidden=true;return;
+ }
+ if(mode==='manual')return review($('numbers').value.split(',').map(n=>[n,$('type').value,$('level').value]),'Manual entry');
+ if(mode==='paste')return review($('cells').value.split(/\r?\n/).map(r=>r.split('\t')),'Pasted from Excel');
+ review([heading,...example],'Example sheet');
+};
+</script>
+<script>
+// Local preview reader for a simple, single-sheet Excel list. No external requests.
+async function readSheet(file){
+ if(!/\.xlsx$/i.test(file.name)||file.size>1000000)throw Error('Choose an .xlsx file under 1 MB.');
+ const bytes=new Uint8Array(await file.arrayBuffer()),view=new DataView(bytes.buffer);
+ const u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true),decoder=new TextDecoder();
+ let end=bytes.length-22;
+ while(end>=0&&u32(end)!==0x06054b50)end--;
+ if(end<0||u16(end+10)>200)throw Error('Choose a simple Excel workbook.');
+ const entries=new Map();
+ for(let n=0,pos=u32(end+16);n<u16(end+10);n++){
+  if(u32(pos)!==0x02014b50)throw Error();
+  const key=decoder.decode(bytes.slice(pos+46,pos+46+u16(pos+28)));
+  entries.set(key,{method:u16(pos+10),length:u32(pos+20),offset:u32(pos+42)});
+  pos+=46+u16(pos+28)+u16(pos+30)+u16(pos+32);
+ }
+ const multi=[...entries.keys()].filter(k=>/^xl\/worksheets\/sheet\d+\.xml$/.test(k)).length>1;
+ if(multi){
+  const book=await xml('xl/workbook.xml');
+  const first=book.getElementsByTagNameNS('*','sheet')[0];
+  const links=await xml('xl/_rels/workbook.xml.rels');
+  const rel=[...links.getElementsByTagNameNS('*','Relationship')].find(r=>r.getAttribute('Id')===first?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id'));
+  if(first?.getAttribute('name')!=='Rooms'||!['worksheets/sheet1.xml','/xl/worksheets/sheet1.xml'].includes(rel?.getAttribute('Target')))throw Error('Keep Rooms first in the template or paste your room rows.');
+ }
+ async function xml(key){
+  const {method,length,offset}=entries.get(key);
+  const start=offset+30+u16(offset+26)+u16(offset+28);
+  let stream=new Blob([bytes.slice(start,start+length)]).stream();
+  if(method===8)stream=stream.pipeThrough(new DecompressionStream('deflate-raw'));
+  else if(method!==0)throw Error();
+  const chunks=[];let total=0;
+  for await(const chunk of stream){
+   total+=chunk.length;if(total>2000000)throw Error('This sheet is too large. Paste up to 100 rows instead.');
+   chunks.push(chunk);
+  }
+  const source=await new Blob(chunks).text();
+  if(/<!DOCTYPE/i.test(source))throw Error();
+  const doc=new DOMParser().parseFromString(source,'application/xml');
+  if(doc.querySelector('parsererror'))throw Error();
+  return doc;
+ }
+ const strings=entries.has('xl/sharedStrings.xml')?[...(await xml('xl/sharedStrings.xml')).querySelectorAll('si')].map(s=>s.textContent):[];
+ const sheet=await xml('xl/worksheets/sheet1.xml');
+ const result=[];
+ for(const row of sheet.querySelectorAll('sheetData row')){
+  const line=Number(row.getAttribute('r'));
+  if(!Number.isInteger(line)||line<1||line>500)throw Error('Move the room list to the top of the worksheet.');
+  if(multi&&line<6)continue;
+  const values=['','',''];
+  for(const cell of row.querySelectorAll('c')){
+   const ref=cell.getAttribute('r')?.replace(/\d+$/,'');
+   // The template's calculated name is display-only. Match codes to the demo hotel.
+   if(multi&&ref==='E'&&(line===6||result[5]?.[1]==='Type code'))continue;
+   if(cell.querySelector('f'))throw Error('Remove formulas from the three input columns.');
+   const kind=cell.getAttribute('t'),raw=cell.querySelector('v')?.textContent??'';
+   const value=kind==='s'?strings[Number(raw)]:kind==='inlineStr'?cell.querySelector('is')?.textContent:raw;
+   if(!value)continue;
+   const column=(multi?'BCD':'ABC').indexOf(ref);
+   if(column<0||ref.length!==1||!['s','inlineStr','n','str',null].includes(kind))throw Error('Use only the three room columns with plain text or numbers.');
+   values[column]=value;
+  }
+  result[line-1]=values;
+ }
+ if(multi&&result[5]?.[0]!=='Room number')throw Error('Keep the Rooms headers in row 6.');
+ if(multi&&!result.slice(6).some(row=>row.some(Boolean)))throw Error('The Rooms sheet is empty. Enter rooms starting at row 7. Examples are ignored.');
+ return result;
+}
+async function loadFile(file){
+ if(!file)return;
+ const id=++revision;error('');
+ try{const rows=await readSheet(file);if(id===revision)review(rows,file.name)}
+ catch(e){if(id===revision)error(e.constructor===Error&&e.message?e.message:'Could not read this workbook. Paste the rows from Excel instead.')}
+}
+$('choose').onclick=()=>$('file').click();
+$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};
+$('drop').ondragleave=()=>$('drop').classList.remove('over');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');loadFile(e.dataTransfer.files[0])};
+</script></html>
