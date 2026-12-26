@@ -299,7 +299,7 @@ try {
           await submit();
           await button("Hotels").click();
           await page.getByLabel("Find hotel or business").fill("Jigjiga");
-          await button("Billing access").click();
+          await button("Manage billing access").click();
           await dialog.getByLabel("Find a member").fill("owner@demo.local");
           await dialog.getByText(/^Billing manager .*owner@demo\.local/).waitFor();
           await page.keyboard.press("Escape");
@@ -311,7 +311,7 @@ try {
           await fill("Owner acceptance reference","Browser contract");
           await dialog.getByRole("checkbox").check();
           await submit();
-          await page.getByText(/Scheduled ·/).waitFor();
+          await page.locator(".term-badge[data-state=Scheduled]").waitFor();
           await button("Access review").click();
           await page.getByLabel("Search billing access").fill("Jigjiga");
           await button("Review access").click();
@@ -325,9 +325,10 @@ try {
             await page.setViewportSize({width,height:750});
             assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
           }
+          await page.locator(".hotel-agreement:has([data-state=Scheduled]) summary").first().click();
           await button("Stop agreement").click();
           await submit();
-          await page.getByText(/Cancelled ·/).waitFor();
+          await page.locator(".term-badge[data-state=Cancelled]").waitFor();
           await button("Drafts").click();
           await page.getByText("Browser pilot",{exact:true}).first().waitFor();
           await button("Back to businesses").click();

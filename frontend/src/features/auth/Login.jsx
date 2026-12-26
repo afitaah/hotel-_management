@@ -77,10 +77,10 @@ export function Login({ onLogin, notice = "" }) {
               finally{setBusy(false);}
             }}>
               <label className="field">New password
-                <input type="password" name="new" required minLength={12} autoComplete="new-password"/>
+                <input type="password" name="new" required minLength={8} autoComplete="new-password"/>
               </label>
               <label className="field">Confirm password
-                <input type="password" name="confirm" required minLength={12} autoComplete="new-password"/>
+                <input type="password" name="confirm" required minLength={8} autoComplete="new-password"/>
               </label>
               {err && <div className="error" role="alert">{err}</div>}
               <Button type="submit" disabled={busy}>Save password and continue</Button>
@@ -278,8 +278,8 @@ export function Login({ onLogin, notice = "" }) {
                       value={pass}
                       onChange={(e) => setPass(e.target.value)}
                       required
-                      minLength={12}
-                      placeholder="At least 12 characters"
+                      minLength={8}
+                      placeholder="At least 8 characters"
                     />
                   </label>
                 </>

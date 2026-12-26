@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HotelHub · Automatic updates</title>
+<style>
+*{box-sizing:border-box}body{--paper:#fff;--bg:#f3f7f6;--ink:#122e37;--muted:#516971;--line:#dae6e3;--accent:#0a7065;--soft:#e3f3ed;--red:#ab352c;margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI",sans-serif}
+body.dark{--paper:#182d34;--bg:#0e2026;--ink:#eef7f6;--muted:#acc4c6;--line:#355158;--soft:#21483f;--accent:#76e0c8;--red:#ffa398}
+header,.brand,.profile,nav,.controls,footer,label{display:flex;align-items:center;gap:12px}header{height:72px;background:var(--paper);border-bottom:1px solid var(--line);padding-right:26px}
+.brand{height:100%;width:234px;background:#142f37;color:white;padding:0 26px;font-size:22px;letter-spacing:-.8px;font-weight:700;margin-right:14px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.brand svg{width:36px;height:36px;padding:7px;background:#bfdfce;color:#16473e;border-radius:10px}
+nav,.sub,small{color:var(--muted)}nav{font-size:13px}nav strong{color:var(--ink)}nav svg{width:14px}
+.controls{margin-left:auto;gap:16px}.profile{border-left:1px solid var(--line);padding-left:20px;line-height:1.35}.avatar{display:grid;place-items:center;background:var(--soft);color:var(--accent);border-radius:50%;width:37px;height:37px;font-weight:700;font-size:13px}
+small{display:block;font-size:12px}.profile svg{width:15px}
+
+button,input{font:inherit;color:inherit}button,label{cursor:pointer}button{border:none;background:transparent;border-radius:9px}button:hover,button[aria-expanded=true]{background:var(--soft)}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.controls{position:relative}.profile{border:none;padding:7px 11px;text-align:left}.menu{position:absolute;right:0;top:calc(100% + 9px);width:263px;border-radius:15px;background:var(--paper);border:1px solid var(--line);padding:10px;box-shadow:0 14px 36px #102c3621;z-index:2}
+.item{display:flex;align-items:center;gap:13px;padding:10px;font-weight:600}.item svg{width:17px}.themes{border-block:1px solid var(--line);padding:12px 7px;margin:4px 0}.themes div{display:flex;background:var(--bg);padding:4px;border-radius:11px;margin-top:7px}.themes button{flex:1;font-size:12px;padding:9px 0}.themes [aria-pressed=true]{background:var(--paper);box-shadow:0 2px 6px #102c361c;color:var(--accent)}.exit{color:var(--red)}
+main{max-width:1090px;margin:50px auto;padding:0 24px}.eyebrow{font-size:11px;letter-spacing:1.6px;color:var(--accent);font-weight:700}h1{font-size:31px;letter-spacing:-1px;margin:6px 0 20px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+article,section{border:1px solid var(--line);background:var(--paper);border-radius:15px;padding:20px}
+article{color:var(--muted);font-weight:600;font-size:13px}article b{display:block;font-size:28px;color:var(--ink);margin-top:12px}
+section{margin:18px 0}input[type=search]{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:11px;width:min(100%,340px);margin-bottom:12px}
+.row{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:17px 0 6px}.row span{color:var(--accent);background:var(--soft);border-radius:20px;padding:5px 11px;font-size:12px;font-weight:600}
+footer{justify-content:space-between;flex-wrap:wrap;color:var(--muted);font-size:13px;padding:8px 0}label{gap:6px}input{accent-color:var(--accent)}
+#notice:not(:empty){color:var(--red);margin-bottom:15px}
+@media(max-width:740px){.profile div,.brand span,nav span,nav svg{display:none}.brand{background:none;width:auto;padding:0;margin:0}header{padding:0 14px}.profile{padding:4px}.stats{gap:6px}article{padding:10px;font-size:12px}main{padding:0 14px;margin:30px auto}.row{gap:10px}}
+
+.toolbar,.fresh{display:flex;align-items:center;gap:10px}.toolbar{justify-content:space-between;margin-bottom:15px;flex-wrap:wrap}
+.toolbar input[type=search]{margin:0;flex:1;min-width:min(200px,100%)}.fresh{color:var(--muted);font-size:12px;margin-left:auto}
+.fresh button{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:var(--soft);color:var(--accent);transition:background .18s,color .18s}
+.fresh button:hover{background:#0c7065;color:white}
+.fresh button:disabled{cursor:wait}.fresh svg{width:18px;height:18px}
+@media(prefers-reduced-motion:no-preference){.fresh button:disabled svg{animation:turn 1s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}}
+.profile small{font-size:12px}.eyebrow{text-transform:uppercase}
+</style>
+<header>
+<div class="brand"><svg viewBox="0 0 24 24"><path d="M4 21V3h16v18M2 21h20M10 21v-6h4v6M8 7h1m6 0h1m-8 4h1m6 0h1"/></svg><span>HotelHub</span></div>
+<nav><span>Platform</span><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><strong>Businesses</strong></nav>
+<div class="controls">
+<button class="profile" aria-expanded="false" aria-controls="account" aria-label="Platform administrator account">
+<span class="avatar">PA</span><div><strong>Platform administrator</strong><small>HotelHub</small></div><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+<div class="menu" id="account" hidden>
+<div class="item"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>My profile</div>
+<div class="item"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Account settings</div>
+<div class="themes"><small>Appearance</small><div><button>System</button><button>Light</button><button>Dark</button></div></div>
+<div class="item exit"><svg viewBox="0 0 24 24"><path d="M9 4H4v16h5m0-8h12m-5-5 5 5-5 5"/></svg>Sign out</div>
+</div></div></header>
+<main>
+<div class="eyebrow">Platform administration</div><h1>Hotel businesses</h1>
+<div role="status" id="notice"></div>
+<div class="stats"><article>Businesses<b>1</b></article><article>Active hotels<b>2</b></article><article>Active memberships<b id="count">12</b></article></div>
+<section><div class="toolbar"><input type="search" placeholder="Search business or hotel" aria-label="Search business or hotel">
+<div class="fresh"><span id="stamp" role="status"></span><button id="reload" title="Refresh businesses" aria-label="Refresh businesses"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8.2 8.2 0 1 0-1.7 7.4M20 4v6h-6"/></svg></button></div></div>
+<div id="results"><div class="row"><strong>Royal Hotel Group<small>Royal Hotel Jigjiga · Royal Hotel Addis Ababa</small></strong><span>Active</span></div></div></section>
+<footer><div><b>Interactive preview</b> · A simulated team member joins after 5 seconds.<br>Try a search or open the profile while the count updates.</div>
+<label><input type="checkbox" id="offline"> Simulate lost connection</label></footer>
+</main>
+<script>
+const $=s=>document.querySelector(s), profile=$('.profile'), menu=$('#account'), offline=$('#offline');
+function toggle(open){menu.hidden=!open;profile.setAttribute('aria-expanded',String(open))}
+profile.onclick=()=>toggle(menu.hidden);
+document.addEventListener('click',e=>{if(!e.target.closest('.controls'))toggle(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){toggle(false);profile.focus()}});
+const system=matchMedia('(prefers-color-scheme: dark)'), options=document.querySelectorAll('.themes button');
+let mode='System';
+function paint(){
+ document.body.classList.toggle('dark',mode==='Dark'||mode==='System'&&system.matches);
+ options.forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===mode)));
+}
+options.forEach(b=>b.onclick=()=>{mode=b.textContent;paint()});
+system.onchange=paint;paint();
+const search=$('input[type=search]'), results=$('#results'), row=$('.row');
+search.oninput=()=>results.replaceChildren(row.textContent.toLowerCase().includes(search.value.trim().toLowerCase())?row:'No matching businesses.');
+let members=12;
+function sync(){
+ if(document.hidden)return;
+ $('#notice').textContent=offline.checked?'Connection lost. Showing saved data. Updates will resume automatically.':'';
+ if(!offline.checked){
+  $('#count').textContent=members;
+  $('#stamp').textContent='Updated '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+ }else $('#stamp').textContent='Offline';
+}
+const reload=$('#reload');
+reload.onclick=()=>{
+ if(reload.disabled)return;
+ reload.disabled=true;
+ $('#stamp').textContent='Updating?';
+ setTimeout(()=>{reload.disabled=false;sync()},850);
+};
+sync();
+offline.onchange=sync;
+document.addEventListener('visibilitychange',sync);
+setTimeout(()=>{members++;sync()},5000);
+</script></html>

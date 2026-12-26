@@ -1,5 +1,6 @@
+import "./agreements.css";
 import React, {useState} from "react";
-import {Button, Modal, PageHead, Panel, Table} from "../../shared/ui";
+import {Button, Icon, Modal, PageHead, Panel, Table} from "../../shared/ui";
 import {useData} from "../../shared/useData";
 import {AccessReview,BillingAccess} from "./BillingAccess";
 import {cents,decimal} from "./BillingReview";
@@ -107,6 +108,7 @@ function Editor({selection,close,save,api}) {
         {op==="agreement" && <>
           <strong>Paid by {business.name}</strong>
           {selection.replace?<p>Replace {selection.replace.plan} from the first service month below. Both changes will be saved together.</p>:
+          business.hotels.filter(h=>h.active).length<2 ? <p>Applies to {hotel.name} only.</p> :
           <div className="pricing-models">{[["hotel","This hotel"],["selected","Selected branches"],["company","All active branches"]].map(([value,title])=>
             <label key={value}><input type="radio" name="coverage" checked={form.coverage===value}
               onChange={()=>setForm({...form,coverage:value,hotel_ids:[hotel.id],accepted:false})}/><b>{title}</b></label>)}</div>}
@@ -198,37 +200,103 @@ function Recheck({row,api,close}) {
   </Modal>;
 }
 
+const monthName = (month,style="long") => new Date(month+"-01T00:00:00Z")
+  .toLocaleDateString("en-US",{month:style,year:"numeric",timeZone:"UTC"});
+
+export function agreementSummary(term) {
+  // The API returns an exclusive end month and the branch's own fixed share.
+  const index = month => Number(month.slice(0,4))*12 + Number(month.slice(5));
+  const months = index(end(term))-index(term.starts);
+  if (!months) return {months,period:"Cancelled before start"};
+  const last = shiftMonth(end(term),-1);
+  const first = monthName(term.starts,"short");
+  const period = months===1 ? monthName(last) :
+    (term.starts.slice(0,4)===last.slice(0,4) ? first.slice(0,3) : first)+" ? "+monthName(last,"short");
+  const fixed = cents(term.amount);
+  const sum = term.currency+" "+decimal(fixed*BigInt(months));
+  const total = !variable(term) ? sum : fixed ? sum+" + commission" : "Varies by month";
+  return {months,period,total,last};
+}
+
+function Agreement({term,terms,business,hotel,plans,edit,sales,primary}) {
+  const {months,period,total,last}=agreementSummary(term);
+  const status=termStatus(term);
+  const pending=draftMonths(term,business.drafts);
+  const firstStop=term.starts>term.current_month?term.starts:shiftMonth(term.current_month,1);
+  const canStop=!term.stopped_from && firstStop<term.ends;
+  const shared=term.group_id && business.agreements.filter(t=>t.group_id===term.group_id).map(t=>t.property_name);
+  const history=status==="Ended" || status==="Cancelled";
+  return <section className="agreement-term">
+    {!primary && <div className="agreement-row">
+      <strong>{term.plan} ? {period}</strong><span className="term-badge" data-state={status}>{status}</span>
+    </div>}
+    {!history && <div className="agreement-facts">
+      <div><b>{shared?"Branch monthly fee":"Monthly fee"}</b><strong>{termsPrice(term)}</strong><small>{term.plan}</small></div>
+      <div><b>Service period</b><strong>{period}</strong><small>{months} {months===1?"month":"months"} ? Billed monthly</small></div>
+      <div><b>{shared?"Branch total before tax":"Total before tax"}</b><strong>{total}</strong>
+        <small>{variable(term) ? term.commission_rate+"% of monthly room sales" : price(term)+" ? "+months+" "+(months===1?"month":"months")}</small></div>
+    </div>}
+    {primary}
+    {renewalDue(term,terms) && <p className="notice">Ends this month. No next term scheduled.</p>}
+    {pending.length>0 && <div className="agreement-row">
+      {variable(term) && !sales ? <small>Sales permission required for review</small> :
+        <Button onClick={()=>edit({op:"subscription-draft",hotel,business,term,month:pending[0]})}>Review draft ? {monthName(pending[0])}</Button>}
+    </div>}
+    <details>
+      <summary>Agreement details<Icon name="arrow" size={17}/></summary>
+      <dl>
+        <dt>Who pays</dt><dd>{term.payer}</dd>
+        <dt>Coverage</dt><dd>{shared ? "Shared agreement ? "+shared.join(", ") : hotel.name+" only"}</dd>
+        {history && <><dt>Monthly terms</dt><dd>{termsPrice(term)}</dd></>}
+        {history && months>0 && <><dt>Total before tax</dt><dd>{total}</dd></>}
+        <dt>Owner approval reference</dt><dd>{term.acceptance}</dd>
+        <dt>Payment reminders</dt><dd>{term.grace_days ? "Wait "+term.grace_days+" extra "+(term.grace_days===1?"day":"days")+" after the due date before reminders." : "No grace period. Reminders can start the day after payment is due."}</dd>
+        {status==="Scheduled" && <><dt>First billing review</dt><dd>Review {monthName(term.starts)} in {monthName(shiftMonth(term.starts,1))}.</dd></>}
+        {!history && <><dt>Last service month</dt><dd>{monthName(last)} ? No automatic renewal</dd></>}
+      </dl>
+      {canStop && <div className="agreement-row">
+        {!shared && status==="Active" && <Button kind="secondary" onClick={()=>edit({op:"agreement",hotel,business,plans,month:firstStop,replace:term})}>Change plan</Button>}
+        <Button kind="danger" onClick={()=>edit({op:"stop-agreement",hotel,business,term,month:firstStop})}>Stop agreement</Button>
+      </div>}
+    </details>
+  </section>;
+}
+
 function HotelTerms({business,hotel,plans,edit,sales}) {
   const terms=business.agreements.filter(a=>a.hotel_id===hotel.id);
   const choices=plans.filter(p=>p.currency===business.currency);
-  const live=terms.filter(a=>["Active","Scheduled"].includes(termStatus(a)));
+  const live=terms.filter(a=>["Active","Scheduled"].includes(termStatus(a))).sort((a,b)=>a.starts.localeCompare(b.starts));
   const start=live.reduce((latest,a)=>end(a)>latest?end(a):latest,business.next_month);
-  return <Panel title={hotel.name} subtitle={business.name+" · "+hotel.code+" · "+business.currency}
-    action={business.active && hotel.active && choices.length>0 ?
-      <Button kind="secondary" onClick={()=>edit({op:"agreement",hotel,business,plans:choices,month:start})}>
-        {live.length?"Schedule next term":"Assign plan"}
-      </Button> : null}>
-    <div className="platform-line"><small>Billing managers · {business.members.filter(m=>m.hotel_id===hotel.id&&m.level==="manager").map(m=>m.name).join(", ")||"None assigned"}</small><Button kind="secondary" onClick={()=>edit({op:"billing-access",business,hotel})}>Billing access</Button></div>
-    {!live.length && <div className="platform-line">No active or scheduled agreement.</div>}
-    {terms.map(term=>{
-      const pending=draftMonths(term,business.drafts);
-      const firstStop=term.starts>term.current_month?term.starts:shiftMonth(term.current_month,1);
-      return <div key={term.id} className="platform-line">
-        <div><strong>{term.plan} · {termsPrice(term)} / month</strong>
-          <small>{termStatus(term)} · {term.starts===end(term)?term.starts:term.starts+" through "+shiftMonth(end(term),-1)}</small>
-          <small>Owner approval · {term.acceptance} · {term.grace_days} grace days</small>
-          {term.group_id && <small>Shared fee · {business.agreements.filter(t=>t.group_id===term.group_id).map(t=>t.property_name).join(", ")}</small>}
-          {renewalDue(term,terms) && <b>Ends this month · No follow-on agreement</b>}
-        </div>
-        {pending.length>0 && (variable(term) && !sales ? <small>Sales permission required for review</small> : <Button onClick={()=>edit({op:"subscription-draft",hotel,business,term,month:pending[0]})}>
-          Review draft · {pending[0]}
-        </Button>)}
-        {!term.group_id && !term.stopped_from && termStatus(term)==="Active" && firstStop<term.ends &&
-          <Button kind="secondary" onClick={()=>edit({op:"agreement",hotel,business,plans:choices,month:firstStop,replace:term})}>Change plan</Button>}
-        {!term.stopped_from && firstStop<term.ends && <Button kind="secondary" onClick={()=>edit({op:"stop-agreement",hotel,business,term,month:firstStop})}>Stop agreement</Button>}
-      </div>;
-    })}
-  </Panel>;
+  const managers=business.members.filter(m=>m.hotel_id===hotel.id && m.level==="manager").map(m=>m.name);
+  const current=live[0];
+  const status=current ? termStatus(current) : "No plan";
+  const managerRow=<div className="agreement-row">
+    <div className="agreement-person">
+      <span className="avatar">{managers.length ? managers[0].slice(0,1).toUpperCase() : <Icon name="users"/>}</span>
+      <div><strong>{managers.length ? managers.join(", ")+" ? Billing manager"+(managers.length>1?"s":"") : "No billing manager"}</strong>
+        <small>{managers.length ? "Handles payment reminders and disputes." : "Assign a billing manager before scheduling an agreement."}</small></div>
+    </div>
+    <Button kind="secondary" onClick={()=>edit({op:"billing-access",business,hotel})}>Manage billing access</Button>
+  </div>;
+  const renderTerm=term=><Agreement key={term.id} {...{term,terms,business,hotel,edit,sales}} plans={choices} primary={term===current ? managerRow : null}/>;
+  return <article className="panel hotel-agreement">
+    <div className="agreement-row">
+      <div className="agreement-person"><span className="metric-icon"><Icon name="hotel" size={25}/></span>
+        <div><h2>{hotel.name}</h2><small>{business.name!==hotel.name && business.name+" ? "}{hotel.code==="MAIN"?"Main branch":hotel.code} ? {business.currency}</small></div>
+      </div>
+      <span className="term-badge" data-state={status}>{current && <Icon name="calendar" size={15}/>}{status}</span>
+    </div>
+    {current ? live.map(renderTerm) : managerRow}
+    {terms.filter(t=>!live.includes(t)).map(renderTerm)}
+    <div className="agreement-row agreement-next">
+      <div><strong>{!current ? "No active or scheduled agreement" : status==="Scheduled" ? "Starts in "+monthName(current.starts) : "Active since "+monthName(current.starts)}</strong>
+        {current && <small>{live.length>1 ? "Next term starts in "+monthName(live[1].starts)+". " : ""}Ends in {monthName(shiftMonth(end(live[live.length-1]),-1))}. Renewal is manual.</small>}
+      </div>
+      {business.active && hotel.active && choices.length>0 && <Button disabled={!managers.length} onClick={()=>edit({op:"agreement",hotel,business,plans:choices,month:start})}>
+        {current?"Schedule next term":"Assign plan"}
+      </Button>}
+    </div>
+  </article>;
 }
 
 export function Subscriptions({api,version,refresh,onBack,initialCode=""}) {

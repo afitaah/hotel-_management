@@ -14,6 +14,9 @@ export const branding = {
   shortName: "HotelHub",
   tagline: "HOTEL MANAGEMENT",
   poweredBy: "Powered by HotelHub",
+  sidebarCredit(country) {
+    return country === "SO" ? "Powered by Abaal Software" : branding.poweredBy;
+  },
   documentTitle: "HotelHub | Hotel Management",
   businessModel: "Multi-Tenant SaaS Platform",
   logo: "/branding/hotelhub-logo.png",

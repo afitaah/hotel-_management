@@ -13,7 +13,7 @@ function PasswordField({ name, label, hint, autoComplete = "new-password" }) {
       </div>
       <div className="password-entry">
         <input id={id} name={name} type={visible ? "text" : "password"} required
-          autoComplete={autoComplete} minLength={hint ? 12 : undefined}
+          autoComplete={autoComplete} minLength={hint ? 8 : undefined}
           aria-describedby={hint ? id + "-hint" : undefined} />
         <button type="button" aria-label={(visible ? "Hide " : "Show ") + label.toLowerCase()}
           onClick={() => reveal(!visible)}>
@@ -99,7 +99,7 @@ export function AccountSecurity({ session, close }) {
       <div className="security-fields">
         {!mfa ? <>
           <PasswordField name="current_password" label="Current password" autoComplete="current-password" />
-          <PasswordField name="password" label="New password" hint="At least 12 characters" />
+          <PasswordField name="password" label="New password" hint="At least 8 characters" />
           <PasswordField name="confirm" label="Confirm new password" />
         </> : <>
           <div className="authenticator-title">

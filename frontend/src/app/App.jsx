@@ -681,9 +681,9 @@ export function App() {
                 Hotel workspace
               </button>
             )}
-          {!platformView && (
-            <p className="powered-by" title={branding.productName}>
-              {branding.poweredBy}
+          {!platformView && contextReady && (
+            <p className="powered-by">
+              {branding.sidebarCredit(context.info.country)}
             </p>
           )}
         </div>

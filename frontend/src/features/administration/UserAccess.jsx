@@ -202,7 +202,7 @@ export function UserAccess({
     );
   };
 
-  const add = () => open("Add team member", "Use a temporary password of 12 to 72 bytes. After saving, choose a role and hotel.",
+  const add = () => open("Add team member", "Use a temporary password with at least 8 characters (maximum 72 bytes). After saving, choose a role and hotel.",
     fields(["name","Full name"],["email","Email","email"],["password","Temporary password","password"]),
     {}, "member","Create member",false,undefined, data => setCreatedEmail(data.email.trim().toLowerCase()));
   const account = members.find(m => m.id === selected);

@@ -207,7 +207,7 @@ func (p *portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			email := strings.ToLower(b.S("email"))
 			parsed, bad := mail.ParseAddress(email)
 			if bad != nil || parsed.Address != email || len(b.S("name")) > 100 || len(email) > 254 || auth.ValidateUser(b) != nil {
-				return httpx.Bad("Enter a name, email and temporary password of 12 to 72 bytes.")
+				return httpx.Bad("Enter a name, email and temporary password with at least 8 characters (maximum 72 bytes).")
 			}
 			hash, errHash := bcrypt.GenerateFromPassword([]byte(b.S("password")), 12)
 			if errHash != nil {

@@ -1,0 +1,87 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HotelHub · Subscription preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f5;color:#142f39;font:15px/1.52 "Segoe UI",Arial,sans-serif;--muted:#4d6670;--line:#dbe6e3;--green:#096e62}
+main{max-width:1072px;margin:clamp(20px,5vh,68px) auto;padding:0 24px}
+header,.row,.identity,.person,footer,.actions,summary,.choices{display:flex;align-items:center;gap:14px}header,.row,footer,summary{justify-content:space-between}
+h1,h2,h3,p{margin:0}h1{font-size:30px;letter-spacing:-1px}h2{font-size:23px;letter-spacing:-.6px}h3{font-size:17px}small,.muted,footer{font-size:14px;color:var(--muted)}
+.eyebrow{letter-spacing:1.65px;font-size:11px;color:var(--green);font-weight:750;text-transform:uppercase}
+button,summary{cursor:pointer;color:var(--green);font:600 14px "Segoe UI",sans-serif}button{border:1px solid #c8dbd6;background:white;border-radius:9px;padding:10px 15px;min-height:42px}button:hover,summary:hover{background:#edf7f4}
+button:focus-visible,summary:focus-visible{outline:3px solid #48bba5;outline-offset:3px}
+.primary{background:var(--green);color:white;border-color:var(--green)}.primary:hover{background:#07574f}
+.card{margin:22px 0 18px;border:1px solid var(--line);background:white;border-radius:19px;box-shadow:0 7px 24px #1a433b08;overflow:hidden}
+.pad{padding:22px 28px}.hotel,.avatar{background:#dff2ec;color:var(--green);display:grid;place-items:center;width:50px;height:50px;border-radius:14px;flex:none}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.hotel svg{width:27px;height:27px}.badge{display:inline-flex;align-items:center;gap:7px;border-radius:30px;background:#e8f0ff;color:#24549a;font-weight:650;font-size:13px;padding:7px 13px}.badge svg{width:16px;height:16px}
+.facts{margin:0 28px 8px;display:grid;grid-template-columns:1fr 1fr 1fr;padding:22px 0;background:#f4f9f7;border:1px solid #dfede7;border-radius:14px}
+.fact{padding:0 22px}.fact+.fact{border-left:1px solid #cfdfda}.fact strong{display:block;margin:4px 0;font-size:21px;letter-spacing:-.45px}.fact:first-child strong{color:var(--green)}.fact small{display:block}.fact b{font-size:13px;color:var(--muted);font-weight:600}
+.avatar{border-radius:50%;font-weight:650;width:41px;height:41px}.person strong{display:block}.person small{display:block}
+details,.bottom{border-top:1px solid var(--line)}summary{padding:19px 28px;list-style:none}summary::-webkit-details-marker{display:none}details[open] summary svg{transform:rotate(180deg)}
+dl{margin:0 28px 20px;display:grid;grid-template-columns:200px 1fr;gap:13px}dt{color:var(--muted)}dd{margin:0} .stop{color:#a23532;border-color:#e5c5c3;margin:0 28px 22px}.stop:hover{background:#fff3f2}
+.bottom{background:#fbfdfc}.bottom b{font-size:15px}.bottom small{display:block;margin-top:2px}
+footer{flex-wrap:wrap;font-size:13px}.choices{gap:5px;background:#e5eeeb;padding:4px;border-radius:11px;flex-wrap:wrap}.choices button{border:0;background:none;min-height:34px;font-size:13px;color:#435e63;padding:6px 11px}.choices [aria-pressed=true]{background:white;color:#096358;box-shadow:0 1px 5px #163e3417}
+dialog{color:inherit;border:none;border-radius:18px;padding:25px;width:min(435px,92vw);box-shadow:0 15px 60px #102e3630}dialog::backdrop{background:#102f3866}dialog p{margin:14px 0}dialog form{text-align:right;margin-top:20px}
+@media(max-width:830px){.fact{padding:0 14px}.fact strong{font-size:18px}.facts{margin:0 18px}.pad,summary{padding:18px}.bottom,.manager{flex-wrap:wrap}}
+@media(max-width:690px){main{padding:0 13px}h1{font-size:25px}.facts{grid-template-columns:1fr;padding:0 15px}.fact{padding:13px 0}.fact+.fact{border-left:0;border-top:1px solid #dce8e3}.fact strong{margin:1px 0;font-size:20px}.identity{gap:9px}.hotel{width:38px;height:40px}.badge{padding:6px 9px;font-size:12px}.badge svg{display:none}.row{gap:10px;flex-wrap:wrap}.manager button,.bottom button{width:100%}dl{margin:0 18px 18px;grid-template-columns:1fr;gap:3px}dd{margin-bottom:10px}.stop{margin-left:18px}.person{align-items:flex-start}.choices{width:100%}.choices button{flex:1}.card{margin:15px 0}}
+</style>
+<main>
+<div class="eyebrow">Platform / Subscriptions</div>
+<h1>Hotel agreements</h1>
+<article class="card">
+<div class="row pad">
+<div class="identity"><div class="hotel"><svg viewBox="0 0 24 24"><path d="M4 21V3h16v18M2 21h20M10 21v-6h4v6M8 7h1m6 0h1m-8 4h1m6 0h1"/></svg></div>
+<div><h2>Sahafi</h2><small>Main branch</small></div></div>
+<span class="badge"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Scheduled</span>
+</div>
+<div class="facts" aria-live="polite">
+<div class="fact"><b>Monthly fee</b><strong id="fee">USD 10.00</strong><small id="plan">Fixed Standard</small></div>
+<div class="fact"><b>Service period</b><strong>Jan – Dec 2027</strong><small>12 monthly payments</small></div>
+<div class="fact"><b id="totalLabel">Total before tax</b><strong id="total">USD 120.00</strong><small id="basis">USD 10.00 × 12 months</small></div>
+</div>
+<div class="row pad manager">
+<div class="person"><div class="avatar">N</div><div><strong>Nuurdiin · Billing manager</strong><small>Receives reminders and can dispute charges.</small></div></div>
+<button id="access">Manage billing access</button>
+</div>
+<details><summary>Agreement details<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+<dl>
+<dt>Who pays</dt><dd>Sahafi · Main branch only</dd>
+<dt>Owner approval reference</dt><dd>SAHAFI-0612044116</dd>
+<dt>Payment reminders</dt><dd>No grace period. Reminders can start the day after payment is due.</dd>
+<dt>First billing review</dt><dd>Review January’s fee in February 2027.</dd>
+</dl>
+<button class="stop" id="stop">Stop agreement…</button>
+</details>
+<div class="row pad bottom"><div><b>Starts in January 2027</b><small>Ends in December 2027. Renewal is manual.</small></div>
+<button class="primary" id="next">Schedule next term</button></div>
+</article>
+<footer><span>Design preview only · Compare example plans</span><div class="choices" role="group" aria-label="Example plan">
+<button aria-pressed="true">Fixed</button><button aria-pressed="false">Commission</button><button aria-pressed="false">Hybrid</button></div></footer>
+</main>
+<dialog aria-labelledby="title"><h2 id="title"></h2><p id="message"></p><small>Preview only. No changes will be saved.</small><form method="dialog"><button class="primary">Close</button></form></dialog>
+<script>
+const $=id=>document.getElementById(id);
+const examples=[
+ ['USD 10.00','Fixed Standard','Total before tax','USD 120.00','USD 10.00 × 12 months'],
+ ['9% of room sales','Commission only','Total before tax','Varies by month','USD 90 per USD 1,000 in room sales'],
+ ['USD 5.00 + 3%','Hybrid · 3% of room sales','12 months before tax','USD 60 + commission','USD 5.00 × 12, plus 3% of room sales']
+];
+const buttons=document.querySelectorAll('.choices button');
+buttons.forEach((button,i)=>button.onclick=()=>{
+ buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+ ['fee','plan','totalLabel','total','basis'].forEach((key,j)=>$(key).textContent=examples[i][j]);
+});
+function preview(id,title,message){
+ $(id).onclick=()=>{
+ $('title').textContent=title;
+ $('message').textContent=message;
+ document.querySelector('dialog').showModal();
+ };
+}
+preview('next','Next term for Sahafi','The current agreement covers January through December 2027. A new term can start in January 2028. Confirm the plan and get the owner’s approval before scheduling.');
+preview('access','Billing access for Sahafi','Nuurdiin can view fees and invoices, receive reminders and dispute charges. Assign a replacement before removing the only billing manager.');
+preview('stop','Stop Sahafi’s agreement','Choose the first month without a fee. Choosing January 2027 would cancel the entire scheduled term. The hotel would keep access to HotelHub.');
+</script>
+</html>

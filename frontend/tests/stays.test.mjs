@@ -4,6 +4,13 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import { request, belongsToSession } from "../src/shared/api.js";
+import { branding } from "../src/shared/branding/config.js";
+
+test("only Somalia hotel sidebars credit Abaal Software", () => {
+  assert.equal(branding.sidebarCredit("SO"), "Powered by Abaal Software");
+  assert.equal(branding.sidebarCredit("ET"), "Powered by HotelHub");
+  assert.equal(branding.sidebarCredit("KE"), "Powered by HotelHub");
+});
 
 test("only an authenticated response from the current session can expire it",async t=>{
   const original=globalThis.window;
@@ -83,11 +90,18 @@ test("room calendar and departure actions", async (t) => {
       {total:"1313.29",tax:"62.54",due:"2024-03-01"});
     assert.equal(invoiceQuote({subtotal:"0.10",today:"2024-02-16"},{tax_percent:"5.00",due_days:0}).tax,"0.01");
   });
-  const { shiftMonth, termStatus, draftMonths } = await server.ssrLoadModule("/src/features/platform/Subscriptions.jsx");
+  const { shiftMonth, termStatus, draftMonths, agreementSummary } = await server.ssrLoadModule("/src/features/platform/Subscriptions.jsx");
   await t.test("subscription periods start and end at whole month boundaries", () => {
     const term={id:"a",starts:"2025-12",ends:"2026-04",current_month:"2026-03"};
     assert.equal(shiftMonth(term.starts,1),"2026-01");
     assert.equal(shiftMonth("2026-01",-1),"2025-12");
+    const fixed={starts:"2027-01",ends:"2028-01",currency:"USD",amount:"10.00"};
+    assert.deepEqual(agreementSummary(fixed),{period:"Jan ? Dec 2027",months:12,total:"USD 120.00",last:"2027-12"});
+    assert.equal(agreementSummary({...fixed,amount:"0.00",commission_rate:"9"}).total,"Varies by month");
+    assert.equal(agreementSummary({...fixed,amount:"5.00",commission_rate:"3"}).total,"USD 60.00 + commission");
+    assert.equal(agreementSummary({...fixed,stopped_from:"2027-02",amount:"625.37"}).total,"USD 625.37");
+    assert.equal(agreementSummary({...fixed,stopped_from:fixed.starts}).months,0);
+    assert.equal(agreementSummary({...fixed,starts:"2026-12"}).period,"Dec 2026 ? Dec 2027");
     assert.equal(termStatus(term),"Active");
     assert.equal(termStatus({...term,current_month:term.ends}),"Ended");
     assert.equal(termStatus({...term,current_month:"2025-11"}),"Scheduled");

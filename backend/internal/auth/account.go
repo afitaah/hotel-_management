@@ -23,8 +23,8 @@ func (a *Service) PasswordResetConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	password := b.S("password")
-	if len(password) < 12 || len(password) > 72 {
-		failAccountChange(w, c, "", action, mode, httpx.Bad("Password must be 12–72 characters."))
+	if !validPasswordLength(password) {
+		failAccountChange(w, c, "", action, mode, httpx.Bad(passwordLengthMessage))
 		return
 	}
 
@@ -81,8 +81,8 @@ func (a *Service) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	password := b.S("password")
-	if len(password) < 12 || len(password) > 72 {
-		failAccountChange(w, c, u.ID, action, mode, httpx.Bad("New password must be 12–72 characters."))
+	if !validPasswordLength(password) {
+		failAccountChange(w, c, u.ID, action, mode, httpx.Bad(passwordLengthMessage))
 		return
 	}
 

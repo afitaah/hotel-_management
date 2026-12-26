@@ -61,7 +61,7 @@ function form(title,submit,action){
 function input(label,name,type="text"){
   const field=add(add(fieldBox,"label",label),"input");
   Object.assign(field,{name,type,required:true});
-  if(type==="password"){field.minLength=12;field.autocomplete="new-password";}
+  if(type==="password"){field.minLength=8;field.autocomplete="new-password";}
 }
 function select(label,name,options,value=""){
   const field=add(add(fieldBox,"label",label),"select");
@@ -99,7 +99,7 @@ function changeCurrency(site){
 function newAdmin(site){
   form("Add administrator · "+countryName(site.country),"Create administrator",values=>api("admin",{...values,country:site.country}));
   add(fieldBox,"p","Grants full local platform administration, including access to manage businesses. The administrator must change the temporary password at sign-in.");
-  input("Full name","name");input("Email address","email","email");input("Temporary password (12–72 bytes)","password","password");
+  input("Full name","name");input("Email address","email","email");input("Temporary password (min 8 characters, max 72 bytes)","password","password");
   dialog.showModal();
 }
 function status(site,admin){
