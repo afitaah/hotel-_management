@@ -460,8 +460,17 @@ def check_grant_reset(demo, member, member_token, delegate, delegate_token):
     other_detail = call(f"{detail_path}&hotel_id={addis[1]}", demo.owner, scope)
     assert [row["id"] for row in other_detail["grants"]] == [other_hotel["id"]]
     assert call("hms/context", member_token, addis)["permissions"].get("rates.update")
-    audit = find_row(call("hms/audit", demo.owner, scope), "action", "mgmt:user-grant-reset")
-    assert audit["hotel_id"] is None and audit["detail"]["after"]["reason"] == business_payload["reason"]
+    demo.sql(f"""DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM audit_logs
+        WHERE action='mgmt:user-grant-reset' AND hotel_id IS NULL AND tenant_id='{scope[0]}'
+        AND detail->'after'->>'reason'='{business_payload["reason"]}')
+        THEN RAISE EXCEPTION 'Missing platform reset audit'; END IF; END $$;""")
+    assert all(row["action"] != "mgmt:user-grant-reset" for row in call("hms/audit", demo.owner, scope))
+    auditor, email = demo.member("branchlog", "Branch auditor")
+    demo.assign(auditor, demo.role("Branch audit", "dashboard.view", "audit.view"), scope[1])
+    branch_token = demo.login(email, demo.fixture_password)
+    # audit.view requires a company-wide assignment, even in this branch.
+    call("hms/audit", branch_token, scope, expected=403)
+    call("hms/audit", branch_token, addis, expected=403)
 
 
 def check_user_grants(demo, assigner_token, sibling_member):
@@ -607,13 +616,14 @@ def check_user_grants(demo, assigner_token, sibling_member):
 
     audit_rows = call("hms/audit", demo.owner, scope)
     for assignment, action, hotel_id in (
-        (primary_assignment, "mgmt:assignment", None),
+        (primary_assignment, "mgmt:assignment", ""),
         (scoped_owner, "mgmt:revoke", hotel),
     ):
-        events = (row for row in audit_rows if row["action"] == action)
-        event = find_row(events, "target", assignment["id"])
-        assert event["hotel_id"] == hotel_id
-        assert event["detail"]["after"]["user_id"] == assignment["after"]["user_id"]
+        demo.sql(f"""DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM audit_logs
+            WHERE action='{action}' AND target='{assignment["id"]}' AND coalesce(hotel_id::text,'')='{hotel_id}'
+            AND detail->'after'->>'user_id'='{assignment["after"]["user_id"]}')
+            THEN RAISE EXCEPTION 'Missing platform assignment audit'; END IF; END $$;""")
+    assert all(row["mode"] == "member" and not row["action"].startswith("mgmt:") for row in audit_rows)
 
 
 def access(demo):
@@ -715,7 +725,12 @@ def management(demo):
     audit_rows = managed("audit")
     assert audit_rows and all(row["hotel_id"] == scope[1] for row in audit_rows)
     assert any(row["action"]=="mgmt:rooms" for row in audit_rows)
-    assert all(row["action"] not in ("management.enter","management.exit") for row in call("hms/audit",owner,scope))
+    for path in ("hms/audit", "hms/audit?mode=platform_management"):
+        owner_rows = call(path, owner, scope)
+        assert all(r["mode"] == "member" and not r["action"].startswith(("management.", "mgmt:", "tenant.")) for r in owner_rows)
+    today = date.today()
+    report = call(f"hms/reports?type=staff&from={today-timedelta(days=1)}&to={today+timedelta(days=1)}", owner, scope)
+    assert all(not r["action"].startswith(("management.", "mgmt:", "tenant.")) for r in report)
     check_restricted_platform_audit(demo, scope)
 
     call("hms/room-types", owner, scope, {"name": "Still blocked", "rate": "1", "capacity": 1}, expected=403)
@@ -1798,6 +1813,8 @@ def branch_roles(demo):
     change = dict(role_id=role_id, title=role["title"], permissions=["dashboard.view", "rooms.view"])
     edit = dict(user_id=first, hotel_id=other, expected_assignments=[], changes=[change])
     manage("team-roles", edit)
+    detail = demo.call(f"hms/user-access?user_id={first}&hotel_id={other}", demo.owner, demo.jigjiga)
+    assert detail["team_history"] == []
     manage("team-roles", edit, expected=409)
     assignments = manage("settings", None)["assignments"]
     added = next(a for a in assignments if a["user_id"] == first and a["hotel_id"] == other)

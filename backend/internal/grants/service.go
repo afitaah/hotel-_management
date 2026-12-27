@@ -127,6 +127,9 @@ func GetUserAccess(c context.Context, x pgx.Tx, s access.Scope, op string, b req
 			blocked[code] = "Module disabled"
 		}
 	}
+	// Capture the authorized audit scope before switching to the preview hotel.
+	canReadHistory := access.Has(s, "audit.view") && access.PermissionCoversHotel(s, "audit.view", scopeHotel) &&
+		(s.Mode != access.ModePlatformManagement || scopeHotel == s.Hotel)
 	s.Hotel = scopeHotel
 	previewMenus, previewOps, e := buildAccessPreview(c, x, s, workspaceBlock, activePerm, wide, blocked)
 	if e != nil {
@@ -151,12 +154,13 @@ func GetUserAccess(c context.Context, x pgx.Tx, s access.Scope, op string, b req
 		"workspace_block":       workspaceBlock,
 		"can_manage_delegation": access.CanManageDelegation(s),
 	}
-	if access.Has(s, "audit.view") && access.PermissionCoversHotel(s, "audit.view", scopeHotel) {
+	if canReadHistory {
 		out["team_history"], e = database.List(c, x, `SELECT a.created_at,u.name actor,
         a.detail->'after'->'added' added,a.detail->'after'->'removed' removed
         FROM audit_logs a JOIN users u ON u.id=a.user_id
         WHERE a.tenant_id=$1 AND a.hotel_id=$2 AND a.detail->>'op'='team-roles'
         AND a.detail->'after'->>'user_id'=$3 AND a.result='success'
+ AND `+access.HotelStaffAuditSQL+`
         ORDER BY a.id DESC LIMIT 20`, t, scopeHotel, id)
 		if e != nil {
 			return nil, e

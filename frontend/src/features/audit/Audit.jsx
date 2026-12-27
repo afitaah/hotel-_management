@@ -10,9 +10,9 @@ export function Audit({ list, loading, context }) {
         title="Audit trail"
         description={context?.mode === "platform_management"
           ? "Review recent changes for the selected hotel."
-          : "Review recent changes made in this hotel company."}
+          : "Review changes made by staff within your hotel access."}
       />
-      <Panel title="Recent activity" subtitle="Staff actions that changed hotel records.">
+      <Panel title={context?.mode === "platform_management" ? "Recent activity" : "Hotel staff activity"}>
         <Table
           loading={loading}
           rows={list("audit")}

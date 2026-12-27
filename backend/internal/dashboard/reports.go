@@ -68,6 +68,7 @@ var reports = map[string]report{
 	"staff": {"audit.view", `SELECT (a.created_at AT TIME ZONE t.timezone)::date AS day,u.name staff,a.action,count(*) actions
  FROM audit_logs a JOIN tenants t ON t.id=a.tenant_id JOIN users u ON u.id=a.user_id
  WHERE a.tenant_id=$1 AND a.hotel_id=$2 AND a.result='success'
+ AND ` + access.HotelStaffAuditSQL + `
  AND (a.created_at AT TIME ZONE t.timezone)::date BETWEEN $3::date AND $4::date
  GROUP BY 1,u.id,u.name,a.action ORDER BY day DESC,staff,a.action`},
 }

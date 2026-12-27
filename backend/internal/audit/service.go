@@ -16,11 +16,9 @@ import (
 )
 
 func GetAudit(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
-	hotel := ""
-	if s.Mode == access.ModePlatformManagement {
-		hotel = s.Hotel
-	}
-	raw, err := database.List(c, x, sqlGetAuditSelect, s.Tenant, hotel)
+	platform := s.Mode == access.ModePlatformManagement
+	companyWide := !platform && access.PermissionTenantWide(s, "audit.view")
+	raw, err := database.List(c, x, sqlGetAuditSelect, s.Tenant, s.Hotel, companyWide, platform)
 	if err != nil {
 		return nil, err
 	}
