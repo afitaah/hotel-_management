@@ -107,8 +107,8 @@ func saveExtension(ctx context.Context, tx pgx.Tx, s access.Scope, id, old, next
 	if err = json.Unmarshal([]byte(quote), &summary); err != nil {
 		return nil, err
 	}
-	if old == summary.BusinessDate {
-		if _, err = billing.PostNight(ctx, tx, t, h, s.User.ID, id); err != nil {
+	if automatic || old == summary.BusinessDate {
+		if _, err = billing.PostStayNight(ctx, tx, t, h, s.User.ID, id, old); err != nil {
 			return nil, err
 		}
 	}

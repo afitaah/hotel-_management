@@ -1545,7 +1545,7 @@ def operational_dates(demo):
 
 
 def flexible_stays(demo):
-    scope = historical_property(demo, days=7)
+    scope = historical_property(demo, days=3)
     def hotel(op, body=None, status=200):
         return demo.call("hms/" + op, demo.owner, scope, body, expected=status)
     start = date.fromisoformat(hotel("context")["info"]["business_date"])
@@ -1725,10 +1725,10 @@ def checkout_with_payment(demo, method):
     assert hotel("empty-days")["count"] == 0
     fid = hotel("folios")[0]["id"]
     payload = dict(id=rid, folio_id=fid, collect_payment=True, received=True, expected_date=day(0),
-                   expected_departure=day(3), reason="Leaving early", reference="TEST-204",
+                   expected_departure=day(3), reference="TEST-204",
                    amount="3500.00", category=method)
     for change in [dict(received=False), dict(folio_id=str(uuid4())), dict(expected_date=day(1)),
-                   dict(reason=""), dict(amount="3400"), dict(amount="3600")]:
+                   dict(expected_departure=day(2)), dict(amount="3400"), dict(amount="3600")]:
         hotel("check-out", dict(payload, **change), 409)
     assert hotel("folios")[0]["balance"] == 3500
     assert len(hotel("folio-entries")) == 1

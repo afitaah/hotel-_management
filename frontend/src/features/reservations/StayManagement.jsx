@@ -10,7 +10,7 @@ import { paymentType } from "../billing/ManualPayment";
 
 export async function changeStayType(row, ask, action) {
     const message = row.flexible ? "Automatic renewal will stop. The scheduled departure stays the same." :
-      "If this guest remains checked in, night audit will add one night at the applicable rate on each due date. Confirm the guest agreed.";
+      "If this guest remains checked in, the system adds one night at the applicable rate after each departure day ends, even without Night Audit. Confirm the guest agreed.";
     if (await ask("Room " + row.room + " · Switch to " + (row.flexible ? "fixed departure?" : "flexible stay?"), message))
       action("stay-type", { id: row.id, departure: row.departure, flexible: !row.flexible });
 }
@@ -44,7 +44,7 @@ function Timeline({ row, bill, api, version, currency, timezone }) {
   const events = [{ day: row.arrival, text: "Checked in", actor: row.checked_in_by }];
   for (const e of extensions) {
     const stamp = new Date(e.created_at).toLocaleString("en-GB", { timeZone: timezone });
-    events.push({ day: e.previous_departure, text: (e.automatic ? "Night audit renewed" : "Extended") +
+    events.push({ day: e.previous_departure, text: (e.automatic ? "Automatically renewed" : "Extended") +
       " to " + e.departure, actor: e.actor + " · " + stamp });
   }
   for (const e of (data[ledger] || []).slice().reverse()) {
@@ -140,6 +140,10 @@ export function StayManagement({ list, context, date, c, api, has, version, open
               <div><dt>Stay type</dt><dd>{row.flexible ? "Flexible" : "Fixed"}</dd></div>
               {bill && <div><dt>Balance</dt><dd>{money(bill.balance,c)}</dd></div>}
             </dl>
+            {active && row.flexible && <small className="stay-next">
+              {row.departure < today ? "Renewal pending. Check room availability and upcoming bookings if this stays overdue." :
+                "Renews automatically after the departure day ends unless you check the guest out."}
+            </small>}
             {active && upcoming.has(row.room_id) && <small className="stay-next">
               Next booking starts {upcoming.get(row.room_id)}. {upcoming.get(row.room_id) <= (today > row.departure ? today : row.departure)
                 ? "Resolve the room conflict before extending." : "Extensions cannot overlap this booking."}

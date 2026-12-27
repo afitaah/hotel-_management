@@ -3,7 +3,8 @@ package reservations
 import "hms.local/backend/internal/database"
 
 // SQL statements for this domain. Parameters are bound through pgx.
-const sqlGetReservationsSelect = `SELECT b.id,b.reference,b.arrival,b.departure,b.occupants,b.daily_review,b.flexible,b.checkout_on,b.room_id,
+const sqlGetReservationsSelect = `SELECT b.id,b.reference,b.arrival,b.departure,b.occupants,b.daily_review,b.flexible,
+  EXISTS(SELECT FROM stay_extensions se WHERE se.reservation_id=b.id AND se.automatic) renewed,b.checkout_on,b.room_id,
   (SELECT name FROM users WHERE id=b.checked_in_by) checked_in_by,
   (SELECT name FROM users WHERE id=b.checked_out_by) checked_out_by,
   b.nightly_rate,b.status,g.name guest,r.number room,f.id folio_id FROM reservations b JOIN guests g ON g.id=b.guest_id JOIN rooms r ON r.id=b.room_id LEFT JOIN folios f ON f.reservation_id=b.id WHERE b.tenant_id=$1 AND b.hotel_id=$2 ORDER BY b.arrival DESC,b.created_at DESC,b.id LIMIT 500 OFFSET $3`
@@ -81,7 +82,8 @@ const sqlPostCheckOutSelect = `SELECT
  AND e.reference='NIGHT-'||b.id::text||'-'||n.stay_date::text))
  FROM reservations b JOIN hotels h ON h.id=b.hotel_id JOIN tenants t ON t.id=b.tenant_id
  JOIN folios f ON f.reservation_id=b.id
- CROSS JOIN LATERAL (SELECT CASE WHEN b.arrival>h.business_date THEN
+ CROSS JOIN LATERAL (SELECT CASE WHEN b.arrival>h.business_date OR b.flexible
+ OR EXISTS(SELECT FROM stay_extensions se WHERE se.reservation_id=b.id AND se.automatic) THEN
  (now() AT TIME ZONE t.timezone)::date ELSE h.business_date END AS checkout_day) d
  WHERE b.tenant_id=$1 AND b.hotel_id=$2 AND b.id=$3 AND b.status='CHECKED_IN' AND NOT f.closed`
 

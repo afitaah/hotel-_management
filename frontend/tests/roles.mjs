@@ -346,10 +346,17 @@ try {
           await button("Register Business").click();
           await dialog.getByText(/Billing currency ETB/).waitFor();
           assert.doesNotMatch(await dialog.innerText(),/country|Somalia|Mogadishu|SOS/i);
-          assert.equal(await dialog.getByLabel("Guest tax rate").count(),0);
+          const guestTax = dialog.getByLabel("Guest tax rate");
+          assert.equal(await guestTax.inputValue(),"");
+          assert.equal(await guestTax.evaluate(el=>el.required),false);
           await fill("Company name","Browser Hotel Group");
           await fill("Business code","BROWSER01");
           await fill("First hotel name","Browser Inn");
+          for (const invalid of ["-1","100.01","1.123"]) {
+            await guestTax.fill(invalid);
+            assert.equal(await guestTax.evaluate(el=>el.checkValidity()),false);
+          }
+          await guestTax.fill("");
           await button("Continue").click();
           await fill("Owner name","Browser Owner");
           await fill("Owner email",users.newOwner[0]);
@@ -357,6 +364,11 @@ try {
           await button("Continue").click();
           await dialog.getByText("Hidden",{exact:true}).waitFor();
           await button("Continue").click();
+          await dialog.getByText("Guest tax rate · 0%",{exact:true}).waitFor();
+          for(let i=0;i<3;i++) await button("Back").click();
+          await guestTax.fill("5.25");
+          for(let i=0;i<3;i++) await button("Continue").click();
+          await dialog.getByText("Guest tax rate · 5.25%",{exact:true}).waitFor();
           await submit();
           await page.getByText("Browser Hotel Group",{exact:true}).first().waitFor();
           await button("Business services").click();
@@ -529,7 +541,7 @@ try {
         }
         if (screen === "/reservations" && role === "manager") {
           await button("Check out").click();
-          await fill("Reason for early departure","Guest leaving today");
+          assert.equal(await dialog.getByLabel("Reason for early departure (optional)").evaluate(el => el.required), false);
           await submit();
           await page.locator("tbody").getByText("Checked Out",{exact:true}).waitFor();
         }

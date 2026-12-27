@@ -89,12 +89,12 @@ function CheckoutReview({ row, date, today, api, currency, viewAccount, canView,
       setReload(n => n + 1);
     }}>Refresh balance</button>}
     {early && (!canView || totals?.balance === 0 || data.collect_payment) &&
-      <Field name="reason" label="Reason for early departure" value={data.reason} onChange={update} />}
+      <Field name="reason" label="Reason for early departure (optional)" required={false} value={data.reason} onChange={update} />}
   </div>;
 }
 
 export function openCheckout(row, { date, today, open, api, currency, has, showFolio }) {
-  if (row.arrival > date && today) date = today;
+  if ((row.arrival > date || row.flexible || row.renewed) && today) date = today;
   const early = row.departure > date;
   const canView = has("folios.view") && !!row.folio_id;
   const canCollect = canView && has("payments.collect");

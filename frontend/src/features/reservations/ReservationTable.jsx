@@ -34,7 +34,7 @@ export function ReservationTable({ rows, action, ask, has, date, extend, checkou
                 "Actions",
                 (r) => (
                   <div className="row-actions">
-                    {r.status === "CONFIRMED" && changeType && has("stays.extend") &&
+                    {(r.status === "CONFIRMED" || r.status === "CHECKED_IN") && changeType && has("stays.extend") &&
                       <button className="text-btn" onClick={() => changeType(r)}>
                         Switch to {r.flexible ? "fixed" : "flexible"}
                       </button>}

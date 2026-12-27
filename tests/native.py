@@ -15,6 +15,58 @@ import json
 from subscription_checks import check_subscriptions
 
 
+def automatic_stays(demo, api_path, api_env):
+    from datetime import date, timedelta
+    from regression import historical_property, test_phone, find_row
+    scope = historical_property(demo, days=4)
+
+    def hotel(op, body=None):
+        return demo.call("hms/" + op, demo.owner, scope, body)
+
+    start = date.fromisoformat(hotel("context")["info"]["business_date"])
+
+    def day(n):
+        return (start + timedelta(days=n)).isoformat()
+
+    hotel("room-types", dict(name="Standard", rate="900", capacity=2))
+    kind = hotel("room-types")[0]["id"]
+    guest = hotel("guests", dict(phone=test_phone(), name="Renewal test"))["id"]
+    stays = {}
+    for number in ("201", "202", "203"):
+        hotel("rooms", dict(type_id=kind, number=number))
+        room = find_row(hotel("rooms"), "number", number)["id"]
+        booking = dict(guest_id=guest, room_id=room, arrival=day(0), departure=day(1), flexible=number!="202")
+        rid = hotel("reservations", booking)["id"]
+        stays[number] = rid
+        if number == "203":
+            hotel("reservations", dict(booking, arrival=day(2), departure=day(5), flexible=False))
+        hotel("check-in", dict(id=rid))
+
+    def sweep():
+        workers = [subprocess.Popen([api_path, "--renew-once"], env=api_env) for _ in range(2)]
+        assert [p.wait(timeout=30) for p in workers] == [0, 0]
+
+    sweep()
+    rows = hotel("reservations")
+    for number, expected in (("201", 4), ("202", 1), ("203", 2)):
+        rid = stays[number]
+        assert find_row(rows, "id", rid)["departure"] == day(expected)
+        events = hotel("stay-history?id=" + rid)
+        assert len(events) == expected - 1
+        assert all(e["automatic"] and e["actor"] == "Automatic renewal" for e in events)
+    assert hotel("context")["info"]["business_date"] == day(0)
+    assert len(hotel("folio-entries")) == 7
+    rid = stays["201"]
+    folio = find_row(rows, "id", rid)["folio_id"]
+    hotel("payment", dict(id=folio, category="CASH", amount="3600", description="Paid"))
+    hotel("check-out", dict(id=rid))
+    sweep()
+    assert find_row(hotel("reservations"), "id", rid)["checkout_on"] == day(4)
+    assert len(hotel("folio-entries")) == 8
+    hotel("night-audit", dict(date=day(0)))
+    assert len(hotel("folio-entries")) == 8
+
+
 def browser_roles(demo):
     demo.sql("""
       INSERT INTO billing_access_events(tenant_id,hotel_id,user_id,level,reason)
@@ -280,6 +332,8 @@ ALTER ROLE hms_app IN DATABASE postgres SET search_path TO site_et,public;
                         shared_database(demo,api_path,api_env,run,sql)
                     elif group == "somalia":
                         GROUPS["countries"](demo,"SO")
+                    elif group == "automatic":
+                        automatic_stays(demo, api_path, api_env)
                     elif group == "browser":
                         browser_roles(demo)
                     elif group == "subscriptions":
@@ -296,9 +350,9 @@ ALTER ROLE hms_app IN DATABASE postgres SET search_path TO site_et,public;
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=(*GROUPS, "browser", "somalia", "shared-db", "subscriptions", "release-upgrade", "all"), default="all", nargs="?")
+    parser.add_argument("group", choices=(*GROUPS, "automatic", "browser", "somalia", "shared-db", "subscriptions", "release-upgrade", "all"), default="all", nargs="?")
     group = parser.parse_args().group
     local = ROOT / ".local"
     local.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=local) as folder:
-        exercise(Path(folder), GROUPS if group == "all" else [group])
+        exercise(Path(folder), [*GROUPS, "automatic"] if group == "all" else [group])

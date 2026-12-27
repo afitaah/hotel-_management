@@ -12,6 +12,7 @@ import (
 
 	"hms.local/backend/internal/config"
 	"hms.local/backend/internal/database"
+	"hms.local/backend/internal/reservations"
 	"hms.local/backend/internal/server"
 )
 
@@ -52,6 +53,13 @@ func main() {
 	if e = cfg.Deployment.Check(ctx, db); e != nil {
 		log.Fatal(e)
 	}
+	if len(os.Args) == 2 && os.Args[1] == "--renew-once" {
+		if err := reservations.RenewOverdue(ctx, db, cfg.Deployment.Country); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	go reservations.RunRenewals(ctx, db, cfg.Deployment.Country)
 	a := server.New(db, cfg.Deployment)
 	handler := a.Handler()
 	if web != nil {

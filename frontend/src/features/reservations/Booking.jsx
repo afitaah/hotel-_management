@@ -111,7 +111,7 @@ export function Booking({ data, update, api, currency, children }) {
         </label>)}
       </fieldset>
     </div>
-    {data.flexible && <small className="wide">Choose the first planned departure. If the guest is still checked in when that date closes, night audit adds one night at the applicable rate unless the room is unavailable.</small>}
+    {data.flexible && <small className="wide">Choose the first planned departure. If the guest is still checked in after that day ends, the stay renews automatically at the applicable nightly rate unless the room is unavailable. Night Audit is not required.</small>}
     {arrival === info.hotel_today && info.business_date < arrival &&
       <small className="wide">Check-in will post the first night on {arrival}. Earlier accounting dates stay open.</small>}
     {problem ? <p role="alert" className="wide">{problem}</p> :

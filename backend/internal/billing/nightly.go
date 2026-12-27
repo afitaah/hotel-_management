@@ -11,8 +11,8 @@ func PostNight(c context.Context, x pgx.Tx, t, h, u, id string) (any, error) {
 	return map[string]bool{"ok": true}, e
 }
 
-// PostArrival uses the reservation date returned by the locked check-in, never a client date.
-func PostArrival(c context.Context, x pgx.Tx, t, h, u, id, arrival string) (any, error) {
+// PostStayNight uses a date from a locked check-in or automatic renewal.
+func PostStayNight(c context.Context, x pgx.Tx, t, h, u, id, arrival string) (any, error) {
 	_, err := x.Exec(c, sqlPostNightInsert, t, h, u, id, arrival)
 	return map[string]bool{"ok": true}, err
 }

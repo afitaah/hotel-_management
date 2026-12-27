@@ -13,7 +13,8 @@ export function Registration({defaults,delegate,billing, close, save}) {
   const steps=billing?["Business","Owner","Billing","Review"]:["Business","Owner","Review"];
   const review=steps.length-1;
   const [step, move] = useState(0);
-  const [form,set] = useState({owner_tasks:[],billing_level:"hidden",tax_rate:"0"});
+  const [form,set] = useState({owner_tasks:[],billing_level:"hidden",tax_rate:""});
+  const taxRate = String(Number(form.tax_rate || 0));
   const [profile,select] = useState("Monitoring");
   const [busy,wait] = useState(false);
   const [error,fail] = useState("");
@@ -30,7 +31,7 @@ export function Registration({defaults,delegate,billing, close, save}) {
     if(step===0 && (!form.tenant_name.trim() || !form.hotel_name.trim()))return fail("Enter the company and hotel names.");
     if(step<review) return move(step+1);
     wait(true);
-    try {await save({...form,defaults_revision:defaults?.revision,code:form.code.trim().toUpperCase()});}
+    try {await save({...form,tax_rate:taxRate,defaults_revision:defaults?.revision,code:form.code.trim().toUpperCase()});}
     catch(err){fail(err.message);wait(false);}
   }
   return <Modal title="Register business" subtitle={"Step "+(step+1)+" of "+steps.length+" · "+steps[step]} close={()=>!busy && close()}>
@@ -47,7 +48,10 @@ export function Registration({defaults,delegate,billing, close, save}) {
           {input("hotel_name","First hotel name","text",{readOnly:!!form.same})}
           <small>Register the company once. For more locations, choose Add branch on its business card.</small>
           <small>Billing currency {defaults?.currency} / Local time {defaults?.timezone}</small>
-          <small>Guest tax starts at 0%. Review it in hotel Settings → Hotels before posting charges.</small>
+          {input("tax_rate","Guest tax rate (%) (optional)","number",{
+            required:false,min:0,max:100,step:0.01,placeholder:"0",inputMode:"decimal","aria-describedby":"guest-tax-help"
+          })}
+          <small id="guest-tax-help">Leave blank for 0%. You can change this later in Settings → Hotels. Guest tax is separate from subscription fees.</small>
         </>}
         {step===1 && <>
           {input("name","Owner name")}
@@ -71,7 +75,7 @@ export function Registration({defaults,delegate,billing, close, save}) {
         </>}
         {step===review && <>
           <h3>{form.tenant_name} · {form.code.toUpperCase()}</h3>
-          <p>Guest tax starts at 0%. Review in hotel settings.</p>
+          <p>Guest tax rate · {taxRate}%</p>
           <p>Owner billing access · {{hidden:"Hidden",view:"View only",manager:"Billing manager"}[form.billing_level]}</p>
           {form.billing_level!=="hidden" && <label className="check-label"><input type="checkbox" required checked={!!form.confirm_billing} onChange={e=>set({...form,confirm_billing:e.target.checked})}/>I approve billing access for this hotel.</label>}
           <p>No subscription is assigned at registration.</p>

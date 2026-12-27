@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -144,7 +143,7 @@ func PostCheckIn(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 	if !claimed {
 		return nil, httpx.Conflict("Reservation changed. Refresh the booking register.")
 	}
-	return billing.PostArrival(c, x, t, h, u, id, arrival)
+	return billing.PostStayNight(c, x, t, h, u, id, arrival)
 }
 
 func PostCheckOut(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
@@ -172,8 +171,8 @@ func PostCheckOut(c context.Context, x pgx.Tx, s access.Scope, op string, b requ
 		(pay || b.S("expected_departure") != "") && b.S("expected_departure") != departure {
 		return nil, httpx.Conflict("The hotel date or stay changed. Reopen checkout before proceeding.")
 	}
-	if day < departure && (b.S("expected_departure") != departure || strings.TrimSpace(b.S("reason")) == "") {
-		return nil, httpx.Conflict("Early checkout requires review of the scheduled departure and a reason. Refresh reservations.")
+	if day < departure && b.S("expected_departure") != departure {
+		return nil, httpx.Conflict("Review the scheduled departure before early checkout. Refresh reservations.")
 	}
 	after := map[string]any{"reservation_id": b.S("id"), "scheduled_departure": departure, "checkout_date": day, "early": day < departure}
 	if pay {
