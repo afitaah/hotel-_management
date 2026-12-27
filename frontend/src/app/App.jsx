@@ -30,6 +30,8 @@ const defaultHotel = tenant => tenant.hotels.find(h => h.code === "MAIN") || ten
 export function App() {
   const [session, setSession] = useState(() => loadSession());
   const [work, setWork] = useState(null);
+  const listState = useRef(null);
+  const [exitState,setExitState] = useState("");
   const [scope, setScope] = useState(() => loadScope());
   const [context, setContext] = useState(null);
   const [page, setPage] = useState(() => {
@@ -66,6 +68,8 @@ export function App() {
 
   const resetClient = useCallback(() => {
     sessionRef.current = null;
+    listState.current=null;
+    setExitState("");
     clearSession();
     clearScope();
     setSession(null);
@@ -84,23 +88,12 @@ export function App() {
 
   const login = (s) => {
     setError("");
-    sessionRef.current = saveSession(s);
+    sessionRef.current = saveSession({...s, workspaceChannel: s.platform ? crypto.randomUUID?.() : undefined});
     setSession(sessionRef.current);
   };
 
   const logout = useCallback(async () => {
     const current = sessionRef.current;
-    const currentScope = loadScope();
-    try {
-      if (current?.token && currentScope?.managementToken) {
-        await request(
-          "platform/exit-workspace",
-          current,
-          null,
-          { management_token: currentScope.managementToken },
-        );
-      }
-    } catch {}
     try {
       if (current?.token) await request("logout", current, null, {});
     } catch {}
@@ -288,25 +281,59 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [mobile]);
 
-  const managementReads = useRef(new Set());
+  const channel = useRef(null);
+  const activeScope = useRef(scope);
+  activeScope.current = scope;
+  const leaveHotel = useCallback((token,message="")=>{
+    if(!token || activeScope.current?.managementToken!==token)return;
+    activeScope.current=null;
+    clearScope();
+    setScope(null);
+    setContext(null);
+    setModal(null);
+    setExitState("");
+    setPlatformView(true);
+    setSwitching(false);
+    setMobile(false);
+    setPage("/dashboard");
+    setError(message);
+  },[]);
+  useEffect(()=>{
+    if(!session?.platform || !session.workspaceChannel || !window.BroadcastChannel)return;
+    const bus=new BroadcastChannel("hotel-access-"+session.workspaceChannel);
+    channel.current=bus;
+    bus.onmessage=()=>leaveHotel(activeScope.current?.managementToken,"Hotel access changed in another tab. Open the hotel again to continue.");
+    return ()=>{bus.close();channel.current=null;};
+  },[session,leaveHotel]);
+  useEffect(()=>{
+    if(!scope?.managementToken)return;
+    const expires=Date.parse(scope.expiresAt);
+    const expire=()=>leaveHotel(scope.managementToken,"Hotel access expired. Open the hotel again to continue.");
+    const timer=setTimeout(expire,Math.max(0,expires-Date.now()));
+    const check=()=>{if(Date.now()>=expires)expire();};
+    window.addEventListener("focus",check);
+    return ()=>{clearTimeout(timer);window.removeEventListener("focus",check);};
+  },[scope,leaveHotel]);
   const api = useCallback(
     async (op, b) => {
       const pending = request("hms/" + op, session, scope, b);
-      if (scope?.managementToken && b === undefined) managementReads.current.add(pending);
+
       try {
         const result = await pending;
+        if(scope?.managementToken && activeScope.current?.managementToken!==scope.managementToken)
+          throw new Error("Hotel access changed.");
         if (op === "owner-dispute") setContextVersion(v => v + 1);
         return result;
       } catch (error) {
-        if (error.status === 403 && op !== "context") {
+        if (scope?.managementToken && error.status===403 && op==="context") {
+          leaveHotel(scope.managementToken,"Hotel access ended. Open an authorized hotel to continue.");
+        } else if (error.status === 403 && op !== "context") {
           setContextVersion((version) => version + 1);
         }
         throw error;
-      } finally {
-        managementReads.current.delete(pending);
       }
     },
-    [session, scope],
+    [session, scope, leaveHotel],
   );
   const platformApi = useCallback(
     (op, b) => request("platform/" + op, session, null, b),
@@ -365,7 +392,7 @@ export function App() {
       })
       .catch((e) => {
         if (!alive) return;
-        if (e?.name === "AuthError") return;
+        if (e?.name === "AuthError" || (scope?.managementToken && e.status===403)) return;
         setContext(null);
         setSwitching(false);
         setError(e.message);
@@ -451,9 +478,8 @@ export function App() {
     });
   };
 
-  if (!session) return <Login onLogin={login} notice={error} />;
 
-  const managementMode = !!(scope?.managementToken && session.platform);
+  const managementMode = !!(scope?.managementToken && session?.platform);
   const tenant = work?.tenants.find((t) => t.id === scope?.tenant);
   const businessName =
     scope?.businessName || tenant?.name || context?.info?.tenant || "";
@@ -475,43 +501,50 @@ export function App() {
     setPage(normalizePath(p));
     setMobile(false);
   };
-  const openPlatform = async () => {
-    if (!session.platform) return;
-    if (scope?.managementToken) {
-      try {
-        // Allow reads already issued by this workspace to finish before revoking its token.
-        await Promise.race([Promise.allSettled([...managementReads.current]),
-          new Promise(resolve => setTimeout(resolve, 2000))]);
-        await platformApi("exit-workspace", {
-          management_token: scope.managementToken,
-        });
-      } catch (err) {
-        if (err.status !== 403) {
-          setError("Unable to end management access. Check the connection and retry Exit hotel.");
-          return;
-        }
-      }
-      const cleared = null;
-      saveScope(cleared);
-      setScope(cleared);
-      setContext(null);
-      setModal(null);
+  async function openPlatform() {
+    if (!session?.platform || exitState==="ending") return;
+    if (!scope?.managementToken) {
+      setPlatformView(true);setMobile(false);setPage("/dashboard");return;
     }
-    setPlatformView(true);
-    setMobile(false);
-    setPage("/dashboard");
-  };
+    setExitState("ending");
+    setModal(null);
+    setContext(null);
+    try {
+      await platformApi("exit-workspace",{management_token:scope.managementToken});
+      leaveHotel(scope.managementToken);
+    } catch (e) {
+      if (activeScope.current?.managementToken!==scope.managementToken) return;
+      if(e.status===403) leaveHotel(scope.managementToken);
+      else if(e.status!==401) setExitState("failed");
+    }
+  }
+  const exitRef=useRef(null);
+  exitRef.current=openPlatform;
+  useEffect(()=>{
+    if(session?.platform && platformView && scope?.managementToken && !exitState) exitRef.current();
+  },[platformView,scope,session,exitState]);
+
+  if (!session) return <Login onLogin={login} notice={error} />;
+  if (exitState) return <main className="panel hotel-exit" role="status">
+    {exitState==="ending" ? <h2>Closing hotel...</h2> : <>
+      <h2>Exit could not be confirmed</h2>
+      <p>Hotel data is hidden. Reconnect and retry.</p>
+      <Button onClick={openPlatform}>Retry exit</Button>
+      <Button kind="secondary" onClick={logout}>Sign out</Button>
+    </>}
+  </main>;
   const openHotelWorkspace = () => {
     setPlatformView(false);
     setMobile(false);
     if (!page || isPlatformPath(page)) setPage("/dashboard");
   };
-  const enterManageBusiness = async ({ tenant_id, hotel_id, reason, destination }) => {
+  const enterManageBusiness = async ({ tenant_id, hotel_id, destination, settingsTab }) => {
     const result = await platformApi("enter-workspace", {
       tenant_id,
       hotel_id,
-      reason,
     });
+    if(sessionRef.current!==session)return;
+    channel.current?.postMessage("changed");
     const next = {
       tenant: result.tenant_id,
       hotel: result.hotel_id,
@@ -519,7 +552,7 @@ export function App() {
       mode: "platform_management",
       businessName: result.tenant_name,
       hotelName: result.hotel_name,
-      reason: result.reason,
+      settingsTab,
       expiresAt: result.expires_at,
     };
     setModal(null);
@@ -529,7 +562,7 @@ export function App() {
     saveScope(next);
     setScope(next);
     setPlatformView(false);
-    setPage(destination==="Initial setup" ? "/rooms" : destination==="Staff management" || destination==="Reactivate hotel" ? "/settings" : "/dashboard");
+    setPage(destination);
     setMobile(false);
     setToast(`Managing ${result.tenant_name} · ${result.hotel_name}`);
     setVersion((v) => v + 1);
@@ -582,16 +615,10 @@ export function App() {
         {!platformView && businessName && (
           <div className="workspace-business">{businessName}</div>
         )}
-        {managementMode && !platformView && (
-          <div className="notice" style={{ margin: "8px 12px" }}>
-            Administrator Management Mode
-            {scope?.reason ? ` · ${scope.reason}` : ""}
-          </div>
-        )}
         <div className="nav-label">WORKSPACE</div>
         <nav>
           {platformView ? (
-            <button className="nav-item selected" type="button" onClick={()=>{resetPlatform(n=>n+1);setMobile(false);}}>
+            <button className="nav-item selected" type="button" onClick={()=>{listState.current=null;resetPlatform(n=>n+1);setMobile(false);}}>
               <Icon name="hotel" /> Hotel Businesses
             </button>
           ) : (
@@ -658,7 +685,7 @@ export function App() {
             )}
         </nav>
         <div className="side-bottom">
-          {session.platform && (managementMode || !platformView) && (
+          {session.platform && !managementMode && !platformView && (
             <button
               type="button"
               className="nav-item"
@@ -792,7 +819,7 @@ export function App() {
             </div>
           )}
           {platformView ? (
-            <Platform key={platformHome} onSection={setPlatformSection}
+            <Platform listState={listState} key={platformHome} onSection={setPlatformSection}
               api={platformApi}
               version={version}
               open={open}
@@ -827,7 +854,7 @@ export function App() {
               </p>
             </div>
           ) : (
-            <Workspace
+            <Workspace initialTab={scope.settingsTab}
               key={scope.tenant + ":" + scope.hotel}
               dismissForm={() => setModal(null)}
               {...{

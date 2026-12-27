@@ -3,7 +3,11 @@ package auth
 // SQL statements for this domain. Parameters are bound through pgx.
 const sqlIdentitySelect = `SELECT u.id::text,u.name,u.platform_admin,u.must_change_password FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND s.last_seen_at>now()-interval '30 minutes' AND s.created_at>now()-interval '8 hours' AND u.active`
 
-const sqlIdentityTouch = `UPDATE sessions SET last_seen_at=now() WHERE token_hash=$1 AND expires_at>now() AND last_seen_at>now()-interval '30 minutes' AND created_at>now()-interval '8 hours'`
+const sqlIdentityTouch = `UPDATE sessions SET last_seen_at=now(),
+ managed_tenant=CASE WHEN management_until>now() THEN managed_tenant END,
+ managed_hotel=CASE WHEN management_until>now() THEN managed_hotel END,
+ management_hash=CASE WHEN management_until>now() THEN management_hash END,
+ management_until=CASE WHEN management_until>now() THEN management_until END WHERE token_hash=$1 AND expires_at>now() AND last_seen_at>now()-interval '30 minutes' AND created_at>now()-interval '8 hours'`
 
 const sqlLoginSelect = `SELECT id::text,name,platform_admin,mfa_enabled,must_change_password
 FROM users WHERE email=$1 AND active AND password_hash=crypt($2,password_hash)
@@ -57,11 +61,8 @@ const sqlRevokeCredentialAccess = `WITH revoked_sessions AS (
   DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2
 ), revoked_challenges AS (
   DELETE FROM mfa_challenges WHERE user_id=$1
-), revoked_codes AS (
-  DELETE FROM password_resets WHERE user_id=$1 AND used_at IS NULL
 )
-UPDATE management_sessions SET revoked_at=clock_timestamp()
-WHERE user_id=$1 AND login_session_hash<>$2 AND revoked_at IS NULL AND expires_at>clock_timestamp()`
+DELETE FROM password_resets WHERE user_id=$1 AND used_at IS NULL`
 
 const sqlPasswordResetDiscard = `DELETE FROM password_resets WHERE token_hash=$1 AND used_at IS NULL`
 

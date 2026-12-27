@@ -23,15 +23,15 @@ type PermScope struct {
 }
 
 type Scope struct {
-	User                Identity
-	Tenant, Hotel       string
-	HotelActive         bool
-	Perm                map[string]bool
-	ScopeByPerm         map[string]*PermScope
-	Mode                string
-	ManagementSessionID string
-	ManagementCaps      map[string]bool
-	LanguageHeader      string
+	User          Identity
+	Tenant, Hotel string
+	HotelActive   bool
+	Perm          map[string]bool
+	ScopeByPerm   map[string]*PermScope
+	Mode          string
+
+	ManagementCaps map[string]bool
+	LanguageHeader string
 }
 
 func Resolve(ctx context.Context, tx pgx.Tx, u Identity, t, h string) (Scope, error) {

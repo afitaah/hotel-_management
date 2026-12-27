@@ -53,6 +53,7 @@ const routes = {
 };
 
 export function Workspace({
+  initialTab,
   api,
   version,
   open,
@@ -136,7 +137,7 @@ export function Workspace({
       {error && <div className="error">{error}</div>}
       {loading && <div className="loading-line" aria-live="polite" />}
       {Screen ? (
-        <Screen
+        <Screen initialTab={initialTab}
           {...{
             data,
             list,

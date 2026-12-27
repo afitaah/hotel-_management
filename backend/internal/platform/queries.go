@@ -90,13 +90,15 @@ const sqlEnterTarget = `SELECT t.id::text,t.name,t.active,h.id::text,h.name,h.ac
 FROM tenants t JOIN hotels h ON h.tenant_id=t.id
 WHERE t.id=$1::uuid AND h.id=$2::uuid`
 
-const sqlManagementInsert = `INSERT INTO management_sessions(token_hash,user_id,login_session_hash,tenant_id,hotel_id,reason,expires_at)
-VALUES($1,$2::uuid,$3,$4::uuid,$5::uuid,$6,now()+interval '2 hours')
-RETURNING id::text, expires_at`
+const sqlManagementOpen = `UPDATE sessions
+SET management_hash=$1,managed_tenant=$4,managed_hotel=$5,
+ management_until=LEAST(now()+interval '2 hours',expires_at,created_at+interval '8 hours')
+WHERE user_id=$2 AND token_hash=$3 AND expires_at>clock_timestamp()
+ AND last_seen_at>clock_timestamp()-interval '30 minutes' AND created_at>clock_timestamp()-interval '8 hours'
+RETURNING management_until`
 
-const sqlManagementRevoke = `UPDATE management_sessions SET revoked_at=now()
-WHERE token_hash=$1 AND user_id=$2::uuid AND login_session_hash=$3 AND revoked_at IS NULL
-RETURNING id::text, tenant_id::text, hotel_id::text, reason`
+const sqlManagementRevoke = `UPDATE sessions SET management_hash=NULL,managed_tenant=NULL,
+ managed_hotel=NULL,management_until=NULL WHERE management_hash=$1 AND user_id=$2 AND token_hash=$3`
 
 const sqlHandleInsert = `INSERT INTO tenants(code,name,smoke_test,currency,timezone,country) VALUES($1,$2,$3,$4,$5,$6) RETURNING id::text`
 

@@ -186,9 +186,9 @@ func ResolveManagement(ctx context.Context, tx pgx.Tx, u Identity, managementTok
 	if loginSessionHash == "" {
 		return s, httpx.Problem{Code: 401, Message: "Sign in required."}
 	}
-	var sessionID, sessionTenant, sessionHotel string
+	var sessionTenant, sessionHotel string
 	e := tx.QueryRow(ctx, sqlManagementSelect, tokenHash(managementToken), u.ID, loginSessionHash).
-		Scan(&sessionID, &sessionTenant, &sessionHotel)
+		Scan(&sessionTenant, &sessionHotel)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return s, httpx.Problem{Code: 403, Message: "Management session is invalid, expired or revoked."}
 	}
@@ -230,7 +230,7 @@ func ResolveManagement(ctx context.Context, tx pgx.Tx, u Identity, managementTok
 	if len(perms) == 0 {
 		return s, httpx.Problem{Code: 403, Message: "No entitled and active modules are available for Manage Business in this workspace."}
 	}
-	s.ManagementSessionID = sessionID
+
 	s.ManagementCaps = caps
 	s.Perm = perms
 	s.ScopeByPerm = map[string]*PermScope{}

@@ -39,6 +39,8 @@ class Demo:
         self.fixture_password = f"Regression!{self.tag}"
 
     def call(self, path, token=None, scope=None, payload=None, *, expected=200, management=None, language=None):
+        if path == "platform/enter-workspace" and token == self.__dict__.get("platform"):
+            self.__dict__.pop("access_manager", None)
         headers = {"Content-Type": "application/json"}
         if token:
             headers["Authorization"] = "Bearer " + token
@@ -196,7 +198,7 @@ def check_monitoring_owner(demo):
     assert cfg["permissions"]["reservations.create"] and not cfg["permissions"].get("admin.manage")
     test = find_row(call("platform/overview",demo.platform)["businesses"],"id",created["id"])
     assert test["smoke_test"] and test["hotel_count"] == 1 and test["hotels"][0]["booking_staff"]
-    assert call("platform/activity?id="+created["id"],demo.platform)[0]["action"] == "tenant.create"
+    call("platform/activity?id="+created["id"],demo.platform,expected=404)
     call("hms/room-types",token,setup_scope,dict(name="Suite",capacity=2,rate="3500"))
     rt=call("hms/room-types",token,setup_scope)[0]["id"]
     call("hms/rooms",token,setup_scope,dict(numbers="101, 102",type_id=rt))
@@ -592,6 +594,10 @@ def check_user_grants(demo, assigner_token, sibling_member):
     call("hms/hotel", demo.platform, retirement_scope, retire_hotel, expected=409, management=retirement_session)
 
     primary_assignment = demo.assign(primary_owner, owner_role)
+    call("hms/hotel", demo.platform, retirement_scope, retire_hotel, expected=403, management=retirement_session)
+    retirement_session = call("platform/enter-workspace", demo.platform, payload={
+        "tenant_id": scope[0], "hotel_id": hotel,
+    })["management_token"]
     call("hms/hotel", demo.platform, retirement_scope, retire_hotel, management=retirement_session)
     call("platform/exit-workspace", demo.platform, payload={"management_token": retirement_session})
     call("hms/member", demo.owner, scope, {"id": primary_owner, "active": False}, expected=409)
@@ -620,9 +626,9 @@ def access(demo):
 def management(demo):
     call = demo.call
     owner, scope = demo.monitoring_workspace
-    opened = call("platform/enter-workspace", demo.platform, payload={
-        "tenant_id": scope[0], "hotel_id": scope[1], "reason": "Regression: business setup",
-    })
+    payload = {"tenant_id":scope[0], "hotel_id":scope[1]}
+    opened = call("platform/enter-workspace", demo.platform, payload=payload)
+    assert "reason" not in opened and "management_session" not in opened
     token = opened["management_token"]
 
     def managed(op, payload=None, *, expected=200):
@@ -679,9 +685,9 @@ def management(demo):
     managed_second("rooms", {"number": "801", "type_id": second_type, "floor": "8"})
     second_room = find_row(managed_second("rooms"), "number", "801")["id"]
     second_guest = managed_second("guests", {"phone": test_phone(), "name": "Inactive guest"})["id"]
-    managed("hotel", {"id": second["id"], "name": "Out-of-scope rename"}, expected=403)
-    assert all(row["id"] != second_guest for row in managed("guests"))
-    managed("guests", {"id": second_guest, "name": "Out-of-scope edit"}, expected=403)
+    managed("context",expected=403)
+    # A delayed exit from a previous tab must not clear the current hotel.
+    call("platform/exit-workspace", demo.platform, payload={"management_token":token})
     second_date = managed_second("context")["info"]["business_date"]
     second_end = (date.fromisoformat(second_date) + timedelta(days=1)).isoformat()
     managed_second("hotel", {"id": second["id"], "active": False})
@@ -701,17 +707,15 @@ def management(demo):
     managed_second("hotel", {"id": second["id"], "active": True})
     assert managed_second("context")["info"]["hotel_active"] is True
     call("platform/exit-workspace", demo.platform, payload={"management_token": second_token})
+    managed_second("context",expected=403)
+    token = call("platform/enter-workspace",demo.platform,payload=payload)["management_token"]
+    managed("hotel", {"id": second["id"], "name": "Out-of-scope rename"}, expected=403)
+    assert all(row["id"] != second_guest for row in managed("guests"))
+    managed("guests", {"id": second_guest, "name": "Out-of-scope edit"}, expected=403)
     audit_rows = managed("audit")
     assert audit_rows and all(row["hotel_id"] == scope[1] for row in audit_rows)
-    entered = find_row(audit_rows, "action", "management.enter")
-    assert entered["mode"] == "platform_management" and entered["result"] == "success"
-    assert entered["reason"] == "Regression: business setup"
-    assert entered["detail"]["management_session_id"] == opened["management_session"]
-    assert len(entered["request_id"]) == 32
-    audit_second_after_exit = call("hms/audit", owner, scope)
-    exited = next(event for event in audit_second_after_exit if event["action"] == "management.exit"
-                  and event["hotel_id"] == second["id"])
-    assert exited["detail"]["after"]["status"] == "closed" and len(exited["request_id"]) == 32
+    assert any(row["action"]=="mgmt:rooms" for row in audit_rows)
+    assert all(row["action"] not in ("management.enter","management.exit") for row in call("hms/audit",owner,scope))
     check_restricted_platform_audit(demo, scope)
 
     call("hms/room-types", owner, scope, {"name": "Still blocked", "rate": "1", "capacity": 1}, expected=403)
@@ -1395,6 +1399,7 @@ def laundry(demo):
     assert addis_service["id"] != original["id"] and addis_service["code"] == code
     assert [row["id"] for row in call(endpoint, member, scope)] == [original["id"]]
 
+    management = demo.access_manager = open_management(scope)
     retired = call(status_endpoint, platform, scope, {
         "id": original["id"], "version": changed["version"], "active": False,
     }, management=management)["after"]
@@ -1416,6 +1421,7 @@ def laundry(demo):
     other_management = open_management(other)
     call(endpoint, member, other, expected=403)
     call(endpoint, platform, other, management=other_management, expected=403)
+    management = demo.access_manager = open_management(scope)
     demo.manage_access("module", {**enabled, "enabled": False})
     call(endpoint, member, scope, expected=403)
     call(endpoint, platform, scope, management=management, expected=403)

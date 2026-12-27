@@ -17,7 +17,8 @@ CREATE ROLE :"app_role" LOGIN PASSWORD :'hms_app_password';
 CREATE TABLE tenants(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), code text UNIQUE NOT NULL CHECK(code ~ '^[A-Z0-9_-]+$'), name text NOT NULL, active boolean NOT NULL DEFAULT true, smoke_test boolean NOT NULL DEFAULT false, country text NOT NULL CHECK (country ~ '^[A-Z]{2}$'), currency char(3) NOT NULL, timezone text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX tenants_country_idx ON tenants(country,created_at);
 CREATE TABLE users(platform_country text CHECK (platform_country ~ '^[A-Z]{2}$'), id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE NOT NULL CHECK(email=lower(email)), name text NOT NULL, password_hash text NOT NULL, platform_admin boolean NOT NULL DEFAULT false, active boolean NOT NULL DEFAULT true, mfa_enabled boolean NOT NULL DEFAULT false, mfa_pin_hash text NOT NULL DEFAULT '', mfa_secret text NOT NULL DEFAULT '', must_change_password boolean NOT NULL DEFAULT false);
-CREATE TABLE sessions(token_hash text PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL, last_seen_at timestamptz NOT NULL DEFAULT now(), created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE sessions(managed_tenant uuid, managed_hotel uuid, management_hash text, management_until timestamptz,
+ CONSTRAINT managed_scope_complete CHECK (num_nonnulls(managed_tenant,managed_hotel,management_hash,management_until) IN (0,4)), token_hash text PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL, last_seen_at timestamptz NOT NULL DEFAULT now(), created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE password_resets(token_hash text PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL, used_at timestamptz);
 CREATE TABLE mfa_challenges(token_hash text PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL);
 CREATE INDEX sessions_expiry ON sessions(expires_at);
@@ -196,9 +197,6 @@ CREATE INDEX account_security_events_user_date ON account_security_events(user_i
 CREATE TABLE mail_outbox(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, to_email text NOT NULL, subject text NOT NULL, body text NOT NULL, kind text NOT NULL DEFAULT 'password_reset', created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT mail_outbox_reset_metadata_only CHECK (kind NOT IN ('password_reset', 'password_reset_delivered') OR body=''));
 CREATE INDEX mail_outbox_email ON mail_outbox(to_email, created_at DESC);
-CREATE TABLE management_sessions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), token_hash text UNIQUE NOT NULL, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, login_session_hash text NOT NULL, tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE, hotel_id uuid NOT NULL, reason text NOT NULL CHECK (length(trim(reason)) >= 3), created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, revoked_at timestamptz, FOREIGN KEY (tenant_id, hotel_id) REFERENCES hotels(tenant_id, id));
-CREATE INDEX management_sessions_user ON management_sessions(user_id, revoked_at, expires_at);
-CREATE INDEX management_sessions_tenant ON management_sessions(tenant_id, hotel_id);
 CREATE TABLE platform_capabilities (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   capability text NOT NULL CHECK (capability IN (
@@ -286,8 +284,8 @@ GRANT UPDATE (title) ON modules TO :"app_role";
 GRANT INSERT, DELETE ON module_dependencies TO :"app_role";
 GRANT INSERT, DELETE ON user_delegations TO :"app_role";
 GRANT UPDATE (id) ON user_delegations TO :"app_role";
-GRANT INSERT ON tenants,users,sessions,memberships,hotels,tenant_modules,tenant_menus,roles,role_permissions,assignments,user_permission_grants,room_types,rooms,guests,reservations,folios,folio_entries,housekeeping_tasks,night_audits,audit_logs,rate_calendar,rate_import_batches,rate_price_history,reservation_night_rates,password_resets,mfa_challenges,mail_outbox,management_sessions,platform_capabilities TO :"app_role";
-GRANT UPDATE ON tenants,users,sessions,memberships,hotels,tenant_modules,tenant_menus,roles,room_types,rooms,guests,reservations,folios,housekeeping_tasks,rate_calendar,rate_import_batches,password_resets,management_sessions,user_permission_grants TO :"app_role";
+GRANT INSERT ON tenants,users,sessions,memberships,hotels,tenant_modules,tenant_menus,roles,role_permissions,assignments,user_permission_grants,room_types,rooms,guests,reservations,folios,folio_entries,housekeeping_tasks,night_audits,audit_logs,rate_calendar,rate_import_batches,rate_price_history,reservation_night_rates,password_resets,mfa_challenges,mail_outbox,platform_capabilities TO :"app_role";
+GRANT UPDATE ON tenants,users,sessions,memberships,hotels,tenant_modules,tenant_menus,roles,room_types,rooms,guests,reservations,folios,housekeeping_tasks,rate_calendar,rate_import_batches,password_resets,user_permission_grants TO :"app_role";
 GRANT INSERT ON laundry_services TO :"app_role";
 GRANT UPDATE (name,unit,price,active,version) ON laundry_services TO :"app_role";
 GRANT DELETE ON sessions,role_permissions,assignments,password_resets,mfa_challenges,platform_capabilities TO :"app_role";

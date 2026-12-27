@@ -32,7 +32,7 @@ func overview(ctx context.Context, tx pgx.Tx, user string, deployment config.Dep
 		"subscriptions": ready && caps[access.CapSubscriptionsManage],
 		"invoices":      ready && caps[subscriptions.ViewInvoices],
 		"enter":         caps[access.CapTenantWorkspaceEnter] && (caps[access.CapTenantConfigManage] || caps[access.CapTenantOperationsManage] || caps[access.CapAccessDelegate] || caps[access.CapAuditView]),
-		"delegate":      caps[access.CapAccessDelegate], "audit": caps[access.CapAuditView]}, nil
+		"configure":     caps[access.CapTenantConfigManage], "operate": caps[access.CapTenantOperationsManage], "delegate": caps[access.CapAccessDelegate], "audit": caps[access.CapAuditView]}, nil
 }
 
 func tenantSummaries(ctx context.Context, tx pgx.Tx, country string, excludeTests bool, query string, params ...any) ([]json.RawMessage, error) {

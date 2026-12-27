@@ -28,6 +28,7 @@ export function settingsTabs(has) {
 }
 
 export function Settings({
+  initialTab,
   config,
   open,
   action,
@@ -42,7 +43,7 @@ export function Settings({
 }) {
   const tabs = settingsTabs(has);
   const [dirty,setDirty]=useState(false);
-  const [selectedTab, setTab] = useState("");
+  const [selectedTab, setTab] = useState(initialTab || "");
   const tab = tabs.includes(selectedTab) ? selectedTab : tabs[0];
   const d = config || {};
   const roles = d.roles || [],

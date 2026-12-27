@@ -11,14 +11,14 @@ func tokenHash(t string) string {
 }
 
 const sqlManagementSelect = `
-SELECT id::text, tenant_id::text, hotel_id::text
-FROM management_sessions
-WHERE token_hash=$1
-  AND user_id=$2::uuid
-  AND EXISTS (SELECT 1 FROM users u JOIN tenants t ON t.id=management_sessions.tenant_id WHERE u.id=$2 AND (u.platform_country IS NULL OR u.platform_country=t.country))
-  AND login_session_hash=$3
-  AND revoked_at IS NULL
-  AND expires_at > now()`
+SELECT managed_tenant::text, managed_hotel::text FROM sessions s
+WHERE management_hash=$1 AND user_id=$2::uuid AND token_hash=$3
+ AND management_until>clock_timestamp() AND expires_at>clock_timestamp()
+ AND last_seen_at>clock_timestamp()-interval '30 minutes'
+ AND created_at>clock_timestamp()-interval '8 hours'
+ AND EXISTS (SELECT FROM users u JOIN tenants t ON t.id=s.managed_tenant
+   WHERE u.id=s.user_id AND u.active AND u.platform_admin AND (u.platform_country IS NULL OR u.platform_country=t.country))
+ FOR SHARE OF s`
 
 // Inactive hotels remain enterable in management mode so the last property can be reactivated.
 const sqlManagementTargetOK = `

@@ -76,10 +76,6 @@ func (a *Server) tenant(w http.ResponseWriter, r *http.Request) {
 			event.Action = "mgmt:" + op
 		}
 		event.Detail = auditDetail(event.Hotel, s.Mode, op, b, v)
-		if s.ManagementSessionID != "" {
-			event.Detail["management_session_id"] = s.ManagementSessionID
-		}
-		event.Reason = auditReason(op, b, v)
 		e = audit.Write(ctx, tx, event)
 	}
 	if e == nil {

@@ -58,6 +58,14 @@ Use **Continue setup → Initial setup → Enter hotel** to configure rooms and 
 
 For existing databases, back up and verify the target first. Run `psql -X -1 -v ON_ERROR_STOP=1 -v site=public -f db/32-branch-services.sql` against the intended Ethiopia database. Use the correct schema name for other deployments. Sites awaiting migration retain company-wide controls. Fresh installs include the column.
 
+### Direct hotel access
+
+Choose a branch in Hotel businesses. Continue setup opens rooms, Assign booking access opens Team, and Manage hotel opens the overview. Exit hotel returns to the business list. Access is limited to one branch per login for up to two hours, subject to the earlier login expiry. A new branch replaces the previous grant. Ordinary visits do not generate audit events. Business changes and denied operations retain their existing audit paths.
+
+For an existing installation, verify a restorable backup. Run each migration with psql using `-X -1 -v ON_ERROR_STOP=1`. Run `db/36-login-hotel-access.sql` once per application schema with `-v site=public` or the actual schema. Apply `db/36-control-access.sql` once if the control portal is installed. Roll out the new APIs and frontend to every instance before removing old access tables. Confirm direct entry, a context read and exit with each portal. Users with an old workspace may need to reopen it.
+
+Only after approval, count the rows of `management_sessions` and the successful `platform_management` events with action `management.enter` or `management.exit` in each schema. Use `db/37-remove-visit-history.sql` with the exact site and the counts supplied via `-v expected_sessions=N -v expected_visits=M`. It aborts on a mismatch. Verify business changes remain. Do not roll back to an older API after cleanup without restoring the compatible database and invalidating stale sessions. Fresh schemas already use the login row and skip these migrations.
+
 ### Room type codes
 
 Before deploying the API to an existing site, verify a backup and apply `psql -X -1 -v ON_ERROR_STOP=1 -v site=public -f db/34-room-type-codes.sql` once as the schema owner against the intended database. Replace `public` with the exact schema for each site, such as `site_et` or `site_so` on Railway. Fresh installations already include the column.

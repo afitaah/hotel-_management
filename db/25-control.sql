@@ -88,7 +88,6 @@ BEGIN
    IF remaining=0 THEN RAISE EXCEPTION 'Last active administrator' USING ERRCODE='P0002'; END IF;
    EXECUTE format('DELETE FROM %I.sessions WHERE user_id=$1',site) USING uid;
    EXECUTE format('DELETE FROM %I.mfa_challenges WHERE user_id=$1',site) USING uid;
-   EXECUTE format('UPDATE %I.management_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',site) USING uid;
  END IF;
  RETURN mail;
 END $$;

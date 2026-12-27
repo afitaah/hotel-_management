@@ -7,7 +7,7 @@ import {Subscriptions} from "./Subscriptions";
 import {InvoiceBook} from "./InvoiceBook";
 import {Registration} from "./Registration";
 import {AddBranch} from "./AddBranch";
-import {Activity,BusinessServices,HotelAccess,needsSetup} from "./HotelAccess";
+import {BusinessServices,hotelAction,needsSetup} from "./HotelAccess";
 import "./platform.css";
 
 export function platformSummary(rows) {
@@ -17,14 +17,14 @@ export function platformSummary(rows) {
   return {real,hotels,users:active.reduce((n,r)=>n+r.user_count,0),pending:hotels.filter(needsSetup).length};
 }
 
-export function Platform({api,version,open,ask,onManageBusiness,refresh,onSection}) {
+export function Platform({api,version,open,ask,onManageBusiness,refresh,onSection,listState}) {
   const {data,loading,error}=useData(api,["overview"],version);
   const info=data.overview || {};
   const rows=info.businesses || [];
   const {real,hotels,users,pending}=platformSummary(rows);
-  const [view,setView]=useState("Businesses");
-  const [query,search]=useState("");
-  const [filter,choose]=useState("All");
+  const [view,setView]=useState(listState.current?.view || "Businesses");
+  const [query,search]=useState(listState.current?.query || "");
+  const [filter,choose]=useState(listState.current?.filter || "All");
   const [register,show]=useState(false);
   const [branchFor,setBranchFor]=useState(null);
   const [entry,enter]=useState(null);
@@ -40,6 +40,14 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh,onSectio
   const visible=(developer?rows.filter(b=>b.smoke_test):real).filter(b=>
     (filter==="All" || (filter==="Setup needed"?b.active && b.hotels.some(needsSetup):filter==="Active"?b.active:!b.active))
     && (matches(b.name,b.code,b.owners) || b.hotels.some(h=>matches(h.name,h.code,h.owners))));
+  async function visit(b,h,action){
+    if(entry)return;
+    fail("");enter(h.id);
+    listState.current={query,filter,view};
+    try {
+      await onManageBusiness({tenant_id:b.id,hotel_id:h.id,destination:action[1],settingsTab:action[2]});
+    } catch(e){fail(e.message);enter(null);}
+  }
   function navigate(next){
     setView(next);choose("All");search("");select({});fail("");mark("");
   }
@@ -87,13 +95,13 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh,onSectio
       const tab=selected.id===b.id?selected.tab:"";
       const toggle=name=>select({id:b.id,tab:tab===name?"":name});
       return <Panel key={b.id} title={b.name}
-        subtitle={[b.code,b.currency,b.hotel_count+" active hotels",b.owners && "Company owner · "+b.owners].filter(Boolean).join(" · ")}
+        subtitle={[b.code,b.currency,b.hotel_count+(b.hotel_count===1?" active hotel":" active hotels"),b.owners && "Company owner · "+b.owners].filter(Boolean).join(" · ")}
         action={<div className="row-actions">
           <Pill value={b.active?"ACTIVE":"SUSPENDED"}/>
           {info.manage && b.active && !developer && <Button kind="secondary" icon="plus" onClick={()=>setBranchFor(b)}>Add branch</Button>}
         </div>}>
         {b.hotels.filter(h=>(filter!=="Setup needed" || needsSetup(h)) &&
-          (matches(b.name,b.code,b.owners) || matches(h.name,h.code,h.owners))).map(h=><div className="platform-line" key={h.id}>
+          (matches(b.name,b.code,b.owners) || matches(h.name,h.code,h.owners))).map(h=>{const action=hotelAction(info,h);return <div className="platform-line hotel-branch" key={h.id}>
           <div><b>{h.name}</b>
             {created.hotel===h.id && <div role="status" className="notice">Branch added. Set up rooms and staff next.
               {info.subscriptions && <button className="text-btn" onClick={()=>{navigate("Subscriptions");search(b.code);}}>Review subscriptions</button>}
@@ -111,17 +119,15 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh,onSectio
               <small>Before taking bookings, confirm services, rates, hotel date, taxes and staff access. This checklist does not change availability.</small>
             </details>}
           </div>
-          {info.enter && b.active && <Button kind={needsSetup(h)?"primary":"secondary"} onClick={()=>enter({business:b,hotel:h})}>
-            {!h.active?"Review inactive hotel":needsSetup(h)?"Continue setup":"Manage"}
-          </Button>}
-        </div>)}
+          {b.active && (action ?
+            <Button disabled={!!entry} onClick={()=>visit(b,h,action)}>{entry===h.id?"Opening...":action[0]}</Button>
+            : <small>Hotel access unavailable</small>)}
+        </div>})}
         <div className="platform-actions">
           <button className="text-btn" aria-expanded={tab==="services"} onClick={()=>toggle("services")}>Business services</button>
-          {info.audit && <button className="text-btn" aria-expanded={tab==="activity"} onClick={()=>toggle("activity")}>Activity history</button>}
           {info.manage && <button className="text-btn" aria-expanded={tab==="status"} onClick={()=>toggle("status")}>Business status</button>}
         </div>
         {tab==="services" && <BusinessServices {...{api,version,ask,save}} business={b}/>}
-        {tab==="activity" && <Activity {...{api,version}} business={b}/>}
         {tab==="status" && info.manage && <div className="platform-section">
           <p>Changing status affects all hotels and users in {b.name}.</p>
           <Button kind="secondary" onClick={()=>status(b)}>{b.active?"Suspend business":"Activate business"}</Button>
@@ -132,7 +138,6 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh,onSectio
       <p>Smoke tests use temporary businesses to verify workflows. They are excluded from operating totals.</p>
       <Button kind="secondary" onClick={()=>navigate("Developer tools")}>View test businesses</Button>
     </details>}
-    {entry && <HotelAccess {...entry} close={()=>enter(null)} enter={onManageBusiness}/>}
     {branchFor && <AddBranch business={branchFor} close={()=>setBranchFor(null)} save={async form=>{
       const result=await save("branches",{...form,tenant_id:branchFor.id});
       setBranchFor(null);navigate("Businesses");search(branchFor.code);mark({hotel:result.hotel_id});

@@ -1,48 +1,17 @@
 import React, {useState} from "react";
-import {Button,Modal,Table} from "../../shared/ui";
-import {useData} from "../../shared/useData";
+import {Button} from "../../shared/ui";
+
 
 export const needsSetup = hotel => hotel.active && (!hotel.rooms || !hotel.types || !hotel.booking_staff);
 
-export function HotelAccess({business,hotel,close,enter}) {
-  const [reason,choose]=useState("");
-  const [notes,write]=useState("");
-  const [busy,wait]=useState(false);
-  const [error,fail]=useState("");
-  const purpose=reason==="Other"?notes.trim():[reason,notes.trim()].filter(Boolean).join(" - ");
-  async function submit(e) {
-    e.preventDefault();
-    if(!reason || purpose.length<3 || busy)return;
-    wait(true);
-    try {await enter({tenant_id:business.id,hotel_id:hotel.id,reason:purpose,destination:reason});}
-    catch(err){fail(err.message);wait(false);}
-  }
-  return <Modal title={hotel.name} subtitle={business.name+" · "+hotel.code} close={()=>!busy && close()}>
-    <form className="modal-form" onSubmit={submit}>
-      <div className="modal-body platform-form">
-        {!hotel.active && <p className="notice">This hotel is inactive. Only reactivation is available.</p>}
-        <h3>Why are you entering this hotel?</h3>
-        <div className="platform-options">{(hotel.active?["Initial setup","Staff management","Configuration","Customer support","Troubleshooting","Other"]:["Reactivate hotel"]).map(r=>
-          <button key={r} type="button" onClick={()=>choose(r)} aria-pressed={reason===r}>{r}</button>)}</div>
-        <label className="field">{reason==="Other"?"Reason":"Notes (optional)"}
-          <input value={notes} maxLength={300} onChange={e=>write(e.target.value)} /></label>
-        <p>You stay signed in as yourself. This visit and its reason are recorded. Access expires in two hours.</p>
-        {error && <div role="alert" className="error">{error}</div>}
-      </div>
-      <div className="modal-footer"><Button kind="secondary" disabled={busy} onClick={close}>Cancel</Button>
-        <Button type="submit" disabled={busy || !reason || purpose.length<3}>{busy?"Entering...":"Enter hotel"}</Button></div>
-    </form>
-  </Modal>;
-}
-
-export function Activity({api,business,version}) {
-  const path="activity?id="+business.id;
-  const {data,error,loading}=useData(api,[path],version);
-  return <div className="platform-section">
-    <h3>Recent platform activity</h3><p>Latest 100 records for {business.name}</p>
-    {error?<div className="error">{error}</div>:<Table compact loading={loading} rows={data[path] || []}
-      columns={[["When",r=>new Date(r.created_at).toLocaleString()],["Administrator","actor"],["Action","action"],["Target","target"],["Reason","reason"],["Result","result"]]} />}
-  </div>;
+export function hotelAction(info, hotel) {
+  if (!info.enter) return null;
+  if (!hotel.active) return info.configure ? ["Review branch", "/settings", "Hotels"] : null;
+  if (info.configure && (!hotel.types || !hotel.rooms)) return ["Continue setup","/rooms"];
+  if (info.delegate && (!hotel.booking_staff || !(info.configure || info.operate)))
+    return [hotel.booking_staff ? "Open team" : "Assign booking access", "/settings", "Team"];
+  if (info.configure || info.operate) return ["Manage hotel","/dashboard"];
+  return info.audit ? ["View audit log","/audit"] : null;
 }
 
 export function BusinessServices({api,business,version,ask,save}) {
@@ -86,7 +55,7 @@ export function ManagementBar({scope,exit,go,context}) {
   const can=path=>routes.some(m=>m.route===path);
   return <div className="management-bar">
     <div><b>{scope.businessName} / {scope.hotelName}</b>
-      <small>{scope.reason} · {minutes>0?minutes+" min remaining":"Session expired"}</small></div>
+      <small>Platform administrator · {minutes>0?minutes+" min remaining":"Session expired"}</small></div>
     {can("/rooms") && <button className="text-btn" onClick={()=>go("/rooms")}>Rooms & rates</button>}
     {can("/settings") && <button className="text-btn" onClick={()=>go("/settings")}>Team & settings</button>}
     <Button kind="secondary" onClick={exit}>Exit hotel</Button>

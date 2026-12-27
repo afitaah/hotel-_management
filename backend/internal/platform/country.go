@@ -16,7 +16,7 @@ func checkCountry(ctx context.Context, tx pgx.Tx, action string, b request.Input
 	}
 	var id string
 	switch action {
-	case "GET:activity", "POST:business-detail", "POST:status":
+	case "POST:business-detail", "POST:status":
 		id = b.S("id")
 	case "POST:enter-workspace", "POST:entitle-module", "POST:branches":
 		id = b.S("tenant_id")

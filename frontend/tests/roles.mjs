@@ -362,11 +362,6 @@ try {
           await button("Business services").click();
           await page.getByText("Laundry",{exact:true}).first().waitFor();
           await button("Continue setup").click();
-          assert(await button("Enter hotel").isDisabled());
-          await button("Other").click();
-          assert(await button("Enter hotel").isDisabled());
-          await button("Initial setup").click();
-          await button("Enter hotel").click();
           await button("Exit hotel").waitFor();
           await button("Room type").click();
           await fill("Type name","First suite");
@@ -405,12 +400,17 @@ try {
             await submit();
           }
           await page.getByRole("heading",{name:"005",exact:true}).waitFor();
+          const beforeExit = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("haven-session")).platform);
+          assert(beforeExit);
+          await page.route("**/api/platform/exit-workspace",route=>route.abort(),{times:1});
           await button("Exit hotel").click();
-          await page.getByLabel("Search businesses").fill("BROWSER01");
+          await button("Retry exit").waitFor();
+          assert.equal(await button("Room type").count(),0);
+          await button("Retry exit").click();
+          await page.getByLabel("Search businesses").waitFor();
+          assert.equal(await page.getByLabel("Search businesses").inputValue(),"BROWSER01");
           await page.locator(".setup-needed").filter({hasText:"Assign booking access"}).waitFor();
-          await button("Activity history").click();
-          await page.getByText("management.enter",{exact:true}).waitFor();
-          await page.getByText("management.exit",{exact:true}).waitFor();
+          assert.equal(await button("Activity history").count(),0);
           await button("Add branch").click();
           await fill("Branch name","Browser East");
           await fill("Branch code","main");
@@ -420,7 +420,7 @@ try {
           await page.getByText("Browser East",{exact:true}).waitFor();
           await page.getByText(/Branch added/).waitFor();
           await page.setViewportSize({width:1366,height:800});
-          console.log("PASS platform services, guided registration, hotel selection, reason, exit and history");
+          console.log("PASS platform services, guided registration, hotel selection, direct entry and exit");
         }
         if (screen === "/rates" && role === "owner") {
           await button("Import CSV").click();

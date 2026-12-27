@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HotelHub | Simplified hotel access</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f7f6;color:#15343b;font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header,nav,.row,.bar,.identity,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row,.bar{justify-content:space-between}
+header{background:#112e36;padding:15px max(5vw,calc((100vw - 960px)/2));color:#fff}
+header b{font-size:21px;letter-spacing:-.6px}
+header small{color:#b4d9cf}button,input{font:inherit;border:1px solid #cfdfdc;border-radius:10px;padding:11px 16px;background:white;color:#155c54}
+button{cursor:pointer;font-size:14px;font-weight:620}
+button:hover{box-shadow:0 2px 7px #1233}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #52ad9c;outline-offset:2px}
+nav button,.text{border:0;background:transparent}nav button{color:#ccddd8}nav [aria-pressed=true]{background:#2a5054;color:white}
+main{max-width:1000px;margin:34px auto;padding:0 20px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,4vw,33px);letter-spacing:-1.1px}h2{font-size:20px}h3{font-size:16px}
+p,small{color:#516b72}small{font-size:13px}article{margin:20px 0;border:1px solid #d6e4e0;background:white;border-radius:18px;box-shadow:0 5px 20px #112e3606;overflow:hidden}
+article>div,article>section{padding:20px 23px}article>*+*{border-top:1px solid #e0ebe8}
+.identity{flex-wrap:nowrap;min-width:0}
+.icon{display:grid;place-items:center;background:#e4f2ed;border-radius:13px;width:45px;height:45px;color:#106c60;flex-shrink:0}
+svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+header .icon{background:#bbdfce;color:#14343b;width:36px;height:36px;border-radius:10px}
+.label{color:#116e62;text-transform:uppercase;font-size:11px;font-weight:750;letter-spacing:1.8px;margin-bottom:5px}
+.badge{display:inline-block;color:#176749;background:#e3f5eb;border-radius:20px;padding:4px 11px;font-size:13px;font-weight:600}
+.warn{color:#854609;background:#fff2d9}
+.primary{background:#106d62;color:white;border-color:#106d62}
+.branch{padding-block:22px}.branch button{min-width:154px}.branch h3{margin-bottom:3px}
+.tools{background:#f8fbfa;padding:10px 12px}
+.bar{background:#dff1eb;padding:15px 20px;border-radius:14px;margin-bottom:24px}
+.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.actions button{text-align:left;padding:17px}.actions small{display:block;font-weight:400;margin-top:4px}
+.actions button[aria-pressed=true],.samples [aria-pressed=true]{color:#105d53;background:#e4f4ee;border-color:#7ab7aa}
+.samples{padding:17px 0;border-top:1px solid #cbdeda;margin-top:30px}
+.samples button{padding:7px 12px;font-size:13px}.samples .tools{background:none;padding:10px 0;gap:7px}
+#notice{border-left:4px solid #c18b39;border-radius:7px;background:#fff3db;color:#774412;margin:14px 0;padding:14px}
+#search{width:min(310px,100%);color:inherit}
+footer{font-size:13px;color:#5e7278;margin:26px 0}
+details{margin:16px 0}summary{cursor:pointer;color:#115e56;font-weight:650}li+li{margin-top:8px}
+code{font-size:13px;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:11px;border-bottom:1px solid #dfebe7}th{color:#506b6c;font-size:13px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.metrics b{display:block;font-size:28px}.metrics span{display:block;color:#50696b}
+.flow{border-radius:12px;background:#e7f4ef;padding:14px 17px;margin-top:16px;color:#135f55;font-weight:600}
+[hidden]{display:none!important}
+@media(max-width:660px){header{padding:14px}header nav{gap:0}nav button{padding:8px}main{margin:24px auto;padding:0 14px}article>div,article>section{padding:16px}.actions{grid-template-columns:1fr}.branch button,#search,.bar button{width:100%}.tools{gap:2px}.tools button{padding:9px}.metrics{grid-template-columns:1fr;gap:8px}.metrics b{display:inline;font-size:19px;margin-right:10px}.metrics span{display:inline}th,td{font-size:13px;padding:8px 4px}.icon{width:36px;height:36px}.identity{gap:8px}.text{padding-left:0}ol,ul{padding-left:19px}}
+</style>
+<header><div class="identity"><span class="icon"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V3h14v18M10 21v-5h4v5M9 7h1m4 0h1M9 11h1m4 0h1"/></svg></span><b>HotelHub</b><small>Design preview</small></div>
+<nav><button id="demo" aria-pressed="true">Try the design</button><button id="review" aria-pressed="false">Code &amp; data review</button></nav></header>
+<main><section id="preview">
+<div id="notice" role="status" hidden></div>
+<section id="list">
+<div class="row"><div><div class="label">Platform administration</div><h1>Hotel businesses</h1></div>
+<input id="search" type="search" aria-label="Search businesses" placeholder="Find a business, hotel or code"></div>
+<article id="business">
+<div class="row"><div><h2>Liido Hospitality</h2><small id="company"></small></div><div class="identity"><span id="status" class="badge">Active</span><button id="add">+ Add branch</button></div></div>
+<section id="branches" style="padding:0"></section>
+<div class="tools"><button class="text" id="services">Business services</button><button class="text" id="state">Business status</button></div>
+<div hidden id="note" role="status"></div>
+</article><p id="empty" hidden>No matches. Try Liido or MAIN.</p>
+</section>
+<section id="workspace" hidden>
+<div class="bar"><div><b id="current"></b><p>Platform administrator &middot; Temporary access</p></div><button id="exit">Exit hotel</button></div>
+<div class="label" id="context"></div><h1 id="title" tabindex="-1"></h1>
+<article><div class="actions" id="links"></div><section id="panel" aria-live="polite"></section></article>
+</section>
+<section class="samples"><div class="label">Example scenarios</div><div class="tools" id="examples"></div>
+<p id="hint"></p><div class="tools" id="simulate" hidden><button id="expire">Simulate expiry</button><button id="stale">Simulate another tab</button><button id="offline">Simulate failed exit</button></div>
+</section></section>
+<section id="findings" hidden>
+<div class="label">Engineering review / Proposed changes</div><h1>Keep the work. Remove the visit history.</h1>
+<p>One click opens the right branch. No reason form, visit timeline or separate table of hotel visits.</p>
+<div class="flow">Liido Beach Hotel &nbsp; &rarr; &nbsp; Manage hotel &nbsp; &rarr; &nbsp; Overview &nbsp; &rarr; &nbsp; Exit hotel</div>
+<article><div><h2>What the database shows</h2><p>Local snapshot, 26 December 2026. Both country schemas share one database. Live totals have not been measured here.</p></div>
+<div class="metrics"><div><b>7</b><span>Old access rows</span></div><div><b>11</b><span>Successful entry and exit logs</span></div><div><b>14</b><span>Hotel changes to keep</span></div></div>
+<div><table><thead><tr><th>Local records</th><th>Ethiopia</th><th>Somalia</th><th>Plan</th></tr></thead><tbody>
+<tr><td>Management sessions</td><td>6</td><td>1</td><td>Retire table</td></tr>
+<tr><td>Successful entries</td><td>6</td><td>1</td><td>Remove</td></tr>
+<tr><td>Successful exits</td><td>3</td><td>1</td><td>Remove</td></tr>
+<tr><td>Changes inside hotels</td><td>13</td><td>1</td><td>Keep</td></tr>
+<tr><td>Business changes</td><td>2</td><td>1</td><td>Keep</td></tr>
+</tbody></table></div>
+<div><h3>Example from Liido</h3><p>Keep the business registration and the room change. Remove the successful hotel entry, exit and associated temporary access row. Keep denied access, staff permissions, billing and other audit records.</p></div></article>
+<article><div><h2>What happens on a visit</h2></div>
+<div><h3>Today</h3><p>Entering creates one access row and one audit entry. Exiting updates that row and adds an exit event. A normal read does not add a visit event. Authenticated requests also update the login's last activity time. The platform panel requests up to 100 events when opened.</p></div>
+<div><h3>Proposed</h3><p>Reuse the existing login row for one active branch. Entry sets the branch and temporary access state. Exit clears it. No extra visit rows accumulate. Login activity updates still apply. Avoid promising a specific storage or network saving without measuring it.</p></div>
+<div><h3>Two tabs, one login</h3><p>Opening a different branch replaces the access state for that login. The previous tab must stop showing hotel records. A delayed exit from the older tab cannot end the new visit. Separately signed-in devices remain independent.</p></div></article>
+<article><div><h2>Implementation checklist</h2><p>Proposed only. The preview never changes an account or database.</p></div>
+<div>
+<details open><summary>1. Replace the reason form with the right destination</summary>
+<p>In Platform.jsx, HotelAccess.jsx and App.jsx, remove the activity panel, purpose picker and reason text. Keep Add branch, Business services, Business status and the separate subscription workflow. Preserve search and filter when returning. Use the first unfinished task the administrator is allowed to perform. If no page is permitted, explain who can help.</p></details>
+<details><summary>2. Keep the existing permission boundaries</summary>
+<p>In platform/handler.go and access/management.go, retain entry and exit operations. Validate login, country, business, hotel, status, current permissions and allowed action on each request. Keep support access separate from hotel staff roles. Restrict inactive hotels to authorized recovery. Reject suspended businesses. Preserve confirmations and reasons for sensitive changes.</p></details>
+<details><summary>3. Replace temporary access safely</summary>
+<p>Extend the existing site sessions row with nullable business, hotel, access token hash and expiry. Bind the temporary token to the current login. Replace all fields together when switching. Check the expected token on exit, ignore stale responses, and prevent an old tab writing to a new branch. Limit access to two hours or the earlier end of the login. Deny expired access immediately and clear stale fields during cleanup. Do not retain reason, notes or a visit timeline.</p>
+<p>Keep the 30-minute idle limit and eight-hour login maximum. If only hotel access expires, return to the business list. If the login expires, request sign-in. On a network failure hide hotel data, block edits and retry exit. Never claim a successful server exit until confirmed.</p></details>
+<details><summary>4. Remove all dependencies before dropping the table</summary>
+<p>Stop the successful enter and exit audit writes explicitly in platform/handler.go. Retire GET /api/platform/activity and its UI. Keep server/tenant.go change logging with actor, branch, action and result. Stop adding management_session_id to new records. Preserve existing change records even if they contain old identifiers. Never log tokens.</p>
+<p>Update auth/queries.go, access/management_queries.go, control.admin_status in db/25-control.sql, db/recovery-sessions.sql and the fresh schema and grants. Apply a forward migration for installed control functions and coordinate old and new sites. Keep existing migration history. Check password changes, account disablement, logout and recovery before cleanup.</p></details>
+<details><summary>5. Cut over and verify each country</summary><ol>
+<li>Count rows by site and check dependencies and retention requirements. Back up and test a restore. Rehearse locally first.</li>
+<li>Deploy compatible session fields and updated code. End old management visits. Verify all API instances and admin tools use the new path before cleanup.</li>
+<li>In one controlled transaction per site, select only successful <code>management.enter</code> and <code>management.exit</code> in <code>platform_management</code> mode. Compare counts before removal. Drop <code>management_sessions</code> with its own indexes, without cascading to other objects. Never drop <code>audit_logs</code>, <code>sessions</code> or <code>platform_capabilities</code>.</li>
+<li>Stop on unexpected counts or dependencies. Verify unchanged business, audit and financial records. Existing backups follow their retention policy. A rollback after cleanup must restore compatible schema and invalidate old credentials.</li>
+</ol></details>
+<details><summary>6. Acceptance tests</summary>
+<p>Test desktop and mobile, the setup checklist, permitted shortcuts, wrong hotel, wrong country, disabled administrator, two tabs, offline exit, expired access, recovery and sign-out. Repeat 100 ordinary open/read/exit cycles and check that no visit history rows were added. Confirm a real room change remains attributable. Test a fresh install and an upgrade. Update regression and browser tests that currently require the popup and activity endpoint.</p></details>
+</div></article><button class="primary" id="back">Try the hotel example</button>
+</section>
+<footer>Offline blueprint &middot; Fictional example screens &middot; No changes saved</footer></main>
+<script>
+const $=id=>document.getElementById(id);
+const scenarios=[
+ ["Ready hotel","Open the hotel directly. Exit brings you back to the same list."],
+ ["Multiple branches","Choose a branch. The unfinished branch opens at the first missing setup step."],
+ ["Team only","This administrator can manage staff only. Open Team directly."],
+ ["Inactive branch","Review the selected branch before reactivation. Other work is unavailable."],
+ ["Suspended business","Hotel entry is blocked. Business status stays separate."],
+ ["No access","A platform login alone does not grant hotel access."]
+];
+const branchNames=["Liido Beach Hotel","Liido Airport Hotel"],codes=["MAIN","AIR"];
+let mode=0,current=0;
+function note(msg){$("note").hidden=false;$("note").textContent=msg}
+function notice(msg){$("notice").hidden=!msg;$("notice").textContent=msg}
+function list(){
+ const multi=mode===1,suspended=mode===4,limited=mode===2||mode===5;
+ $("company").textContent="LIIDO / USD / "+(multi?"2 branches":"1 branch");
+ $("status").textContent=suspended?"Suspended":"Active";
+ $("status").className=suspended?"badge warn":"badge";
+ $("add").hidden=suspended||limited;
+ $("state").hidden=limited;
+ $("services").hidden=limited;
+ $("services").parentElement.hidden=limited;
+ $("branches").replaceChildren();
+ branchNames.slice(0,multi?2:1).forEach((name,i)=>{
+  if(!("liido hospitality "+name+" "+codes[i]).toLowerCase().includes($("search").value.trim().toLowerCase()))return;
+  const row=document.createElement("div");row.className="row branch";
+  const info=mode===3?"Inactive / Review required":i?"Setup needed / Create room types first":"6 rooms / 3 room types";
+  row.innerHTML='<div class="identity"><span class="icon">'+(i?'LA':'LB')+'</span><div><h3>'+name+'</h3><small>'+codes[i]+' &middot; '+info+'</small></div></div>';
+  if(i)row.style.borderTop="1px solid #dfebe7";
+  if(suspended||mode===5){
+    const label=document.createElement("small");label.textContent=suspended?"Access paused":"Ask a platform administrator for access";row.append(label);
+  }else{
+    const button=document.createElement("button");button.className="primary";
+    button.textContent=mode===3?"Review branch":mode===2?"Open team":i?"Continue setup":"Manage hotel";
+    button.onclick=()=>openHotel(i);row.append(button);
+  }
+  $("branches").append(row);
+ });
+ $("business").hidden=!$("branches").childElementCount;$("empty").hidden=!$("business").hidden;
+}
+function showList(message=""){
+ $("workspace").hidden=$("simulate").hidden=true;$("list").hidden=false;$("note").hidden=true;
+ $("panel").replaceChildren();$("links").replaceChildren();notice(message);list()
+}
+function scenario(n){
+ mode=n;$("search").value="";$("hint").textContent=scenarios[n][1];
+ Array.from($("examples").children).forEach((b,i)=>b.setAttribute("aria-pressed",n===i));
+ showList()
+}
+function openHotel(i){
+ current=i;notice("");$("list").hidden=true;$("workspace").hidden=$("simulate").hidden=false;
+ $("current").textContent=branchNames[i];$("context").textContent="Liido Hospitality / "+codes[i];
+ const choices=mode===2?["Team"]:mode===3?["Review branch"]:i?["Room setup","Team","Settings"]:["Overview","Room board","Team","Settings"];
+ const content={
+ "Overview":"6 rooms across 2 floors. Choose Room board for inventory or Team for staff access.",
+ "Room board":"101 and 102 / Single Room. 103 and 104 / Double Room. 201 and 202 / Deluxe Room.",
+ "Room setup":"Step 1 of 3. Create a room type and nightly price. Then add room numbers and assign booking access.",
+ "Team":"Review staff roles and access for "+branchNames[i]+".",
+ "Settings":"Review hotel details, services and menus for "+branchNames[i]+".",
+ "Review branch":"This hotel is inactive. Confirm reactivation separately before opening hotel operations."
+ };
+ function select(key){
+  $("title").textContent=key==="Overview"?"Hotel overview":key;$("panel").textContent=content[key];
+  Array.from($("links").children).forEach(b=>b.setAttribute("aria-pressed",b.textContent===key));
+  if(key==="Review branch"){
+   const b=document.createElement("button");b.textContent="Review reactivation";b.onclick=()=>{$("panel").textContent="A separate confirmation is required. This preview leaves the branch inactive."};$("panel").append(document.createElement("br"),b)
+  }
+ }
+ $("links").replaceChildren();$("links").hidden=choices.length===1;
+ for(const key of choices){const b=document.createElement("button");b.textContent=key;b.onclick=()=>select(key);$("links").append(b)}
+ select(choices[0]);$("title").focus()
+}
+scenarios.forEach(([label],i)=>{const b=document.createElement("button");b.textContent=label;b.onclick=()=>scenario(i);$("examples").append(b)});
+$("search").oninput=()=>{$("note").hidden=true;list()};
+$("add").onclick=()=>note("Branch registration stays with the platform. This example does not create a branch.");
+$("services").onclick=()=>note("Business services apply to Liido Hospitality. Review individual branches in hotel settings.");
+$("state").onclick=()=>note(mode===4?"This business is suspended. Reactivation requires separate confirmation.":"Active. Suspending this business affects every branch and requires confirmation.");
+$("exit").onclick=()=>{showList();$("branches").querySelectorAll("button")[current]?.focus()};
+$("expire").onclick=()=>showList("Hotel access expired. Your platform login is still active. Open the hotel again to continue.");
+$("stale").onclick=()=>showList("This login opened another hotel in a different tab. This tab has stopped accessing the previous hotel.");
+$("offline").onclick=()=>{
+ $("workspace").hidden=$("simulate").hidden=true;$("panel").replaceChildren();$("links").replaceChildren();$("current").textContent="";$("context").textContent="";
+ notice("Exit could not be confirmed. Hotel data is hidden. Reconnect and retry. ");
+ const retry=document.createElement("button");retry.textContent="Retry exit";retry.onclick=()=>showList("Hotel access ended.");$("notice").append(retry);retry.focus()
+};
+function review(yes){$("preview").hidden=yes;$("findings").hidden=!yes;$("review").setAttribute("aria-pressed",yes);$("demo").setAttribute("aria-pressed",!yes);window.scrollTo(0,0)}
+$("review").onclick=()=>review(true);$("demo").onclick=$("back").onclick=()=>review(false);
+scenario(0)
+</script></html>

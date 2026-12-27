@@ -173,27 +173,6 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 		rows, err := tenantSummaries(c, x, country, true, sqlRevenue, month)
 		e = err
 		v = map[string]any{"businesses": rows, "as_of": cutoff.UTC(), "month": month.Format("2006-01")}
-	case "GET:activity":
-		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
-		if err != nil {
-			e = err
-			break
-		}
-		if !caps[access.CapAuditView] {
-			e = httpx.Denied()
-			break
-		}
-		id := b.S("id")
-		if id == "" {
-			e = httpx.Bad("Choose a business.")
-			break
-		}
-		if e = database.SetTenant(c, x, id); e != nil {
-			break
-		}
-		v, e = database.List(c, x, `SELECT l.id,l.created_at,u.name actor,l.action,l.target,l.reason,l.result
-            FROM audit_logs l JOIN users u ON u.id=l.user_id WHERE l.tenant_id=$1 AND l.mode IN ('platform','platform_management')
-            ORDER BY l.created_at DESC,l.id DESC LIMIT 100`, id)
 	case "GET:module-registry", "POST:module-registry":
 		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
 		if err != nil {
@@ -249,13 +228,8 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 	case "POST:enter-workspace":
 		tenantID := b.S("tenant_id")
 		hotelID := b.S("hotel_id")
-		reason := strings.TrimSpace(b.S("reason"))
 		if tenantID == "" || hotelID == "" {
 			e = httpx.Bad("Tenant and hotel are required.")
-			break
-		}
-		if len(reason) < 3 {
-			e = httpx.Bad("Provide a short reason for entering management mode.")
 			break
 		}
 		caps, capErr := access.LoadPlatformCapabilities(c, x, u.ID)
@@ -287,40 +261,35 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 			e = httpx.Problem{Code: 403, Message: "Suspended businesses cannot be entered through management mode."}
 			break
 		}
-		_ = hActive // Inactive hotels remain enterable for reactivation.
+		if !hActive && !caps[access.CapTenantConfigManage] {
+			e = httpx.Denied()
+			break
+		}
 		raw, err := authToken()
 		if err != nil {
 			e = err
 			break
 		}
-		var sessionID string
 		var expires time.Time
-		e = x.QueryRow(c, sqlManagementInsert, auth.TokenHash(raw), u.ID, loginHash, tID, hID, reason).Scan(&sessionID, &expires)
+		e = x.QueryRow(c, sqlManagementOpen, auth.TokenHash(raw), u.ID, loginHash, tID, hID).Scan(&expires)
 		if e != nil {
 			break
-		}
-		event.Action, event.Target, event.Reason = "management.enter", tName+" / "+hName, reason
-		event.Detail = map[string]any{
-			"management_session_id": sessionID,
-			"after":                 map[string]any{"status": "open", "expires_at": expires},
 		}
 		capList := make([]string, 0, len(caps))
 		for code := range caps {
 			capList = append(capList, code)
 		}
 		v = map[string]any{
-			"ok":                 true,
-			"management_token":   raw,
-			"management_session": sessionID,
-			"mode":               "platform_management",
-			"actor":              map[string]any{"id": u.ID, "name": u.Name},
-			"tenant_id":          tID,
-			"tenant_name":        tName,
-			"hotel_id":           hID,
-			"hotel_name":         hName,
-			"reason":             reason,
-			"expires_at":         expires.UTC().Format(time.RFC3339),
-			"capabilities":       capList,
+			"ok":               true,
+			"management_token": raw,
+			"mode":             "platform_management",
+			"actor":            map[string]any{"id": u.ID, "name": u.Name},
+			"tenant_id":        tID,
+			"tenant_name":      tName,
+			"hotel_id":         hID,
+			"hotel_name":       hName,
+			"expires_at":       expires.UTC().Format(time.RFC3339),
+			"capabilities":     capList,
 		}
 	case "POST:exit-workspace":
 		token := b.S("management_token")
@@ -328,22 +297,8 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 			e = httpx.Bad("Management session required.")
 			break
 		}
-		var sessionID, tenantID, hotelID, reason string
-		e = x.QueryRow(c, sqlManagementRevoke, auth.TokenHash(token), u.ID, loginHash).Scan(&sessionID, &tenantID, &hotelID, &reason)
-		if e != nil {
-			e = httpx.Problem{Code: 403, Message: "Management session is invalid or already closed."}
-			break
-		}
-		if e = database.SetTenant(c, x, tenantID); e != nil {
-			break
-		}
-		event.Tenant, event.Hotel, event.Mode = tenantID, hotelID, access.ModePlatformManagement
-		event.Action, event.Target, event.Reason = "management.exit", sessionID, reason
-		event.Detail = map[string]any{
-			"management_session_id": sessionID,
-			"before":                map[string]any{"status": "open"},
-			"after":                 map[string]any{"status": "closed"},
-		}
+		// Conditional and idempotent. An older tab cannot clear a newer hotel.
+		_, e = x.Exec(c, sqlManagementRevoke, auth.TokenHash(token), u.ID, loginHash)
 		v = map[string]any{"ok": true}
 	case "POST:branches":
 		caps, err := access.LoadPlatformCapabilities(c, x, u.ID)
@@ -573,7 +528,7 @@ func (a *Service) Handle(w http.ResponseWriter, r *http.Request) {
 	default:
 		e = httpx.Problem{Code: 404, Message: "Unknown platform operation."}
 	}
-	if e == nil && event.Tenant != "" {
+	if e == nil && event.Tenant != "" && op != "enter-workspace" && op != "exit-workspace" {
 		e = audit.Write(c, x, event)
 	}
 	if e == nil {
