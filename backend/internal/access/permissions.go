@@ -3,7 +3,7 @@ package access
 import "hms.local/backend/internal/httpx"
 
 var SettingsViewPermissions = []string{
-	"hotels.view", "members.view", "roles.view", "menus.view", "modules.view", "admin.manage",
+	"staff.manage", "hotels.view", "members.view", "roles.view", "menus.view", "modules.view", "admin.manage",
 }
 
 // MonitoringDefaultPermissions is granted to newly provisioned hotel owners.

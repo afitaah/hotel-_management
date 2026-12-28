@@ -1,0 +1,31 @@
+﻿.staff-directory,.staff-editor {overflow-wrap:anywhere}
+.staff-directory .tabs,.staff-tools,.staff-stats,.staff-details {padding:14px 20px}
+.staff-directory .tabs,.staff-tools {display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.staff-tools input,.staff-tools select {min-width:0;max-width:100%;border-radius:9px;padding:11px 12px;background:var(--surface-card);border:1px solid var(--line);color:var(--ink);font:inherit}
+.staff-tools input,.staff-tools small {flex:1 1 210px}
+.staff-stats,.staff-options,.staff-line {display:grid;align-items:center;gap:12px}
+.staff-stats {grid-template-columns:repeat(4,1fr)}
+.staff-stats button,.staff-options label {display:flex;align-items:center;gap:10px;cursor:pointer;background:var(--surface-card);border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--ink);font:inherit;text-align:left}
+.staff-stats button {justify-content:space-between}
+.staff-stats b {font-size:20px}
+.staff-stats button[aria-pressed=true],.staff-options label:has(:checked) {border-color:var(--teal);background:var(--teal-soft)}
+.staff-directory small,.staff-editor small {display:block;color:var(--muted);font-weight:400}
+.staff-line {grid-template-columns:1.3fr 1fr 110px 110px;padding:15px 20px;border-top:1px solid var(--line)}
+.staff-state {border-radius:14px;background:var(--teal-soft);color:var(--teal);font-size:12px;font-weight:600;width:fit-content;padding:4px 10px}
+.staff-state.state-3,.staff-state.state-2 {color:var(--muted);background:transparent;border:1px solid var(--line)}
+.staff-editor {display:flex;flex-direction:column;gap:14px}
+.staff-editor>* {flex-shrink:0}
+.staff-editor p {margin:4px 0}
+.staff-options {grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));align-items:stretch;margin:6px 0}
+.staff-options input {flex:none;accent-color:var(--teal);width:16px;height:16px}
+.staff-options span {font-weight:600}
+.staff-directory summary,.staff-editor summary {cursor:pointer;color:var(--teal);font-weight:600}
+.staff-details {border-top:1px solid var(--line)}
+@media(max-width:760px){
+ .staff-directory .tabs,.staff-tools,.staff-stats,.staff-line {padding:12px}
+ .staff-stats {grid-template-columns:repeat(2,1fr);gap:8px}
+ .staff-stats button {font-size:12px;padding:10px}
+ .staff-line {grid-template-columns:1fr auto}
+ .staff-line>div:nth-child(2) {grid-row:2}
+ .staff-tools select {flex:1 1 120px}
+}

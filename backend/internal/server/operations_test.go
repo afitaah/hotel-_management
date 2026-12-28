@@ -93,7 +93,9 @@ func TestPermissionRegistry(t *testing.T) {
 		{key: "POST:night-audit", permission: "night_audit.close"},
 		{key: "POST:rooms", anyOf: []string{"rooms.create", "rooms.update", "rooms.deactivate"}},
 		{key: "POST:rates", anyOf: []string{"rates.update", "rates.create"}},
-		{key: "GET:settings", anyOf: []string{"hotels.view", "members.view", "roles.view", "menus.view", "modules.view", "admin.manage"}},
+		{key: "POST:staff-member", permission: "staff.manage"},
+		{key: "POST:staff-role", permission: "staff.manage"},
+		{key: "GET:settings", anyOf: []string{"staff.manage", "hotels.view", "members.view", "roles.view", "menus.view", "modules.view", "admin.manage"}},
 		{key: "POST:hotel", anyOf: []string{"hotels.update", "hotels.deactivate", "admin.manage"}},
 	}
 	for _, c := range cases {

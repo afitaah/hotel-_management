@@ -175,6 +175,79 @@ class Demo:
             raise AssertionError(f"sql failed: {result.stderr or result.stdout}")
 
 
+def check_cleaner_scope(demo,owner,scope):
+    call=demo.call
+    role=find_row(call("hms/settings",owner,scope)["staff_directory"]["roles"],"code","HOUSEKEEPING")
+    email=f"cleaning-{demo.tag}@demo.local"
+    uid=call("hms/staff-member",owner,scope,dict(name="Cleaner",email=email,password=demo.fixture_password,
+             code=role["code"],permissions=role["permissions"]))["id"]
+    changed=uuid4().hex
+    call("account/password",demo.login(email,demo.fixture_password),payload=dict(current_password=demo.fixture_password,password=changed))
+    cleaner=demo.login(email,changed)
+    demo.sql(f"INSERT INTO housekeeping_tasks(tenant_id,hotel_id,room_id) SELECT tenant_id,hotel_id,id FROM rooms WHERE hotel_id='{scope[1]}'")
+    a,b=call("hms/housekeeping",owner,scope)
+    assert not call("hms/housekeeping",cleaner,scope)
+    call("hms/housekeeping",owner,scope,dict(id=a["id"],assignee_id=uid,status="PENDING"))
+    assert [task["id"] for task in call("hms/housekeeping",cleaner,scope)]==[a["id"]]
+    assert not call("hms/staff",cleaner,scope)
+    call("hms/housekeeping",cleaner,scope,dict(id=b["id"],status="IN_PROGRESS"),expected=403)
+    call("hms/housekeeping",cleaner,scope,dict(id=a["id"],assignee_id=uid,status="PENDING"),expected=403)
+    for state in ["IN_PROGRESS","DONE"]:
+        call("hms/housekeeping",cleaner,scope,dict(id=a["id"],status=state))
+    call("hms/settings",cleaner,scope,expected=403)
+
+
+def check_staff_directory(demo, owner, scope):
+    call = demo.call
+    def directory(token):
+        return call("hms/settings",token,scope)["staff_directory"]
+    data = directory(owner)
+    assert data["level"] == "owner"
+    def form(code, tag):
+        r = find_row(data["roles"],"code",code)
+        return dict(name=tag, email=f"{tag}-{demo.tag}@demo.local", password=demo.fixture_password,
+                    code=code,permissions=r["permissions"])
+    manager_form = form("HOTEL_MANAGER","staffmanager")
+    manager_id = call("hms/staff-member",owner,scope,manager_form)["id"]
+    login = call("login",payload={"email":manager_form["email"],"password":demo.fixture_password})
+    assert login["must_change_password"]
+    changed = uuid4().hex
+    call("account/password",login["token"],payload=dict(current_password=demo.fixture_password,password=changed))
+    manager = demo.login(manager_form["email"],changed)
+    assert directory(manager)["level"] == "manager"
+    call("hms/staff-member",manager,scope,manager_form,expected=403)
+    call("hms/staff-role",manager,scope,dict(title="Desk",permissions=["dashboard.view"]),expected=403)
+    call("hms/staff-role",owner,scope,dict(title="Bad",permissions=["admin.manage"]),expected=400)
+    call("hms/staff-role",owner,scope,dict(title="Lobby",permissions=["dashboard.view","rooms.view"]))
+    payload = form("RECEPTIONIST","newdesk")
+    call("hms/staff-member",manager,scope,dict(payload,hotel_ids=[demo.jigjiga[1]]),expected=403)
+    call("hms/staff-member",owner,scope,dict(payload,hotel_ids=[demo.jigjiga[1]]),expected=403)
+    uid = call("hms/staff-member",manager,scope,payload)["id"]
+    row = find_row(directory(manager)["people"],"id",uid)
+    assert row["sites"] == [scope[1]]
+    def snapshot(row):
+        return dict(id=row["id"],expected_assignments=row["assignments"],expected_active=row["active"],expected_name=row["name"])
+    update = dict(form("CASHIER","counter"),**snapshot(row))
+    call("hms/staff-member",manager,scope,update,expected=400)
+    update["hotel_ids"]=row["sites"]
+    call("hms/staff-member",manager,scope,update)
+    call("hms/staff-member",manager,scope,update,expected=409)
+    row = find_row(directory(manager)["people"],"id",uid)
+    call("hms/staff-member",manager,scope,dict(snapshot(row),active=False))
+    assert not find_row(directory(owner)["people"],"id",uid)["active"]
+    call("hms/staff-member",manager,scope,dict(id=manager_id,active=False),expected=403)
+    assert directory(owner)["history"]
+    second = str(uuid4())
+    demo.sql(f"INSERT INTO hotels(id,tenant_id,name,code,tax_rate,business_date) VALUES('{second}','{scope[0]}','Second site','SECOND',0,current_date)")
+    shared = call("hms/staff-member",owner,scope,dict(form("NIGHT_AUDITOR","shared"),hotel_ids=[scope[1],second]))["id"]
+    assert all(p["id"]!=shared for p in directory(manager)["people"])
+    call("hms/staff-member",manager,scope,dict(id=shared,active=False),expected=403)
+    call("hms/settings",manager,(scope[0],second),expected=403)
+    assert directory(owner)["level"]=="owner"
+    assert call("hms/settings",owner,(scope[0],second))["staff_directory"]["level"]=="owner"
+    call("hms/staff-member",demo.desk,demo.jigjiga,payload,expected=403)
+
+
 def check_monitoring_owner(demo):
     overview = demo.call("platform/overview?country=ET",demo.platform)
     royal = find_row(overview["businesses"],"code","ROYAL")
@@ -204,6 +277,8 @@ def check_monitoring_owner(demo):
     call("hms/rooms",token,setup_scope,dict(numbers="101, 102",type_id=rt))
     call("hms/rooms",token,setup_scope,dict(numbers="103,102",type_id=rt),expected=409)
     assert {r["number"] for r in call("hms/rooms",token,setup_scope)} == {"101","102"}
+    check_staff_directory(demo,token,setup_scope)
+    check_cleaner_scope(demo,token,setup_scope)
     call("hms/rooms", expected=401)
     call("hms/settings", demo.desk, demo.jigjiga, expected=403)
     call("hms/rooms", demo.desk, demo.hotels["ADD"], expected=403)

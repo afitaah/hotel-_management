@@ -110,6 +110,9 @@ func PostAssignment(c context.Context, x pgx.Tx, s access.Scope, op string, b re
 	if e != nil {
 		return nil, e
 	}
+	if err := checkManagerAccess(c, x, s, meta.code); err != nil {
+		return nil, err
+	}
 	ownerRole := meta.isOwner()
 	if meta.system && !ownerRole {
 		return nil, httpx.Bad("Protected system roles cannot be assigned through this action.")
@@ -183,6 +186,19 @@ func PostAssignment(c context.Context, x pgx.Tx, s access.Scope, op string, b re
 	return assignmentResult(assignmentID, userID, roleID, hotelID, true), nil
 }
 
+func checkManagerAccess(c context.Context, x pgx.Tx, s access.Scope, code string) error {
+	if code == "HOTEL_MANAGER" && !access.CanManageDelegation(s) {
+		level, err := access.StaffAuthority(c, x, s)
+		if err != nil {
+			return err
+		}
+		if level != "owner" {
+			return httpx.Denied()
+		}
+	}
+	return nil
+}
+
 func PostRevoke(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
 	t := s.Tenant
 	id := b.S("id")
@@ -204,6 +220,9 @@ func PostRevoke(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 	role, e := lockRole(c, x, t, roleID)
 	if e != nil {
 		return nil, e
+	}
+	if err := checkManagerAccess(c, x, s, role.code); err != nil {
+		return nil, err
 	}
 	q := sqlPostRevokeDelete
 	if role.system {

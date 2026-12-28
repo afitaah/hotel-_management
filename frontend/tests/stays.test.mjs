@@ -305,8 +305,8 @@ test("room calendar and departure actions", async (t) => {
   await t.test("administration starts on a permitted section", () => {
     assert.deepEqual(settingsTabs(code => code === "hotels.view"), ["Hotels","Security"]);
     assert.deepEqual(settingsTabs(code => code === "modules.view"), ["Modules","Security"]);
-    assert.equal(settingsTabs(() => true).length, 6);
-    assert.equal(settingsTabs(() => true)[0],"Roles");
+    assert.equal(settingsTabs(() => true).length, 7);
+    assert.equal(settingsTabs(() => true)[0],"Staff & roles");
   });
   const {branchIndex}=await server.ssrLoadModule("/src/features/administration/RoleAccess.jsx");
   await t.test("role lists preserve company ownership and show only the current branch's staff",()=>{

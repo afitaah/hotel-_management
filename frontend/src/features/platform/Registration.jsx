@@ -5,7 +5,7 @@ const tasks = {
   rooms:"Create and edit room types, rooms and rates",
   reception:"Manage guests, bookings, check-in and checkout",
   payments:"Post charges and collect payments",
-  team:"Create and edit staff accounts and assign or revoke eligible roles",
+  team:"Manage staff, managers and staff roles across all company branches",
 };
 
 
@@ -13,9 +13,9 @@ export function Registration({defaults,delegate,billing, close, save}) {
   const steps=billing?["Business","Owner","Billing","Review"]:["Business","Owner","Review"];
   const review=steps.length-1;
   const [step, move] = useState(0);
-  const [form,set] = useState({owner_tasks:[],billing_level:"hidden",tax_rate:""});
+  const [form,set] = useState({owner_tasks:delegate?Object.keys(tasks):[],billing_level:"hidden",tax_rate:""});
   const taxRate = String(Number(form.tax_rate || 0));
-  const [profile,select] = useState("Monitoring");
+  const [profile,select] = useState(delegate?"Managing":"Monitoring");
   const [busy,wait] = useState(false);
   const [error,fail] = useState("");
   const change = (key,value) => set(prev=>({...prev,[key]:value,confirm_owner_access:false,confirm_billing:false}));
@@ -61,7 +61,7 @@ export function Registration({defaults,delegate,billing, close, save}) {
           <p>Monitoring includes business-wide reports, room status and guest account visibility.</p>
           {delegate && <div className="platform-options">{["Monitoring","Managing","Custom"].map(p=>
             <button type="button" key={p} aria-pressed={p===profile} onClick={()=>{select(p);change("owner_tasks",p==="Managing"?Object.keys(tasks):[]);}}>{p}</button>)}</div>}
-          {profile!=="Monitoring" && <><b>Additional access at {form.hotel_name}</b>
+          {profile!=="Monitoring" && <><b>Hotel operations at {form.hotel_name} and company staff access</b>
             {Object.entries(tasks).map(([task,title])=><label key={task} className="check-label">
               <input type="checkbox" checked={form.owner_tasks.includes(task)} disabled={profile==="Managing"}
                 onChange={e=>change("owner_tasks",e.target.checked?[...form.owner_tasks,task]:form.owner_tasks.filter(t=>t!==task))}/>{title}</label>)}</>}
@@ -84,7 +84,7 @@ export function Registration({defaults,delegate,billing, close, save}) {
           <strong>{profile} owner</strong>
           {form.owner_tasks.map(task=><p key={task}>{tasks[task]}</p>)}
           {!!form.owner_tasks.length && <label className="check-label"><input required type="checkbox" checked={!!form.confirm_owner_access}
-            onChange={e=>set({...form,confirm_owner_access:e.target.checked})}/>I approve these additional permissions for the first hotel.</label>}
+            onChange={e=>set({...form,confirm_owner_access:e.target.checked})}/>I approve the permissions listed above{form.owner_tasks.includes("team")?", including staff management across all branches":""}.</label>}
           <p>After registration, review services, add rooms and check team access. The owner account will be created immediately.</p>
         </>}
         {error && <div className="error" role="alert">{error}</div>}

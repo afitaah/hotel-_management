@@ -63,6 +63,27 @@ func Resolve(ctx context.Context, tx pgx.Tx, u Identity, t, h string) (Scope, er
 	if e = loadPermScopes(ctx, tx, &s, sqlResolveGrantScopes, t, u.ID); e != nil {
 		return s, e
 	}
+	level, err := StaffAuthority(ctx, tx, s)
+	if err != nil {
+		return s, err
+	}
+	if level != "" {
+		s.Perm["staff.manage"] = true
+	}
+	if s.Perm["housekeeping.view"] && !s.Perm["housekeeping.manage"] {
+		if level != "" {
+			s.Perm["housekeeping.assign"] = true
+		} else {
+			var assigned bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM assignments a JOIN roles r ON r.id=a.role_id
+			 WHERE a.tenant_id=$1 AND a.user_id=$2 AND (a.hotel_id=$3 OR a.hotel_id IS NULL) AND r.code='STAFF_HOUSEKEEPING')`, t, u.ID, h).Scan(&assigned); err != nil {
+				return s, err
+			}
+			if assigned {
+				s.Perm["housekeeping.assigned"] = true
+			}
+		}
+	}
 	return s, nil
 }
 

@@ -59,10 +59,12 @@ var reports = map[string]report{
  WHERE b.tenant_id=$1 AND b.hotel_id=$2 AND b.status IN ('CHECKED_IN','CHECKED_OUT')
  AND b.arrival<=$4::date AND coalesce(b.checkout_on,CASE WHEN b.status='CHECKED_IN'
  THEN (now() AT TIME ZONE t.timezone)::date ELSE b.arrival END)>=$3::date ORDER BY b.arrival DESC,b.reference`},
-	"housekeeping": {"housekeeping.view", `SELECT coalesce(nullif(k.assignee,''),'Unassigned') staff,
+	"housekeeping": {"housekeeping.view", `SELECT coalesce(nullif(hm.display_name,''),hu.name,nullif(k.assignee,''),'Unassigned') staff,
  count(*) tasks,count(*) FILTER(WHERE status='PENDING') pending,
  count(*) FILTER(WHERE status='IN_PROGRESS') in_progress,count(*) FILTER(WHERE status='DONE') done
  FROM housekeeping_tasks k JOIN tenants t ON t.id=k.tenant_id
+ LEFT JOIN memberships hm ON hm.tenant_id=k.tenant_id AND k.assignee='staff:'||hm.user_id::text
+ LEFT JOIN users hu ON hu.id=hm.user_id
  WHERE k.tenant_id=$1 AND k.hotel_id=$2 AND (k.created_at AT TIME ZONE t.timezone)::date BETWEEN $3::date AND $4::date
  GROUP BY 1 ORDER BY tasks DESC,staff`},
 	"staff": {"audit.view", `SELECT (a.created_at AT TIME ZONE t.timezone)::date AS day,u.name staff,a.action,count(*) actions
@@ -74,6 +76,9 @@ var reports = map[string]report{
 }
 
 func GetReport(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
+	if b.S("type") == "housekeeping" && access.Has(s, "housekeeping.assigned") {
+		return nil, httpx.Denied()
+	}
 	spec, ok := reports[b.S("type")]
 	if !ok {
 		return nil, httpx.Bad("Choose a report.")

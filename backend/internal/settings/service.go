@@ -7,6 +7,7 @@ import (
 
 	"hms.local/backend/internal/access"
 	"hms.local/backend/internal/database"
+	"hms.local/backend/internal/members"
 	"hms.local/backend/internal/navigation"
 	"hms.local/backend/internal/request"
 )
@@ -75,6 +76,13 @@ func GetSettings(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 		out["permissions"] = v
 	} else {
 		out["permissions"] = []any{}
+	}
+	if access.Has(s, "staff.manage") {
+		staff, err := members.Directory(c, x, s)
+		if err != nil {
+			return nil, err
+		}
+		out["staff_directory"] = staff
 	}
 	return out, nil
 }

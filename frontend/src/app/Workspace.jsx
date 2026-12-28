@@ -115,6 +115,7 @@ export function Workspace({
       );
     if (op === "settings")
       return (
+        permitted("staff.manage") ||
         permitted("hotels.view") ||
         permitted("members.view") ||
         permitted("roles.view") ||

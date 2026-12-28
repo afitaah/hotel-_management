@@ -29,10 +29,17 @@ func PostRoomReady(c context.Context, x pgx.Tx, s access.Scope, op string, b req
 func GetHousekeeping(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
 	t := s.Tenant
 	h := s.Hotel
-	return database.List(c, x, sqlGetHousekeepingSelect, t, h)
+	worker := ""
+	if access.Has(s, "housekeeping.assigned") {
+		worker = s.User.ID
+	}
+	return database.List(c, x, sqlGetHousekeepingSelect, t, h, worker)
 }
 
 func GetStaff(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
+	if access.Has(s, "housekeeping.assigned") {
+		return []any{}, nil
+	}
 	return database.List(c, x, sqlGetStaffSelect, s.Tenant, s.Hotel)
 }
 
@@ -49,6 +56,38 @@ func PostHousekeeping(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 	}
 	if status != "PENDING" && status != "IN_PROGRESS" && status != "DONE" {
 		return nil, httpx.Bad("Unknown housekeeping status.")
+	}
+	if access.Has(s, "housekeeping.assigned") {
+		if status == "PENDING" || assignee != "" || b.S("assignee_id") != "" {
+			return nil, httpx.Denied()
+		}
+		var mine bool
+		if err := x.QueryRow(c, `SELECT EXISTS(SELECT FROM housekeeping_tasks WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3 AND assignee='staff:'||$4::text)`, t, h, b.S("id"), s.User.ID).Scan(&mine); err != nil {
+			return nil, err
+		}
+		if !mine {
+			return nil, httpx.Denied()
+		}
+	} else if id := b.S("assignee_id"); id != "" {
+		ok, err := access.MemberCanEnterHotel(c, x, t, id, h)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, httpx.Bad("Choose an active employee at this hotel.")
+		}
+		assignee = "staff:" + id
+	} else if access.Has(s, "housekeeping.assign") || strings.HasPrefix(assignee, "staff:") {
+		return nil, httpx.Denied()
+	}
+	if access.Has(s, "housekeeping.assign") {
+		var same bool
+		if err := x.QueryRow(c, `SELECT EXISTS(SELECT FROM housekeeping_tasks WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3 AND status=$4)`, t, h, b.S("id"), status).Scan(&same); err != nil {
+			return nil, err
+		}
+		if !same {
+			return nil, httpx.Denied()
+		}
 	}
 	var room string
 	e := x.QueryRow(c, sqlPostHousekeepingUpdate, t, h, b.S("id"), status, assignee).Scan(&room)

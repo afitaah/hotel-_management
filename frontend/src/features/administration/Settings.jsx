@@ -10,6 +10,7 @@ import {
 import { AccountSecurity } from "../auth/AccountSecurity";
 import { PermissionEditor } from "./RoleTools";
 import { RoleAccess } from "./RoleAccess";
+import { StaffDirectory } from "./StaffDirectory";
 import { UserAccess } from "./UserAccess";
 import { SidebarEditor } from "./SidebarEditor";
 import { BusinessModules } from "./BusinessModules";
@@ -23,8 +24,11 @@ export function settingsTabs(has) {
     Menus: ["menus.view", "menus.manage"],
     Security: [],
   };
-  return Object.keys(sections).filter(name =>
+  const tabs = Object.keys(sections).filter(name =>
     name === "Security" || has("admin.manage") || sections[name].some(code => has(code)));
+  if (!has("staff.manage")) return tabs;
+  const advanced = has("admin.manage") || has("roles.update") || has("roles.create");
+  return ["Staff & roles", ...tabs.filter(t => advanced || (t !== "Team" && t !== "Roles"))];
 }
 
 export function Settings({
@@ -91,6 +95,9 @@ export function Settings({
           </button>
         ))}
       </div>
+      {tab === "Staff & roles" && d.staff_directory && (
+        <StaffDirectory key={context.info.hotel_id} data={d.staff_directory} hotel={context.info.hotel_id} {...{mutate,loading}} />
+      )}
       {tab === "Team" && (
         <UserAccess
           {...{mutate,dirty,setDirty,loading}}

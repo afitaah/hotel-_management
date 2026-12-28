@@ -74,7 +74,8 @@ try {
         await dialog.waitFor({state:"hidden"});
         await page.waitForLoadState("networkidle");
       };
-      if (!["owner","platform"].includes(role)) assert(!menu.includes("Administration"));
+      if (role==="manager") assert(menu.includes("Administration"));
+      else if (!["owner","platform"].includes(role)) assert(!menu.includes("Administration"));
       for (const title of menu) {
         await page.locator("nav").getByRole("button",{name:title.trim(),exact:true}).first().click();
         await page.waitForLoadState("networkidle");
@@ -122,6 +123,25 @@ try {
             await page.waitForLoadState("networkidle");
             assert.deepEqual(await page.locator(".error:visible").allTextContents(),[]);
           }
+        }
+        if (screen === "/settings" && ["owner","manager"].includes(role)) {
+          await button("Staff & roles").click();
+          const workspace = page.locator(".staff-directory");
+          await workspace.getByRole("button",{name:"Add member"}).click();
+          await dialog.locator(".staff-editor p").filter({hasText:"Royal Hotel Jigjiga"}).first().waitFor();
+          assert.equal(await dialog.getByText("Change branches").count(),role==="owner"?1:0);
+          assert.equal(await dialog.getByRole("radio",{name:/Hotel Manager/}).count(),role==="owner"?1:0);
+          await dialog.getByLabel("Full name").fill("Assistant "+role);
+          await dialog.getByLabel("Email address").fill("assistant-"+role+"@demo.local");
+          await dialog.getByLabel("Temporary password").fill(users.manager[1]);
+          await dialog.getByRole("radio",{name:/Receptionist/}).check();
+          await dialog.getByRole("button",{name:"Create member"}).click();
+          const person=workspace.locator(".staff-line").filter({hasText:"Assistant "+role});
+          await person.getByRole("button",{name:"Manage"}).click();
+          await dialog.getByRole("radio",{name:/Housekeeping/}).check();
+          await dialog.getByRole("button",{name:"Save changes"}).click();
+          await person.getByText("Housekeeping",{exact:true}).waitFor();
+          console.log("PASS staff creation and branch defaults",role);
         }
         if (screen === "/settings" && role === "owner") {
           await button("Hotels").click();
@@ -358,6 +378,8 @@ try {
           }
           await guestTax.fill("");
           await button("Continue").click();
+          assert.equal(await button("Managing").getAttribute("aria-pressed"),"true");
+          await button("Monitoring").click();
           await fill("Owner name","Browser Owner");
           await fill("Owner email",users.newOwner[0]);
           await fill("Temporary password",users.newOwner[1]);

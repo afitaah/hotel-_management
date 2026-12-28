@@ -12,12 +12,14 @@ import { pretty } from "../../shared/format";
 
 export function Housekeeping({ list, has, action, open, loading }) {
   const staff = list("staff");
+  const personal=has("housekeeping.assigned");
+  const assign=has("housekeeping.manage")||has("housekeeping.assign");
   return (
     <>
       <PageHead
         eyebrow="HOTEL OPERATIONS"
-        title="Housekeeping"
-        description="Assign cleaners, progress tasks, and mark rooms ready."
+        title={personal?"My cleaning tasks":"Housekeeping"}
+        description={personal?"Start cleaning your assigned rooms and mark them clean when done.":"Review cleaning progress and room readiness."}
       />
       <div className="metrics three">
         {["PENDING", "IN_PROGRESS", "DONE"].map((t) => (
@@ -32,7 +34,7 @@ export function Housekeeping({ list, has, action, open, loading }) {
       </div>
       <Panel
         title="Cleaning tasks"
-        subtitle="Assign a staff member, start cleaning, then mark the room clean."
+        subtitle={personal?"Only rooms assigned to you are shown.":"Cleaning assignments for this hotel."}
       >
         <Table compact
           loading={loading}
@@ -45,9 +47,9 @@ export function Housekeeping({ list, has, action, open, loading }) {
             [
               "Action",
               (r) =>
-                has("housekeeping.manage") && r.status !== "DONE" ? (
+                (assign||personal) && r.status !== "DONE" ? (
                   <div className="row-actions">
-                    <Button
+                    {assign&&staff.length>0&&<Button
                       kind="secondary"
                       onClick={() =>
                         open(
@@ -55,12 +57,12 @@ export function Housekeeping({ list, has, action, open, loading }) {
                           `Room ${r.room}`,
                           fields(
                             [
-                              "assignee",
+                              "assignee_id",
                               "Assignee",
                               "text",
                               staff.length
                                 ? staff.map((s) => ({
-                                    value: s.name,
+                                    value: s.id,
                                     label: s.name,
                                   }))
                                 : undefined,
@@ -70,7 +72,7 @@ export function Housekeeping({ list, has, action, open, loading }) {
                           {
                             id: r.id,
                             status: r.status,
-                            assignee: r.assignee || "",
+                            assignee_id: r.assignee_id || "",
                           },
                           "housekeeping",
                           "Save assignment",
@@ -78,22 +80,21 @@ export function Housekeeping({ list, has, action, open, loading }) {
                       }
                     >
                       Assign
-                    </Button>
-                    <Button
+                    </Button>}
+                    {(personal||has("housekeeping.manage"))&&<Button
                       kind="secondary"
                       onClick={() =>
                         action("housekeeping", {
                           id: r.id,
                           status:
                             r.status === "PENDING" ? "IN_PROGRESS" : "DONE",
-                          assignee: r.assignee || "",
                         })
                       }
                     >
                       {r.status === "PENDING"
                         ? "Start cleaning"
                         : "Mark clean"}
-                    </Button>
+                    </Button>}
                   </div>
                 ) : (
                   "—"

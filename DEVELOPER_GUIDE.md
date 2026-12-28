@@ -50,7 +50,19 @@ All country sites bound to the same control database share a login email registr
 
 New control installations include this rule. For an existing shared database, verify an encrypted backup first and run `psql -X -1 -v ON_ERROR_STOP=1 -f db/33-login-emails.sql` once as the database owner. The migration locks account writes briefly. It preserves existing duplicates and blocks new ones. Check `SELECT count(*) FROM control.login_emails WHERE holders > 1` and resolve any remaining collisions using distinct approved addresses. Never merge accounts across countries. If another site is added later, register its existing addresses and install its reservation trigger before enabling sign-in.
 
-**Register Business** creates a company, its first property and the owner in one transaction. Verify the currency and time zone before submitting. Monitoring is the default. With access delegation authority, you can approve additional tasks for the first property. They are stored as a separate Property management role. Existing owners keep their assignments.
+**Register Business** creates a company, its first property and the owner in one transaction. Verify the currency and time zone before submitting. Platform administrators with access delegation start with Managing selected and must approve the permissions before registration. Choose Monitoring for read-only oversight. Without delegation authority, only Monitoring is available. Operations apply to the first property. Team access for a company owner covers staff across the business. Existing assignments stay in place.
+
+### Staff and roles
+
+Open **Administration > Staff & roles > Add member**. The current hotel is preselected. Enter the employee's name, unique login email and temporary password, choose a role and create the member. They must change their password at first sign-in.
+
+- Managing owners can use **Change branches** to assign one role at multiple hotels. They can appoint a Hotel Manager and use **Roles > Create staff role** to combine eligible hotel duties.
+- Hotel Managers can add, edit, deactivate and reactivate employees working only at their current branch. They can assign Receptionist, Cashier, Housekeeping or Night Auditor. Shared staff, managers and custom roles require the owner.
+- Assign cleaning tasks by employee in Housekeeping. Employees with the new Housekeeping role can start and complete only their own tasks.
+- Monitoring owners have no staff controls from ownership alone. Company owners need a role with members.view, members.create, roles.assign and roles.revoke together at an active property or company-wide. Only the designated HOTEL_MANAGER code grants the manager workflow.
+- Protected accounts and complex legacy assignments stay outside the simplified editor. Use the platform's access controls for those. Access history lists recent changes made through Staff & roles.
+
+No schema migration is required. Deploy the API and frontend together. Verify with `python tests/native.py access` and `python tests/native.py browser` on an isolated test instance.
 
 Use **Continue setup → Initial setup → Enter hotel** to configure rooms and rates. The checklist reads saved room types, active rooms and an active member's booking role. It does not certify readiness for production. Verify tax, services, staff permissions and business date before taking bookings. **Exit hotel** closes the audited two-hour session.
 

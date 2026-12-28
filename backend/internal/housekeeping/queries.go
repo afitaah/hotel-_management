@@ -5,7 +5,12 @@ const sqlPostRoomReadyUpdate = `UPDATE rooms SET housekeeping='CLEAN' WHERE tena
 
 const sqlPostRoomReadyUpdate2 = `UPDATE housekeeping_tasks SET status='DONE' WHERE tenant_id=$1 AND hotel_id=$2 AND room_id=$3 AND status<>'DONE'`
 
-const sqlGetHousekeepingSelect = `SELECT k.id,r.number room,r.floor,k.status,k.assignee,k.created_at FROM housekeeping_tasks k JOIN rooms r ON r.id=k.room_id WHERE k.tenant_id=$1 AND k.hotel_id=$2 ORDER BY k.status='DONE',k.created_at DESC LIMIT 500`
+const sqlGetHousekeepingSelect = `SELECT k.id,r.number room,r.floor,k.status,
+ coalesce(nullif(m.display_name,''),u.name,k.assignee) assignee,u.id assignee_id,k.created_at
+ FROM housekeeping_tasks k JOIN rooms r ON r.id=k.room_id
+ LEFT JOIN memberships m ON m.tenant_id=k.tenant_id AND k.assignee='staff:'||m.user_id::text
+ LEFT JOIN users u ON u.id=m.user_id
+ WHERE k.tenant_id=$1 AND k.hotel_id=$2 AND ($3='' OR k.assignee='staff:'||$3) ORDER BY k.status='DONE',k.created_at DESC LIMIT 500`
 
 const sqlPostHousekeepingUpdate = `UPDATE housekeeping_tasks SET status=$4,assignee=CASE WHEN $5='' THEN assignee ELSE $5 END WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3 AND ((status='PENDING' AND $4='IN_PROGRESS') OR (status='IN_PROGRESS' AND $4='DONE') OR (status='PENDING' AND $4='PENDING') OR (status='IN_PROGRESS' AND $4='IN_PROGRESS')) RETURNING room_id::text`
 
