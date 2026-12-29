@@ -12,6 +12,7 @@ export const APP_PATHS = new Set([
   "/housekeeping",
   "/laundry",
   "/night-audit",
+  "/staff",
   "/settings",
   "/audit",
   "/platform",

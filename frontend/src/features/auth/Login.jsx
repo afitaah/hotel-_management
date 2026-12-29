@@ -5,6 +5,7 @@ import { request } from "../../shared/api";
 export function Login({ onLogin, notice = "" }) {
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [err, setErr] = useState(notice);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState("login");
@@ -94,6 +95,7 @@ export function Login({ onLogin, notice = "" }) {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                setShowPassword(false);
                 setBusy(true);
                 setErr("");
                 setInfo("");
@@ -126,17 +128,27 @@ export function Login({ onLogin, notice = "" }) {
                   placeholder="you@hotel.com"
                 />
               </label>
-              <label className="field">
-                Password
-                <input
-                  type="password"
-                  value={pass}
-                  onChange={(e) => setPass(e.target.value)}
-                  required
-                  autoComplete="current-password"
-                  placeholder="Enter password"
-                />
-              </label>
+              <div className="field">
+                <label htmlFor="login-password">Password</label>
+                <div className="password-entry">
+                  <input
+                    id="login-password"
+                    type={showPassword ? "text" : "password"}
+                    value={pass}
+                    onChange={(e) => setPass(e.target.value)}
+                    required
+                    autoComplete="current-password"
+                    placeholder="Enter password"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    onClick={() => setShowPassword(visible => !visible)}
+                  >
+                    <Icon name={showPassword ? "eyeOff" : "eye"} size={18} />
+                  </button>
+                </div>
+              </div>
               {err && <div className="error">{err}</div>}
               <Button type="submit" disabled={busy}>
                 {busy ? "Signing in…" : "Sign in"}
@@ -145,6 +157,7 @@ export function Login({ onLogin, notice = "" }) {
                 type="button"
                 className="text-btn"
                 onClick={() => {
+                  setShowPassword(false);
                   setMode("reset");
                   setErr("");
                   setInfo("");

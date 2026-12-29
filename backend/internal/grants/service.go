@@ -131,6 +131,17 @@ func GetUserAccess(c context.Context, x pgx.Tx, s access.Scope, op string, b req
 	canReadHistory := access.Has(s, "audit.view") && access.PermissionCoversHotel(s, "audit.view", scopeHotel) &&
 		(s.Mode != access.ModePlatformManagement || scopeHotel == s.Hotel)
 	s.Hotel = scopeHotel
+	// Resolve the employee's derived authority, never the previewer's rights.
+	if workspaceBlock == "" {
+		target := access.Scope{Tenant: t, Hotel: scopeHotel, Mode: access.ModeMember, User: access.Identity{ID: id}}
+		level, err := access.StaffAuthority(c, x, target)
+		if err != nil {
+			return nil, err
+		}
+		if level != "" {
+			activePerm["staff.manage"] = true
+		}
+	}
 	previewMenus, previewOps, e := buildAccessPreview(c, x, s, workspaceBlock, activePerm, wide, blocked)
 	if e != nil {
 		return nil, e

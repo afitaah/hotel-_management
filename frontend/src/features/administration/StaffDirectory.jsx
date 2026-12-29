@@ -1,5 +1,5 @@
 ﻿import React, { useState } from "react";
-import { Button, Modal, Panel } from "../../shared/ui";
+import { Button, Modal, PageHead, Panel } from "../../shared/ui";
 import "./staff-directory.css";
 
 const descriptions = {
@@ -16,6 +16,20 @@ const snapshot = person => ({
   id:person.id, expected_name:person.name, expected_active:person.active,
   expected_assignments:person.assignments
 });
+
+export function StaffPage({config, context, mutate, loading, loadError, has}) {
+  const hotel = context.info.hotel_id;
+  const directory = config?.staff_directory;
+  if (loadError || (loading && !directory)) return null;
+  if (!has("staff.manage") || !directory) {
+    return <p role="alert">Staff management is unavailable at this branch. Ask your company owner to check your access.</p>;
+  }
+  const menu = context.menus.find(item => item.route === "/staff");
+  return <>
+    <PageHead eyebrow="ADMINISTRATION" title={menu?.title || "Staff & roles"} description={context.info.hotel} />
+    <StaffDirectory key={hotel} data={directory} {...{hotel, mutate, loading}} />
+  </>;
+}
 
 export function StaffDirectory({data, hotel, mutate, loading}) {
   const {roles, people, hotels, level, history, permissions} = data;

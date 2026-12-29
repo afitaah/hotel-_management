@@ -1086,6 +1086,16 @@ def modules(demo):
     call("hms/module", owner, scope, status)
 
     rooms_menu = {"code": "ROOMS", "title": "Room board", "sort_order": 10, "visible": True}
+    staff_menu = dict(code="STAFF_ROLES",title="Staff & roles",sort_order=85,visible=True)
+    def staff_links(token):
+        return [row for row in call("hms/context",token,scope)["menus"] if row.get("route")=="/staff"]
+    assert len(staff_links(owner))==1 and not staff_links(demo.desk)
+    call("hms/menu",owner,scope,dict(staff_menu,visible=False))
+    assert not staff_links(owner) and call("hms/settings",owner,scope)["staff_directory"]
+    call("hms/menu",owner,scope,dict(staff_menu,title="Branch staff",sort_order=12,parent_code="FRONT"))
+    link, = staff_links(owner)
+    assert link["title"]=="Branch staff" and link["parent_code"]=="FRONT" and link["sort_order"]==12
+    call("hms/menu",owner,scope,dict(staff_menu,parent_code="REGISTRY_DEFAULT"))
     original = call("hms/settings", owner, scope)["menus"]
     renamed = {**rooms_menu, "title": "Temporary room label"}
     hide_admin = dict(code="ADMIN", title="Administration", sort_order=90, visible=False)

@@ -15,7 +15,7 @@ try {
   for (const role of ["platform","newOwner","owner","desk","cashier","manager","housekeeping","auditor"]) {
     const [email,password] = users[role];
     const page = await browser.newPage({viewport:{width:1366,height:800}});
-    page.setDefaultTimeout(5000);
+    page.setDefaultTimeout(Number(process.env.HMS_BROWSER_TIMEOUT_MS || 5000));
     let rejectedLogin = role === "platform";
     page.on("pageerror", e => failures.push([role, e.message]));
     page.on("response", r => {
@@ -76,6 +76,7 @@ try {
       };
       if (role==="manager") assert(menu.includes("Administration"));
       else if (!["owner","platform"].includes(role)) assert(!menu.includes("Administration"));
+      assert.equal(menu.includes("Staff & roles"), ["owner","manager"].includes(role));
       for (const title of menu) {
         await page.locator("nav").getByRole("button",{name:title.trim(),exact:true}).first().click();
         await page.waitForLoadState("networkidle");
@@ -124,8 +125,7 @@ try {
             assert.deepEqual(await page.locator(".error:visible").allTextContents(),[]);
           }
         }
-        if (screen === "/settings" && ["owner","manager"].includes(role)) {
-          await button("Staff & roles").click();
+        if (screen === "/staff" && ["owner","manager"].includes(role)) {
           const workspace = page.locator(".staff-directory");
           await workspace.getByRole("button",{name:"Add member"}).click();
           await dialog.locator(".staff-editor p").filter({hasText:"Royal Hotel Jigjiga"}).first().waitFor();
@@ -174,6 +174,7 @@ try {
           const editor=page.locator(".sidebar-editor");
           await page.setViewportSize({width:390,height:760});
           assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+          assert.equal(await editor.getByRole("switch",{name:"Show Staff & roles"}).count(),1);
           assert.equal(await editor.getByRole("switch",{name:"Show Administration"}).count(),0);
           await editor.getByRole("switch",{name:"Show Front office"}).click();
           await button("Preview").click();

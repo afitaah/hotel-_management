@@ -74,6 +74,9 @@ func translatedTitle(menu map[string]any, tags []language.Tag) string {
 }
 
 func MenuPermitted(menu map[string]any, perm map[string]bool) bool {
+	if menu["route"] == "/staff" {
+		return perm["staff.manage"]
+	}
 	if menu["route"] == "/settings" {
 		for _, code := range access.SettingsViewPermissions {
 			if perm[code] {
