@@ -24,6 +24,8 @@ FROM menus m
 JOIN modules md ON md.code=m.module_code
 LEFT JOIN tenant_modules a ON a.module_code=m.module_code AND a.tenant_id=$1
 LEFT JOIN tenant_menus tm ON tm.tenant_id=$1 AND tm.menu_code=m.code
+-- Existing installations may still have the former staff shortcut.
+WHERE m.route IS DISTINCT FROM '/staff'
 ORDER BY sort_order,m.code`
 
 const sqlGetContextSelect2 = `SELECT h.id::text hotel_id,h.name hotel,h.active hotel_active,h.business_date,(now() AT TIME ZONE t.timezone)::date hotel_today,t.timezone,h.tax_rate,t.name tenant,t.currency,t.country,

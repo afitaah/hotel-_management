@@ -4,6 +4,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import { request, belongsToSession } from "../src/shared/api.js";
+import { normalizePath } from "../src/shared/nav.js";
 import { branding } from "../src/shared/branding/config.js";
 
 test("only Somalia hotel sidebars credit Abaal Software", () => {
@@ -305,6 +306,10 @@ test("room calendar and departure actions", async (t) => {
   await t.test("administration starts on a permitted section", () => {
     assert.deepEqual(settingsTabs(code => code === "hotels.view"), ["Hotels","Security"]);
     assert.deepEqual(settingsTabs(code => code === "modules.view"), ["Modules","Security"]);
+    assert.equal(normalizePath("/staff/"),"/settings");
+    assert.deepEqual(settingsTabs(code => code==="staff.manage"),["Staff & roles","Security"]);
+    const managing = new Set(["staff.manage","members.view","roles.view","roles.assign","hotels.view"]);
+    assert.deepEqual(settingsTabs(code => managing.has(code)),["Staff & roles","Hotels","Security"]);
     assert.equal(settingsTabs(() => true).length, 7);
     assert.equal(settingsTabs(() => true)[0],"Staff & roles");
   });

@@ -1,11 +1,10 @@
 import React, { useState } from "react";
-import { Brand, Button, Icon, branding } from "../../shared/ui";
+import { Brand, Button, Icon, PasswordField, branding } from "../../shared/ui";
 import { request } from "../../shared/api";
 
 export function Login({ onLogin, notice = "" }) {
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [err, setErr] = useState(notice);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState("login");
@@ -77,12 +76,8 @@ export function Login({ onLogin, notice = "" }) {
               }catch(error){setErr(error.message);}
               finally{setBusy(false);}
             }}>
-              <label className="field">New password
-                <input type="password" name="new" required minLength={8} autoComplete="new-password"/>
-              </label>
-              <label className="field">Confirm password
-                <input type="password" name="confirm" required minLength={8} autoComplete="new-password"/>
-              </label>
+              <PasswordField label="New password" name="new" minLength={8} />
+              <PasswordField label="Confirm password" name="confirm" minLength={8} />
               {err && <div className="error" role="alert">{err}</div>}
               <Button type="submit" disabled={busy}>Save password and continue</Button>
               <button type="button" className="text-btn" disabled={busy} onClick={()=>{
@@ -95,7 +90,6 @@ export function Login({ onLogin, notice = "" }) {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                setShowPassword(false);
                 setBusy(true);
                 setErr("");
                 setInfo("");
@@ -128,27 +122,8 @@ export function Login({ onLogin, notice = "" }) {
                   placeholder="you@hotel.com"
                 />
               </label>
-              <div className="field">
-                <label htmlFor="login-password">Password</label>
-                <div className="password-entry">
-                  <input
-                    id="login-password"
-                    type={showPassword ? "text" : "password"}
-                    value={pass}
-                    onChange={(e) => setPass(e.target.value)}
-                    required
-                    autoComplete="current-password"
-                    placeholder="Enter password"
-                  />
-                  <button
-                    type="button"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    onClick={() => setShowPassword(visible => !visible)}
-                  >
-                    <Icon name={showPassword ? "eyeOff" : "eye"} size={18} />
-                  </button>
-                </div>
-              </div>
+              <PasswordField label="Password" id="login-password" autoComplete="current-password"
+                value={pass} onChange={e => setPass(e.target.value)} placeholder="Enter password" />
               {err && <div className="error">{err}</div>}
               <Button type="submit" disabled={busy}>
                 {busy ? "Signing in…" : "Sign in"}
@@ -157,7 +132,7 @@ export function Login({ onLogin, notice = "" }) {
                 type="button"
                 className="text-btn"
                 onClick={() => {
-                  setShowPassword(false);
+                  setPass("");
                   setMode("reset");
                   setErr("");
                   setInfo("");
@@ -284,17 +259,8 @@ export function Login({ onLogin, notice = "" }) {
                       autoComplete="one-time-code"
                     />
                   </label>
-                  <label className="field">
-                    New password
-                    <input
-                      type="password"
-                      value={pass}
-                      onChange={(e) => setPass(e.target.value)}
-                      required
-                      minLength={8}
-                      placeholder="At least 8 characters"
-                    />
-                  </label>
+                  <PasswordField label="New password" minLength={8} placeholder="At least 8 characters"
+                    value={pass} onChange={e => setPass(e.target.value)} />
                 </>
               ) : null}
               {info && <div className="notice">{info}</div>}
@@ -311,6 +277,7 @@ export function Login({ onLogin, notice = "" }) {
                 className="text-btn"
                 onClick={() => {
                   setMode("login");
+                  setPass("");
                   setResetToken("");
                   setResetRequested(false);
                   setInfo("");

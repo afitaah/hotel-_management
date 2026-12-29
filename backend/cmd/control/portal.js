@@ -37,6 +37,43 @@ function button(parent,text,action) {
   const b=add(parent,"button",text,"quiet");
   b.type="button"; b.onclick=action;
 }
+const hidePassword = new WeakMap();
+function passwordToggle(field, label) {
+  const caption = field.parentElement;
+  field.id = field.form.id + "-" + field.name;
+  caption.htmlFor = field.id;
+  const wrap = document.createElement("div");
+  wrap.className = "password-entry";
+  caption.after(wrap);
+  wrap.append(field);
+  field.spellcheck = false;
+  field.autocapitalize = "none";
+  const toggle = add(wrap,"button");
+  toggle.type = "button";
+  const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 24 24");
+  svg.setAttribute("aria-hidden","true");
+  const eye = document.createElementNS(svg.namespaceURI,"path");
+  svg.append(eye);
+  toggle.append(svg);
+  function reveal(visible) {
+    field.type = visible ? "text" : "password";
+    toggle.setAttribute("aria-label",(visible ? "Hide " : "Show ") + label);
+    eye.setAttribute("d",visible
+      ? "M3 3l18 18 M9 5.5A10 10 0 0 1 12 5c6.5 0 10 7 10 7s-1 2-3 3.8 M6 7C3.4 9.1 2 12 2 12s3.5 7 10 7q2 0 4-1 M10 10a3 3 0 0 0 4 4"
+      : "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0");
+  }
+  hidePassword.set(field, () => reveal(false));
+  reveal(false);
+  toggle.onclick = () => reveal(field.type === "password");
+}
+passwordToggle(el("login").elements.password, "password");
+function hidePasswords(event) {
+  event.target.querySelectorAll(".password-entry input[type=text]").forEach(field => hidePassword.get(field)());
+}
+document.addEventListener("submit",hidePasswords);
+document.addEventListener("reset",hidePasswords);
+
 function clearSession(){
   token="";data=null;saveAction=null;
   dialog.close();fieldBox.replaceChildren();
@@ -61,7 +98,7 @@ function form(title,submit,action){
 function input(label,name,type="text"){
   const field=add(add(fieldBox,"label",label),"input");
   Object.assign(field,{name,type,required:true});
-  if(type==="password"){field.minLength=8;field.autocomplete="new-password";}
+  if(type==="password"){field.minLength=8;field.autocomplete="new-password";passwordToggle(field,"temporary password");}
 }
 function select(label,name,options,value=""){
   const field=add(add(fieldBox,"label",label),"select");

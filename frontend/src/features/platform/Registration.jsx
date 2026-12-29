@@ -1,5 +1,5 @@
 import React, {useState} from "react";
-import {Button, Modal} from "../../shared/ui";
+import {Button, Modal, PasswordField} from "../../shared/ui";
 
 const tasks = {
   rooms:"Create and edit room types, rooms and rates",
@@ -56,7 +56,8 @@ export function Registration({defaults,delegate,billing, close, save}) {
         {step===1 && <>
           {input("name","Owner name")}
           {input("email","Owner email","email")}
-          {input("password","Temporary password","password",{minLength:8,maxLength:72,autoComplete:"new-password",placeholder:"At least 8 characters"})}
+          <PasswordField label="Temporary password" minLength={8} maxLength={72} placeholder="At least 8 characters"
+            value={form.password || ""} onChange={e=>change("password",e.target.value)} />
           <strong>Owner access</strong>
           <p>Monitoring includes business-wide reports, room status and guest account visibility.</p>
           {delegate && <div className="platform-options">{["Monitoring","Managing","Custom"].map(p=>

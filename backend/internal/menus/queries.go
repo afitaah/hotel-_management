@@ -6,7 +6,7 @@ const sqlMenuMeta = `SELECT coalesce(m.route,''),
   coalesce(CASE WHEN tm.parent_overridden THEN tm.parent_code ELSE m.parent_code END,'')
 FROM menus m
 LEFT JOIN tenant_menus tm ON tm.tenant_id=$1 AND tm.menu_code=m.code
-WHERE m.code=$2`
+WHERE m.code=$2 AND m.route IS DISTINCT FROM '/staff'`
 
 const sqlMenuIconExists = `SELECT EXISTS(SELECT 1 FROM menus WHERE icon=$1)`
 

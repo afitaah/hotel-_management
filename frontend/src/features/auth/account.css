@@ -130,13 +130,15 @@ body:has(.account-dialog[open]) { overflow:hidden; }
 .security-field label { font-size:13px; font-weight:620; color:#263f43; }
 .security-field small { color:#607479; font-size:12px; }
 .password-entry { position:relative; margin-top:6px; }
+.field .password-entry { margin-top:0; }
+.password-entry input::-ms-reveal { display:none; }
 .password-entry input {
   width:100%; border:1px solid #ceddd9; background:#fcfdfd; height:41px;
   border-radius:9px; padding:0 46px 0 12px; color:var(--ink);
 }
 .password-entry input:focus { border-color:#258976; outline:3px solid #def1eb; }
 .password-entry button {
-  position:absolute; right:2px; top:2px; height:37px; width:40px;
+  position:absolute; right:2px; top:2px; height:37px; width:40px; padding:0;
   display:grid; place-items:center; background:none; border:0; color:#627b7b; border-radius:8px;
 }
 .password-entry button:hover { color:var(--teal); background:#edf6f2; }

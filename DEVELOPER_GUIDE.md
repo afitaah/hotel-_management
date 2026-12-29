@@ -54,7 +54,7 @@ New control installations include this rule. For an existing shared database, ve
 
 ### Staff and roles
 
-Open **Staff & roles** in the sidebar or **Administration > Staff & roles**. Choose **Add member**. The current hotel is preselected. Enter the employee's name, unique login email and temporary password, choose a role and create the member. They must change their password at first sign-in.
+Open **Administration**. Managing owners and hotel managers start on **Staff & roles**. Other users see only the sections their permissions allow. Choose **Add member**. The current hotel is preselected. Enter the employee's name, unique login email and temporary password, choose a role and create the member. They must change their password at first sign-in.
 
 - Managing owners can use **Change branches** to assign one role at multiple hotels. They can appoint a Hotel Manager and use **Roles > Create staff role** to combine eligible hotel duties.
 - Hotel Managers can add, edit, deactivate and reactivate employees working only at their current branch. They can assign Receptionist, Cashier, Housekeeping or Night Auditor. Shared staff, managers and custom roles require the owner.
@@ -62,7 +62,7 @@ Open **Staff & roles** in the sidebar or **Administration > Staff & roles**. Cho
 - Monitoring owners have no staff controls from ownership alone. Company owners need a role with members.view, members.create, roles.assign and roles.revoke together at an active property or company-wide. Only the designated HOTEL_MANAGER code grants the manager workflow.
 - Protected accounts and complex legacy assignments stay outside the simplified editor. Use the platform's access controls for those. Access history lists recent changes made through Staff & roles.
 
-For existing installations, run `db/38-staff-menu.sql` with the intended hotel schema first in the search path. Apply it once per hotel schema. The menu entry is included in fresh installs. Use **Administration > Menus** to rename, move, group or hide the shortcut. Hiding the shortcut leaves the Settings tab available. Staff authority still comes from the user's assignments. Deploy the API and frontend together. Verify with `python tests/native.py access` and `python tests/native.py browser` on an isolated test instance.
+The former `/staff` link opens `/settings`. Existing menu entries from migration 38 are ignored. No database update is required. Deploy the API and frontend together. Verify with `python tests/native.py access` and `python tests/native.py browser` on an isolated test instance.
 
 Use **Continue setup → Initial setup → Enter hotel** to configure rooms and rates. The checklist reads saved room types, active rooms and an active member's booking role. It does not certify readiness for production. Verify tax, services, staff permissions and business date before taking bookings. **Exit hotel** closes the audited two-hour session.
 

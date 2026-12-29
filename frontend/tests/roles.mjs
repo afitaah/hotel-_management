@@ -8,6 +8,20 @@ const users = JSON.parse(readFileSync(0, "utf8"));
 const server = await createServer({server:{port:5197,open:false,strictPort:false,watch:null,hmr:false}});
 await server.listen();
 const failures = [];
+async function checkPassword(scope, label) {
+  const field = scope.getByLabel(label,{exact:true});
+  const value = await field.inputValue();
+  assert.equal(await field.getAttribute("type"), "password");
+  const show = scope.getByRole("button",{name:"Show "+label.toLowerCase(),exact:true});
+  const box = await field.boundingBox(), icon = await show.boundingBox();
+  assert(icon && icon.x >= box.x && icon.x + icon.width <= box.x + box.width + 1);
+  await show.press("Enter");
+  assert.equal(await field.getAttribute("type"), "text");
+  assert.equal(await scope.locator(".password-entry input[type=text]").count(), 1);
+  await scope.getByRole("button",{name:"Hide "+label.toLowerCase(),exact:true}).click();
+  assert.equal(await field.getAttribute("type"), "password");
+  assert.ok(await field.inputValue() === value);
+}
 let browser;
 try {
   browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || "msedge"});
@@ -31,9 +45,12 @@ try {
       await page.getByLabel("Email address").fill(email);
       if (role==="platform") {
         await page.getByLabel("Password",{exact:true}).fill("deliberately-invalid");
+        await checkPassword(page,"Password");
+        await page.getByRole("button",{name:"Show password",exact:true}).click();
         await page.getByRole("button",{name:"Sign in",exact:true}).click();
         await page.getByText(/Invalid email or password/i).waitFor();
         assert.equal(rejectedLogin,false);
+        assert.equal(await page.getByLabel("Password",{exact:true}).getAttribute("type"),"password");
       }
       await page.getByLabel("Password",{exact:true}).fill(password);
       await page.getByRole("button",{name:"Sign in",exact:true}).click();
@@ -61,6 +78,9 @@ try {
       await profile.getByText(email,{exact:true}).waitFor();
       await profile.getByRole("button",{name:"Account settings",exact:true}).click();
       await profile.getByLabel("Current password",{exact:true}).waitFor();
+      if(role==="owner") for(const label of ["Current password","New password","Confirm new password"]) {
+        await checkPassword(profile,label);
+      }
       await page.keyboard.press("Escape");
       await profile.waitFor({state:"hidden"});
       const menu = await page.locator("nav button").allTextContents();
@@ -68,7 +88,7 @@ try {
       console.log(role, menu.join(", "));
       const button = name => page.getByRole("button",{name,exact:true});
       const dialog = page.getByRole("dialog");
-      const fill = (name,value) => dialog.getByLabel(name).fill(value);
+      const fill = (name,value) => dialog.getByLabel(name,{exact:name==="Temporary password"}).fill(value);
       const submit = async () => {
         await dialog.locator("button[type=submit]").click();
         await dialog.waitFor({state:"hidden"});
@@ -76,7 +96,7 @@ try {
       };
       if (role==="manager") assert(menu.includes("Administration"));
       else if (!["owner","platform"].includes(role)) assert(!menu.includes("Administration"));
-      assert.equal(menu.includes("Staff & roles"), ["owner","manager"].includes(role));
+      assert(!menu.includes("Staff & roles"));
       for (const title of menu) {
         await page.locator("nav").getByRole("button",{name:title.trim(),exact:true}).first().click();
         await page.waitForLoadState("networkidle");
@@ -119,13 +139,19 @@ try {
         if (screen === "/settings" || screen === "/reports") {
           const tabs = page.locator(screen === "/settings" ? ".settings-tabs button" : ".report-tabs button");
           assert(await tabs.count() > 0);
+          if (screen === "/settings" && ["owner","manager"].includes(role)) {
+            assert.equal(await tabs.first().innerText(),"Staff & roles");
+            assert.equal(await tabs.first().getAttribute("aria-pressed"),"true");
+            await page.locator(".staff-directory").waitFor();
+          }
           for (const item of await tabs.all()) {
             await item.click();
             await page.waitForLoadState("networkidle");
             assert.deepEqual(await page.locator(".error:visible").allTextContents(),[]);
           }
         }
-        if (screen === "/staff" && ["owner","manager"].includes(role)) {
+        if (screen === "/settings" && ["owner","manager"].includes(role)) {
+          await button("Staff & roles").click();
           const workspace = page.locator(".staff-directory");
           await workspace.getByRole("button",{name:"Add member"}).click();
           await dialog.locator(".staff-editor p").filter({hasText:"Royal Hotel Jigjiga"}).first().waitFor();
@@ -133,7 +159,8 @@ try {
           assert.equal(await dialog.getByRole("radio",{name:/Hotel Manager/}).count(),role==="owner"?1:0);
           await dialog.getByLabel("Full name").fill("Assistant "+role);
           await dialog.getByLabel("Email address").fill("assistant-"+role+"@demo.local");
-          await dialog.getByLabel("Temporary password").fill(users.manager[1]);
+          await fill("Temporary password",users.manager[1]);
+          await checkPassword(dialog,"Temporary password");
           await dialog.getByRole("radio",{name:/Receptionist/}).check();
           await dialog.getByRole("button",{name:"Create member"}).click();
           const person=workspace.locator(".staff-line").filter({hasText:"Assistant "+role});
@@ -174,7 +201,7 @@ try {
           const editor=page.locator(".sidebar-editor");
           await page.setViewportSize({width:390,height:760});
           assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
-          assert.equal(await editor.getByRole("switch",{name:"Show Staff & roles"}).count(),1);
+          assert.equal(await editor.getByRole("switch",{name:"Show Staff & roles"}).count(),0);
           assert.equal(await editor.getByRole("switch",{name:"Show Administration"}).count(),0);
           await editor.getByRole("switch",{name:"Show Front office"}).click();
           await button("Preview").click();
@@ -216,6 +243,7 @@ try {
           await fill("Full name","Test employee");
           await fill("Email","employee@demo.local");
           await fill("Temporary password",users.manager[1]);
+          await checkPassword(dialog,"Temporary password");
           await submit();
           await page.getByLabel("Find a role",{exact:true}).waitFor();
           await button("Back to team").click();
@@ -384,6 +412,7 @@ try {
           await fill("Owner name","Browser Owner");
           await fill("Owner email",users.newOwner[0]);
           await fill("Temporary password",users.newOwner[1]);
+          await checkPassword(dialog,"Temporary password");
           await button("Continue").click();
           await dialog.getByText("Hidden",{exact:true}).waitFor();
           await button("Continue").click();

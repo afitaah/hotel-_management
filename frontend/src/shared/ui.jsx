@@ -101,6 +101,41 @@ export function Pill({ value }) {
     </span>
   );
 }
+export function PasswordField({ label, hint, id, className = "field", autoComplete = "new-password", ...props }) {
+  const generatedId = React.useId();
+  const inputId = id || generatedId;
+  const input = React.useRef(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const form = input.current?.form;
+    if (!form) return;
+    const hide = () => setVisible(false);
+    form.addEventListener("submit", hide);
+    form.addEventListener("reset", hide);
+    return () => {
+      form.removeEventListener("submit", hide);
+      form.removeEventListener("reset", hide);
+    };
+  }, []);
+  return (
+    <div className={className}>
+      <div>
+        <label htmlFor={inputId}>{label}</label>
+        {hint && <small id={inputId + "-hint"}>{hint}</small>}
+      </div>
+      <div className="password-entry">
+        <input required {...props} id={inputId} ref={input} type={visible ? "text" : "password"}
+          autoComplete={autoComplete} spellCheck={false} autoCapitalize="none" autoCorrect="off"
+          aria-describedby={hint ? inputId + "-hint" : undefined} />
+        <button type="button" aria-label={(visible ? "Hide " : "Show ") + label.toLowerCase()}
+          onClick={() => setVisible(current => !current)}>
+          <Icon name={visible ? "eyeOff" : "eye"} size={18} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function Field({
   label,
   name,
@@ -115,6 +150,10 @@ export function Field({
   step,
   hint, pattern, title, maxLength, readOnly, uppercase,
 }) {
+  if (type === "password") {
+    return <PasswordField {...{name, label, required, placeholder, hint, pattern, title, maxLength, readOnly}}
+      value={value ?? ""} onChange={e => onChange(name, e.target.value)} />;
+  }
   return (
     <label className="field">
       <span>{label}</span>

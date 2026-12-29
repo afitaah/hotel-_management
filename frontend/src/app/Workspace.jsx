@@ -11,7 +11,6 @@ import { Folios } from "../features/billing/Folios";
 import { Housekeeping } from "../features/housekeeping/Housekeeping";
 import { Laundry } from "../features/laundry/Laundry";
 import { NightAudit } from "../features/night-audit/NightAudit";
-import { StaffPage } from "../features/administration/StaffDirectory";
 import { Settings } from "../features/administration/Settings";
 import { Audit } from "../features/audit/Audit";
 
@@ -49,7 +48,6 @@ const routes = {
   },
   "/laundry": { Screen: Laundry, ops: ["laundry-services"] },
   "/night-audit": { Screen: NightAudit, ops: [], optional: ["night-audit", "reservations", "empty-days"] },
-  "/staff": { Screen: StaffPage, ops: ["settings"] },
   "/settings": { Screen: Settings, ops: ["settings"] },
   "/audit": { Screen: Audit, ops: ["audit"] },
 };

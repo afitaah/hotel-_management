@@ -1,28 +1,6 @@
-import React, { useEffect, useId, useState } from "react";
-import { Button, Icon } from "../../shared/ui";
+import React, { useEffect, useState } from "react";
+import { Button, Icon, PasswordField } from "../../shared/ui";
 import { request } from "../../shared/api";
-
-function PasswordField({ name, label, hint, autoComplete = "new-password" }) {
-  const id = useId();
-  const [visible, reveal] = useState(false);
-  return (
-    <div className="security-field">
-      <div>
-        <label htmlFor={id}>{label}</label>
-        {hint && <small id={id + "-hint"}>{hint}</small>}
-      </div>
-      <div className="password-entry">
-        <input id={id} name={name} type={visible ? "text" : "password"} required
-          autoComplete={autoComplete} minLength={hint ? 8 : undefined}
-          aria-describedby={hint ? id + "-hint" : undefined} />
-        <button type="button" aria-label={(visible ? "Hide " : "Show ") + label.toLowerCase()}
-          onClick={() => reveal(!visible)}>
-          <Icon name={visible ? "eyeOff" : "eye"} size={18} />
-        </button>
-      </div>
-    </div>
-  );
-}
 
 export function AccountSecurity({ session, close }) {
   const [account, setAccount] = useState(null);
@@ -98,9 +76,9 @@ export function AccountSecurity({ session, close }) {
     {account && <form key={mfa ? "authenticator" : "password"} onSubmit={save}>
       <div className="security-fields">
         {!mfa ? <>
-          <PasswordField name="current_password" label="Current password" autoComplete="current-password" />
-          <PasswordField name="password" label="New password" hint="At least 8 characters" />
-          <PasswordField name="confirm" label="Confirm new password" />
+          <PasswordField className="security-field" name="current_password" label="Current password" autoComplete="current-password" />
+          <PasswordField className="security-field" name="password" label="New password" hint="At least 8 characters" minLength={8} />
+          <PasswordField className="security-field" name="confirm" label="Confirm new password" />
         </> : <>
           <div className="authenticator-title">
             <h3>Authenticator app</h3>
@@ -108,7 +86,7 @@ export function AccountSecurity({ session, close }) {
           </div>
           {enabled ? <>
             <p>Enter your password to turn off the extra sign-in check.</p>
-            <PasswordField name="password" label="Confirm password" autoComplete="current-password" />
+            <PasswordField className="security-field" name="password" label="Confirm password" autoComplete="current-password" />
           </> : pending ? <>
             {secret ? <><p>Add this setup key to your authenticator app, then enter the code it generates.</p>
               <code>{secret}</code></> :

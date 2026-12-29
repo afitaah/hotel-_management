@@ -372,6 +372,7 @@ export function App() {
       .then((c) => {
         if (!alive) return;
         const withRelatedPages = items => items.flatMap(item => {
+          if (item.route === "/staff") return []; // Older APIs still send this shortcut.
           if (item.route === "/reservations" && c.permissions?.["reservations.view"])
             return [item, { ...item, code: "STAY_MANAGEMENT", route: "/stays", title: "Stay Management", icon: "bed" }];
           if (item.route === "/dashboard" && c.permissions?.["dashboard.view"] &&

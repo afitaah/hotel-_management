@@ -12,7 +12,6 @@ export const APP_PATHS = new Set([
   "/housekeeping",
   "/laundry",
   "/night-audit",
-  "/staff",
   "/settings",
   "/audit",
   "/platform",
@@ -20,6 +19,7 @@ export const APP_PATHS = new Set([
 
 export function normalizePath(pathname = window.location.pathname) {
   const path = String(pathname || "/").replace(/\/+$/, "") || "/";
+  if (path === "/staff") return "/settings";
   if (path === "/") return "/dashboard";
   return APP_PATHS.has(path) ? path : "/dashboard";
 }

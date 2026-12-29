@@ -1086,17 +1086,14 @@ def modules(demo):
     call("hms/module", owner, scope, status)
 
     rooms_menu = {"code": "ROOMS", "title": "Room board", "sort_order": 10, "visible": True}
-    staff_menu = dict(code="STAFF_ROLES",title="Staff & roles",sort_order=85,visible=True)
-    def staff_links(token):
-        return [row for row in call("hms/context",token,scope)["menus"] if row.get("route")=="/staff"]
-    assert len(staff_links(owner))==1 and not staff_links(demo.desk)
-    call("hms/menu",owner,scope,dict(staff_menu,visible=False))
-    assert not staff_links(owner) and call("hms/settings",owner,scope)["staff_directory"]
-    call("hms/menu",owner,scope,dict(staff_menu,title="Branch staff",sort_order=12,parent_code="FRONT"))
-    link, = staff_links(owner)
-    assert link["title"]=="Branch staff" and link["parent_code"]=="FRONT" and link["sort_order"]==12
-    call("hms/menu",owner,scope,dict(staff_menu,parent_code="REGISTRY_DEFAULT"))
+    # A database upgraded through migration 38 still contains the old shortcut.
+    demo.sql("INSERT INTO menus(code,module_code,title,route,icon,sort_order) VALUES ('STAFF_ROLES','ADMIN','Staff & roles','/staff','users',85) ON CONFLICT DO NOTHING")
     original = call("hms/settings", owner, scope)["menus"]
+    for rows in [original,call("hms/context",owner,scope)["menus"]]:
+        assert all(m.get("route")!="/staff" for m in rows)
+        assert sum(m.get("route")=="/settings" for m in rows)==1
+    assert call("hms/settings",owner,scope)["staff_directory"]["level"]=="owner"
+    call("hms/menu",owner,scope,dict(code="STAFF_ROLES",title="Old staff",sort_order=85,visible=True),expected=400)
     renamed = {**rooms_menu, "title": "Temporary room label"}
     hide_admin = dict(code="ADMIN", title="Administration", sort_order=90, visible=False)
     call("hms/menu", owner, scope, dict(expected=original, changes=[renamed, hide_admin]), expected=400)

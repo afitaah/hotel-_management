@@ -272,9 +272,6 @@ INSERT INTO permissions VALUES
  ('audit.view','ADMIN','View audit trail');
 INSERT INTO menus VALUES ('DASHBOARD',NULL,'PMS','dashboard.view','Overview','/dashboard','dashboard',10),('FRONT',NULL,'PMS',NULL,'Front office',NULL,'front',20),('ROOMS','FRONT','PMS','rooms.view','Room board','/rooms','bed',10),('RATES','FRONT','PMS','rates.view','Tariffs','/rates','wallet',15),('RESERVATIONS','FRONT','PMS','reservations.view','Reservations','/reservations','calendar',20),('GUESTS','FRONT','PMS','guests.view','Guests','/guests','users',30),('BILLING',NULL,'BILLING','folios.view','Guest accounts','/folios','wallet',30),('HK',NULL,'HOUSEKEEPING','housekeeping.view','Housekeeping','/housekeeping','clean',40),('NIGHT',NULL,'BILLING','night_audit.view','Night audit','/night-audit','moon',50),('ADMIN',NULL,'ADMIN','hotels.view','Administration','/settings','settings',90),('AUDIT',NULL,'ADMIN','audit.view','Audit log','/audit','shield',100);
 INSERT INTO menus(code,parent_code,module_code,permission_code,title,route,icon,sort_order)
-VALUES ('STAFF_ROLES',NULL,'ADMIN',NULL,'Staff & roles','/staff','users',85)
-ON CONFLICT (code) DO NOTHING;
-INSERT INTO menus(code,parent_code,module_code,permission_code,title,route,icon,sort_order)
 VALUES ('LAUNDRY',NULL,'LAUNDRY','laundry.view','Laundry','/laundry','clean',45);
 -- RLS applies to all tenant operational data; the application also checks hotel and permission scope.
 DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['hotels','tenant_modules','tenant_menus','roles','role_permissions','assignments','user_permission_grants','room_types','rooms','guests','reservations','folios','folio_entries','housekeeping_tasks','night_audits','audit_logs','rate_calendar','rate_import_batches','rate_price_history','reservation_night_rates','laundry_services'] LOOP

@@ -54,20 +54,20 @@ func TestSettingsUsesItsReadPermissions(t *testing.T) {
 	}
 }
 
-func TestStaffMenuRequiresDerivedAuthority(t *testing.T) {
-	menus := []map[string]any{{"code": "STAFF_ROLES", "route": "/staff", "visible": true}}
+func TestStaffAuthorityUsesAdministrationOnly(t *testing.T) {
+	menus := []map[string]any{
+		{"code": "STAFF_ROLES", "route": "/staff", "visible": true},
+		{"code": "ADMIN", "route": "/settings", "visible": true},
+	}
 	markModulesAvailable(menus)
-	perm := map[string]bool{"roles.view": true, "members.view": true}
-	if len(FilterMenus(menus, perm, false)) != 0 || len(ManagementIndex(menus, perm)) != 0 {
-		t.Fatal("Staff directory exposed without authority")
+	if len(FilterMenus(menus, map[string]bool{}, false)) != 0 {
+		t.Fatal("Unexpected administration access")
 	}
-	perm["staff.manage"] = true
-	if len(FilterMenus(menus, perm, false)) != 1 {
-		t.Fatal("Missing staff directory")
-	}
-	menus[0]["visible"] = false
-	if len(FilterMenus(menus, perm, false)) != 0 {
-		t.Fatal("Hidden staff directory remained visible")
+	perm := map[string]bool{"staff.manage": true}
+	for _, items := range [][]map[string]any{FilterMenus(menus, perm, false), ManagementIndex(menus, perm)} {
+		if len(items) != 1 || items[0]["route"] != "/settings" {
+			t.Fatalf("Expected Administration only, got %v", items)
+		}
 	}
 }
 

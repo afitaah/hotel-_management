@@ -50,6 +50,7 @@ export function Settings({
   const [selectedTab, setTab] = useState(initialTab || "");
   const tab = tabs.includes(selectedTab) ? selectedTab : tabs[0];
   const d = config || {};
+  const staffScope = d.staff_directory?.level;
   const roles = d.roles || [],
     hotels = d.hotels || [],
     members = d.members || [],
@@ -75,8 +76,8 @@ export function Settings({
   return (
     <>
       <PageHead
-        eyebrow="ADMINISTRATION"
-        title="Settings"
+        eyebrow={staffScope === "owner" ? "MANAGING OWNER" : staffScope === "manager" ? "HOTEL MANAGER" : "HOTEL SETTINGS"}
+        title="Administration"
         description={context.info.hotel}
       />
       <div className="tabs settings-tabs">
@@ -95,6 +96,8 @@ export function Settings({
           </button>
         ))}
       </div>
+      {tab === "Staff & roles" && !loading && config && !d.staff_directory &&
+        <p role="alert">Staff management is unavailable for this account at this branch.</p>}
       {tab === "Staff & roles" && d.staff_directory && (
         <StaffDirectory key={context.info.hotel_id} data={d.staff_directory} hotel={context.info.hotel_id} {...{mutate,loading}} />
       )}

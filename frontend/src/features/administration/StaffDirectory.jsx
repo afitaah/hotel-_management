@@ -1,5 +1,5 @@
 ﻿import React, { useState } from "react";
-import { Button, Modal, PageHead, Panel } from "../../shared/ui";
+import { Button, Modal, Panel, PasswordField } from "../../shared/ui";
 import "./staff-directory.css";
 
 const descriptions = {
@@ -16,20 +16,6 @@ const snapshot = person => ({
   id:person.id, expected_name:person.name, expected_active:person.active,
   expected_assignments:person.assignments
 });
-
-export function StaffPage({config, context, mutate, loading, loadError, has}) {
-  const hotel = context.info.hotel_id;
-  const directory = config?.staff_directory;
-  if (loadError || (loading && !directory)) return null;
-  if (!has("staff.manage") || !directory) {
-    return <p role="alert">Staff management is unavailable at this branch. Ask your company owner to check your access.</p>;
-  }
-  const menu = context.menus.find(item => item.route === "/staff");
-  return <>
-    <PageHead eyebrow="ADMINISTRATION" title={menu?.title || "Staff & roles"} description={context.info.hotel} />
-    <StaffDirectory key={hotel} data={directory} {...{hotel, mutate, loading}} />
-  </>;
-}
 
 export function StaffDirectory({data, hotel, mutate, loading}) {
   const {roles, people, hotels, level, history, permissions} = data;
@@ -132,7 +118,7 @@ export function StaffDirectory({data, hotel, mutate, loading}) {
             <label className="field">Full name<input name="name" defaultValue={member?.name} required maxLength={120}/></label>
             {!member&&<>
               <label className="field">Email address<input type="email" name="email" required autoComplete="off"/></label>
-              <label className="field">Temporary password<input type="password" name="password" autoComplete="new-password" required minLength={8} maxLength={72}/></label>
+              <PasswordField label="Temporary password" name="password" minLength={8} maxLength={72} />
               <small>Use at least 8 characters. The employee will change this password at first sign-in.</small>
             </>}
             <div><strong>Branch access</strong><p>{dialog.sites.map(name).join(", ")||"Select a branch"}</p>
