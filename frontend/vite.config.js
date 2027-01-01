@@ -6,6 +6,6 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     // The native launcher selects Go directly. Keep Compose as the default.
-    proxy: {'/api': process.env.HMS_API_TARGET || 'http://127.0.0.1:8088'},
+    proxy: {'^/(so/)?api/': process.env.HMS_API_TARGET || 'http://127.0.0.1:8088'},
   },
 });

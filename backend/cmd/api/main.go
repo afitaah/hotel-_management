@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
@@ -9,6 +11,8 @@ import (
 	"os"
 	"strconv"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"hms.local/backend/internal/config"
 	"hms.local/backend/internal/database"
@@ -19,63 +23,106 @@ import (
 var web fs.FS
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	ctx := context.Background()
 	cfg, e := config.Load()
 	if e != nil {
-		log.Fatal(e)
-	}
-	// The managed PostgreSQL CA is public certificate data supplied at runtime.
-	// Keep credentials and certificates out of both the image and build context.
-	if ca := os.Getenv("HMS_DB_CA"); ca != "" {
-		u, err := url.Parse(cfg.DatabaseURL)
-		if err != nil || u.Query().Get("sslmode") != "verify-full" {
-			log.Fatal("HMS_DB_CA requires verified PostgreSQL TLS")
-		}
-		f, err := os.CreateTemp("", "hotelhub-ca-*.crt")
-		if err != nil {
-			log.Fatal("cannot create CA file")
-		}
-		defer os.Remove(f.Name())
-		_, err = f.WriteString(ca)
-		if f.Close() != nil || err != nil {
-			log.Fatal("cannot write CA file")
-		}
-		q := u.Query()
-		q.Set("sslrootcert", f.Name())
-		u.RawQuery = q.Encode()
-		cfg.DatabaseURL = u.String()
-	}
-	db, e := database.Connect(ctx, cfg.DatabaseURL)
-	if e != nil {
-		log.Fatal("database connection failed, check the private host, role, password and TLS settings")
-	}
-	defer db.Close()
-	if e = cfg.Deployment.Check(ctx, db); e != nil {
-		log.Fatal(e)
-	}
-	if len(os.Args) == 2 && os.Args[1] == "--renew-once" {
-		if err := reservations.RenewOverdue(ctx, db, cfg.Deployment.Country); err != nil {
-			log.Fatal(err)
-		}
-		return
-	}
-	go reservations.RunRenewals(ctx, db, cfg.Deployment.Country)
-	a := server.New(db, cfg.Deployment)
-	handler := a.Handler()
-	if web != nil {
-		handler, e = server.WithWeb(handler, web)
-		if e != nil {
-			log.Fatal(e)
-		}
+		return e
 	}
 	if port := os.Getenv("PORT"); port != "" && os.Getenv("HTTP_ADDR") == "" {
 		n, err := strconv.Atoi(port)
 		if err != nil || n < 1 || n > 65535 {
-			log.Fatal("invalid PORT")
+			return errors.New("invalid PORT")
 		}
 		cfg.Address = ":" + port
 	}
+	// Only explicitly configured sites can be mounted. No request supplies a DSN.
+	type site struct {
+		deployment config.Deployment
+		dsn        string
+	}
+	sites := []site{{cfg.Deployment, cfg.DatabaseURL}}
+	if cfg.SomaliaURL != "" {
+		sites = append(sites, site{config.Deployment{Country: "SO", Currency: "USD", Zone: "Africa/Mogadishu"}, cfg.SomaliaURL})
+	}
+	connect := database.Connect
+	if len(sites) > 1 {
+		connect = database.ConnectSite
+	}
+	pools := make([]*pgxpool.Pool, 0, len(sites))
+	handlers := make([]http.Handler, 0, len(sites))
+	for _, site := range sites {
+		dsn, cleanup, err := withCA(site.dsn)
+		if err != nil {
+			return err
+		}
+		defer cleanup()
+		db, err := connect(ctx, dsn)
+		if err != nil {
+			return errors.New(site.deployment.Country + ": database connection failed, check host, credentials and TLS")
+		}
+		defer db.Close()
+		if err = site.deployment.Check(ctx, db); err != nil {
+			return fmt.Errorf("%s: %w", site.deployment.Country, err)
+		}
+		pools = append(pools, db)
+		handler := server.New(db, site.deployment).Handler()
+		if web != nil {
+			handler, err = server.WithWeb(handler, web)
+			if err != nil {
+				return err
+			}
+		}
+		handlers = append(handlers, handler)
+	}
+	// Start workers only after all sites have passed the role and country checks.
+	if len(os.Args) == 2 && os.Args[1] == "--renew-once" {
+		var failures []error
+		for i, db := range pools {
+			failures = append(failures, reservations.RenewOverdue(ctx, db, sites[i].deployment.Country))
+		}
+		return errors.Join(failures...)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	for i, db := range pools {
+		go reservations.RunRenewals(ctx, db, sites[i].deployment.Country)
+	}
+	handler := handlers[0]
+	if len(sites) == 2 {
+		handler = server.Unified(handlers[0], handlers[1], pools...)
+	}
 	srv := &http.Server{Addr: cfg.Address, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
-	log.Printf("HMS API listening on %s", cfg.Address)
-	log.Fatal(srv.ListenAndServe())
+	log.Printf("HMS listening on %s (%d site(s))", cfg.Address, len(sites))
+	return srv.ListenAndServe()
+}
+
+func withCA(dsn string) (string, func(), error) {
+	ca := os.Getenv("HMS_DB_CA")
+	if ca == "" {
+		return dsn, func() {}, nil
+	}
+	u, err := url.Parse(dsn)
+	if err != nil || u.Query().Get("sslmode") != "verify-full" {
+		return "", nil, errors.New("HMS_DB_CA requires verified PostgreSQL TLS")
+	}
+	f, err := os.CreateTemp("", "hotelhub-ca-*.crt")
+	if err != nil {
+		return "", nil, errors.New("cannot create CA file")
+	}
+	cleanup := func() { os.Remove(f.Name()) }
+	_, err = f.WriteString(ca)
+	if f.Close() != nil || err != nil {
+		cleanup()
+		return "", nil, errors.New("cannot write CA file")
+	}
+	q := u.Query()
+	q.Set("sslrootcert", f.Name())
+	u.RawQuery = q.Encode()
+	return u.String(), cleanup, nil
 }

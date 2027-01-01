@@ -1,3 +1,4 @@
+import { mount } from "./site.js";
 // Keep the bearer token off the event bus, including for delayed responses.
 const sessionEvents = new WeakMap();
 function notifySession(type, session) {
@@ -27,7 +28,7 @@ export async function request(path, session, scope, body) {
       headers["X-Management-Session"] = scope.managementToken;
     }
   }
-  const r = await fetch("/api/" + path, {
+  const r = await fetch(mount + "/api/" + path, {
     method: body === undefined ? "GET" : "POST",
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),

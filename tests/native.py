@@ -117,8 +117,8 @@ def free_port():
 def shared_database(demo, api_path, env, run, sql):
     run(*sql, "-1", "-f", ROOT / "db/local-somalia.sql")
     address = "127.0.0.1:" + free_port()
-    other = dict(env, HTTP_ADDR=address, HMS_COUNTRY="SO", HMS_CURRENCY="USD",
-                 DATABASE_URL=env["DATABASE_URL"].replace("://hms_app:", "://hms_so:"))
+    other = dict(env, HTTP_ADDR=address, HMS_COUNTRY="ET",
+                 HMS_SO_DATABASE_URL=env["DATABASE_URL"].replace("://hms_app:", "://hms_so:"))
     api = subprocess.Popen([api_path], env=other)
     try:
         for _ in range(60):
@@ -129,8 +129,14 @@ def shared_database(demo, api_path, env, run, sql):
                     break
             except OSError:
                 time.sleep(0.2)
-        so = Demo("http://" + address, demo.password)
+        base = "http://" + address
+        et = Demo(base, demo.password)
+        so = Demo(base + "/so", demo.password)
+        assert et.call("health")["status"] == so.call("health")["status"] == "ok"
+        assert et.call("hms/context", et.owner, et.jigjiga)["info"]["country"] == "ET"
+        so.call("workspaces", et.owner, expected=401)
         token = so.login("platform.so@demo.local", demo.password)
+        et.call("platform/overview", token, expected=401)
         info = so.call("platform/overview", token)
         assert not info["businesses"] and info["defaults"] == {"currency":"USD","timezone":"Africa/Mogadishu"}
         so.call("platform/overview", demo.platform, expected=401)
@@ -150,6 +156,16 @@ def shared_database(demo, api_path, env, run, sql):
         owner = so.login(form["email"],demo.fixture_password)
         assert so.call("hms/context",owner,(created["id"],created["hotel_id"]))["info"]["timezone"]=="Africa/Mogadishu"
         so.call("hms/context",owner,demo.jigjiga,expected=403)
+        so_scope = (created["id"], created["hotel_id"])
+        so_day = so.call("hms/context",owner,so_scope)["info"]["business_date"]
+        so_listing = f"hms/expenses?from={so_day}&to={so_day}"
+        so.call("hms/expense-category", owner, so_scope, {"name":"Mogadishu supplies"})
+        assert "Mogadishu supplies" in so.call(so_listing,owner,so_scope)["categories"]
+        assert "Mogadishu supplies" not in et.call(so_listing,et.owner,et.jigjiga)["categories"]
+        if os.getenv("UNIFIED_BROWSER"):
+            subprocess.run(["node", "tests/unified.mjs"], cwd=ROOT / "frontend", check=True,
+                           input=json.dumps([demo.password, demo.fixture_password]), text=True,
+                           env=dict(os.environ, HMS_API_TARGET=base))
         control_test(api_path,env,run,sql,demo,so,token,form)
     finally:
         api.terminate()

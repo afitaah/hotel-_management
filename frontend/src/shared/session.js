@@ -1,5 +1,6 @@
-const SESSION_KEY = "haven-session";
-const ACTIVITY_KEY = "haven-activity";
+import { storagePrefix } from "./site.js";
+const SESSION_KEY = storagePrefix + "session";
+const ACTIVITY_KEY = storagePrefix + "activity";
 
 /** Match backend absolute session lifetime (8 hours). */
 export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -11,7 +12,7 @@ export function clearSession() {
   sessionStorage.removeItem(ACTIVITY_KEY);
   for (let i = sessionStorage.length - 1; i >= 0; i--) {
     const key = sessionStorage.key(i);
-    if (key && key.startsWith("haven-")) sessionStorage.removeItem(key);
+    if (key && key.startsWith(storagePrefix)) sessionStorage.removeItem(key);
   }
 }
 

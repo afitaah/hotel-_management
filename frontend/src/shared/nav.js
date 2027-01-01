@@ -1,4 +1,5 @@
-const SCOPE_KEY = "haven-scope";
+import { mount, mountFor, storagePrefix } from "./site.js";
+const SCOPE_KEY = storagePrefix + "scope";
 
 export const APP_PATHS = new Set([
   "/dashboard",
@@ -19,7 +20,8 @@ export const APP_PATHS = new Set([
 ]);
 
 export function normalizePath(pathname = window.location.pathname) {
-  const path = String(pathname || "/").replace(/\/+$/, "") || "/";
+  const raw = String(pathname || "/");
+  const path = raw.slice(mountFor(raw).length).replace(/\/+$/, "") || "/";
   if (path === "/staff") return "/settings";
   if (path === "/") return "/dashboard";
   return APP_PATHS.has(path) ? path : "/dashboard";
@@ -31,9 +33,9 @@ export function isPlatformPath(path) {
 
 export function syncUrl(path, replace = false) {
   const next = normalizePath(path);
-  if (window.location.pathname === next) return next;
+  if (window.location.pathname === mount + next) return next;
   const method = replace ? "replaceState" : "pushState";
-  window.history[method]({}, "", next);
+  window.history[method]({}, "", mount + next);
   return next;
 }
 

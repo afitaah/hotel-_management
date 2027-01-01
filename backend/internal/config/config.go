@@ -13,6 +13,7 @@ import (
 type Config struct {
 	Deployment  Deployment
 	DatabaseURL string
+	SomaliaURL  string
 	Address     string
 }
 
@@ -27,6 +28,13 @@ func load(localEnvPath string) (Config, error) {
 		if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Hostname() == "" ||
 			u.Query().Get("sslmode") != "verify-full" || os.Getenv("HMS_COUNTRY") == "" {
 			return c, errors.New("production requires HMS_COUNTRY and an explicit PostgreSQL URL with sslmode=verify-full")
+		}
+	}
+	c.SomaliaURL = strings.TrimSpace(os.Getenv("HMS_SO_DATABASE_URL"))
+	if c.SomaliaURL != "" {
+		u, err := url.Parse(c.SomaliaURL)
+		if c.DatabaseURL == "" || c.DatabaseURL == c.SomaliaURL || os.Getenv("HMS_COUNTRY") != "ET" || err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Hostname() == "" || (os.Getenv("HMS_ENV") == "production" && u.Query().Get("sslmode") != "verify-full") {
+			return c, errors.New("unified service requires explicit ET and distinct Somalia database URLs with production TLS")
 		}
 	}
 	var err error

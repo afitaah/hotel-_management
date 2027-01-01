@@ -73,3 +73,29 @@ func TestLoadLocalDatabase(t *testing.T) {
 		t.Fatal("explicit environment settings must take precedence")
 	}
 }
+
+func TestUnifiedProduction(t *testing.T) {
+	const primary = "postgres://hms_app@db/hms?sslmode=verify-full"
+	const secondary = "postgres://hms_so@db/hms?sslmode=verify-full"
+	t.Setenv("HMS_ENV", "production")
+	t.Setenv("DATABASE_URL", primary)
+	t.Setenv("HMS_COUNTRY", "ET")
+	for _, bad := range []string{primary, "postgres://hms_so@db/hms?sslmode=disable", "invalid"} {
+		t.Setenv("HMS_SO_DATABASE_URL", bad)
+		if _, err := Load(); err == nil {
+			t.Fatal("accepted invalid secondary configuration")
+		}
+	}
+	t.Setenv("HMS_SO_DATABASE_URL", secondary)
+	if cfg, err := Load(); err != nil || cfg.SomaliaURL != secondary {
+		t.Fatal("valid unified configuration rejected", err)
+	}
+	t.Setenv("HMS_COUNTRY", "SO")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected ET primary")
+	}
+	t.Setenv("HMS_SO_DATABASE_URL", "")
+	if _, err := Load(); err != nil {
+		t.Fatal("standalone SO rejected", err)
+	}
+}
