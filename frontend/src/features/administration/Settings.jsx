@@ -9,16 +9,12 @@ import {
 } from "../../shared/ui";
 import { AccountSecurity } from "../auth/AccountSecurity";
 import { PermissionEditor } from "./RoleTools";
-import { RoleAccess } from "./RoleAccess";
-import { StaffDirectory } from "./StaffDirectory";
-import { UserAccess } from "./UserAccess";
+import { StaffHub, staffSections } from "./StaffHub";
 import { SidebarEditor } from "./SidebarEditor";
 import { BusinessModules } from "./BusinessModules";
 
 export function settingsTabs(has) {
   const sections = {
-    Roles: ["roles.view", "roles.create", "roles.update"],
-    Team: ["members.view", "members.create", "roles.assign", "roles.revoke"],
     Hotels: ["hotels.view", "hotels.update"],
     Modules: ["modules.view", "modules.manage"],
     Menus: ["menus.view", "menus.manage"],
@@ -26,9 +22,7 @@ export function settingsTabs(has) {
   };
   const tabs = Object.keys(sections).filter(name =>
     name === "Security" || has("admin.manage") || sections[name].some(code => has(code)));
-  if (!has("staff.manage")) return tabs;
-  const advanced = has("admin.manage") || has("roles.update") || has("roles.create");
-  return ["Staff & roles", ...tabs.filter(t => advanced || (t !== "Team" && t !== "Roles"))];
+  return staffSections(has).length ? ["Staff & permissions", ...tabs] : tabs;
 }
 
 export function Settings({
@@ -51,15 +45,13 @@ export function Settings({
   const tab = tabs.includes(selectedTab) ? selectedTab : tabs[0];
   const d = config || {};
   const staffScope = d.staff_directory?.level;
-  const roles = d.roles || [],
-    hotels = d.hotels || [],
-    members = d.members || [],
+  const hotels = d.hotels || [],
     permissions = d.permissions || [];
   const managedHotel = context?.mode === "platform_management" ? context.info?.hotel_id : null;
-  const editRole = (r) =>
+  const editRole = (r,impact) =>
     open(
       r ? "Edit role" : "Create role",
-      r ? "Changes affect everyone assigned this role across all branches. Review the selected permissions before saving." : "Name the role and select its permissions. Use Add people to assign it.",
+      r ? impact + " Changes apply to everyone with this role across all branches." : "Name the role and select its permissions. Use Add people to assign it.",
       fields(["title", "Role title"]),
       {
         id: r?.id || "",
@@ -92,39 +84,18 @@ export function Settings({
             }}
             className={tab === t ? "active" : ""}
           >
-            {t==="Roles"?"Roles & access":t}
+            {t}
           </button>
         ))}
       </div>
-      {tab === "Staff & roles" && !loading && config && !d.staff_directory &&
-        <p role="alert">Staff management is unavailable for this account at this branch.</p>}
-      {tab === "Staff & roles" && d.staff_directory && (
-        <StaffDirectory key={context.info.hotel_id} data={d.staff_directory} hotel={context.info.hotel_id} {...{mutate,loading}} />
-      )}
-      {tab === "Team" && (
-        <UserAccess
-          {...{mutate,dirty,setDirty,loading}}
-          key={context.info.hotel_id}
-          hotelName={context.info.hotel}
-          members={members}
-          roles={roles}
-          hotels={hotels}
-          permissions={permissions}
-          assignments={d.assignments || []}
-          has={has}
-          open={open}
-          action={action}
-          ask={ask}
-          api={api}
-          contextHotel={context?.info?.hotel_id || context?.hotel}
-          version={version}
-        />
+      {tab === "Staff & permissions" && (
+        <StaffHub key={context.info.hotel_id} config={d} hotel={context.info.hotel_id} hotelName={context.info.hotel}
+          {...{has,initialTab,open,action,ask,api,version,mutate,editRole,loading,dirty,setDirty}} />
       )}
       {tab === "Modules" && <BusinessModules modules={d.modules||[]} manage={d.can_manage_modules}
         key={context.info.hotel_id} hotel={context.info} business={context.info.tenant} {...{loading,mutate,ask}}/>}
       {tab === "Menus" && <SidebarEditor config={d} {...{mutate,loading,setDirty}}/>}
-      {tab === "Roles" && <RoleAccess config={d} hotel={context.info.hotel_id} hotelName={context.info.hotel}
-        {...{has,mutate,editRole,loading,dirty,setDirty}}/>}
+
       {tab === "Hotels" && (
         <Panel
           title="Hotel properties"

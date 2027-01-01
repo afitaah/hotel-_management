@@ -105,9 +105,31 @@ func SaveStaff(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b requ
 			return nil, httpx.Bad("A required service is disabled at a selected branch. Review Services or choose another role.")
 		}
 	}
-	roleID, err := ensureRole(ctx, tx, t, r)
-	if err != nil {
-		return nil, err
+	// Preserve the exact assignment when editing an employee. The directory
+	// has already checked template permissions and restricted shared accounts.
+	var roleID string
+	if len(old.Codes) == 1 && len(old.Links) > 0 && (old.Codes[0] == r.Code || old.Codes[0] == "STAFF_"+r.Code) {
+		roleID = old.Links[0].RoleID
+		// Lock the existing role before applying its permissions to any new branch.
+		err = tx.QueryRow(ctx, `SELECT title FROM roles WHERE tenant_id=$1 AND id=$2 AND code=$3 AND NOT system_role FOR UPDATE`, t, roleID, old.Codes[0]).Scan(&r.Title)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, httpx.Conflict("This role changed. Refresh the staff list.")
+		}
+		if err != nil {
+			return nil, err
+		}
+		var current []string
+		if err = tx.QueryRow(ctx, `SELECT ARRAY(SELECT permission_code FROM role_permissions WHERE tenant_id=$1 AND role_id=$2)`, t, roleID).Scan(&current); err != nil {
+			return nil, err
+		}
+		if !samePermissions(current, r.Permissions) {
+			return nil, httpx.Conflict("Role permissions changed. Review the role again.")
+		}
+	} else {
+		roleID, err = ensureRole(ctx, tx, t, r)
+		if err != nil {
+			return nil, err
+		}
 	}
 	verb := "Updated "
 	if id == "" {

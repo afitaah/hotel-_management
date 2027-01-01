@@ -140,7 +140,7 @@ try {
           const tabs = page.locator(screen === "/settings" ? ".settings-tabs button" : ".report-tabs button");
           assert(await tabs.count() > 0);
           if (screen === "/settings" && ["owner","manager"].includes(role)) {
-            assert.equal(await tabs.first().innerText(),"Staff & roles");
+            assert.equal(await tabs.first().innerText(),"Staff & permissions");
             assert.equal(await tabs.first().getAttribute("aria-pressed"),"true");
             await page.locator(".staff-directory").waitFor();
           }
@@ -151,7 +151,7 @@ try {
           }
         }
         if (screen === "/settings" && ["owner","manager"].includes(role)) {
-          await button("Staff & roles").click();
+          await button("Staff & permissions").click();
           const workspace = page.locator(".staff-directory");
           await workspace.getByRole("button",{name:"Add member"}).click();
           await dialog.locator(".staff-editor p").filter({hasText:"Royal Hotel Jigjiga"}).first().waitFor();
@@ -164,10 +164,40 @@ try {
           await dialog.getByRole("radio",{name:/Receptionist/}).check();
           await dialog.getByRole("button",{name:"Create member"}).click();
           const person=workspace.locator(".staff-line").filter({hasText:"Assistant "+role});
-          await person.getByRole("button",{name:"Manage"}).click();
+          await person.getByRole("button",{name:"Edit staff",exact:true}).click();
           await dialog.getByRole("radio",{name:/Housekeeping/}).check();
           await dialog.getByRole("button",{name:"Save changes"}).click();
-          await person.getByText("Housekeeping",{exact:true}).waitFor();
+          const linkedRole=person.locator(".staff-link").filter({hasText:"Housekeeping"});
+          await linkedRole.waitFor();
+          const title=await linkedRole.innerText();
+          if(process.env.STAFF_SHOTS){
+            await page.locator(".toast").waitFor({state:"hidden"});
+            await page.screenshot({path:process.env.STAFF_SHOTS+"/"+role+"-staff.png",fullPage:true});
+          }
+          await linkedRole.click();
+          if(role==="owner") {
+            await page.locator(".rb-list [aria-pressed=true]").getByText(title,{exact:true}).waitFor();
+            await page.locator(".hub-impact").waitFor();
+            if(process.env.STAFF_SHOTS)await page.screenshot({path:process.env.STAFF_SHOTS+"/roles-staff.png"});
+          } else {
+            await page.locator(".hub-role").getByText(title,{exact:true}).waitFor();
+            await button("View staff").click();
+            await linkedRole.waitFor();
+            assert.equal(await button("Manage assignments").count(),0);
+          }
+          await button("Staff").click();
+          await page.setViewportSize({width:390,height:800});
+          assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+          if(process.env.STAFF_SHOTS)await page.screenshot({path:process.env.STAFF_SHOTS+"/"+role+"-mobile-staff.png",fullPage:true});
+          await page.setViewportSize({width:1366,height:800});
+          if(role==="owner"){
+            await person.getByRole("button",{name:"View access"}).click();
+            await page.locator(".team-detail").getByText("Assistant owner",{exact:true}).first().waitFor();
+            await button("Back to staff").click();
+          }
+          await button("Access history").click();
+          await page.locator(".access-events").waitFor();
+          await button("Staff").click();
           console.log("PASS staff creation and branch defaults",role);
         }
         if (screen === "/settings" && role === "owner") {
@@ -230,7 +260,8 @@ try {
           assert.equal(await children.first().innerText(),"Room board");
           console.log("PASS sidebar grouping, preview, discard and order");
           await page.setViewportSize({width:700,height:640});
-          await button("Roles & access").click();
+          await button("Staff & permissions").click();
+          await button("Roles").click();
           await button("Create role").click();
           await fill("Role title","Lobby viewer");
           await fill("Find permissions","dashboard");
@@ -238,7 +269,8 @@ try {
           await submit();
           await button("Find role").click();
           await page.locator(".rb-list").getByText("Lobby viewer",{exact:true}).waitFor();
-          await button("Team").click();
+          await button("Staff").click();
+          await button("Manage assignments").click();
           await button("Add member").click();
           await fill("Full name","Test employee");
           await fill("Email","employee@demo.local");
@@ -269,7 +301,8 @@ try {
           await button("Back to team").click();
           await button("No role").click();
           await page.getByText("Test employee",{exact:true}).waitFor();
-          await button("Roles & access").click();
+          await button("Staff & permissions").click();
+          await button("Roles").click();
           await button("Find role").click();
           await page.locator(".rb-list button").filter({hasText:"Protected"}).first().click();
           assert.equal(await page.locator(".rb-content input[type=checkbox]:enabled").count(),0);

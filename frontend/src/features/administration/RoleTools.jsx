@@ -1,9 +1,13 @@
 ﻿import React, { useState } from "react";
 import { SearchPicker } from "../../shared/SearchPicker";
 
+export function permissionCount(count) {
+  return count === 1 ? "1 permission" : count + " permissions";
+}
+
 export function RoleSummary({role, permissions}) {
   return <details className="role-summary">
-    <summary>{role.permissions.length} permissions</summary>
+    <summary>{permissionCount(role.permissions.length)}</summary>
     <ul>{role.permissions.map(code =>
       <li key={code}>{permissions.find(p => p.code === code)?.title || code}</li>)}</ul>
   </details>;

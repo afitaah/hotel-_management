@@ -51,6 +51,13 @@ func GetSettings(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 	canAssignments := legacyAdmin || access.Has(s, "members.view") || access.Has(s, "roles.assign") || access.Has(s, "roles.revoke")
 	out["can_view_assignments"] = canAssignments
 	wideAssignments := legacyAdmin || access.PermissionTenantWide(s, "roles.assign") || access.PermissionTenantWide(s, "roles.revoke") || access.PermissionTenantWide(s, "members.view")
+	out["all_branch_assignments"] = canAssignments && wideAssignments
+	if access.Has(s, "audit.view") && (canAssignments || access.Has(s, "roles.view") || access.Has(s, "staff.manage")) {
+		platform := s.Mode == access.ModePlatformManagement
+		if e := add("access_history", sqlStaffHistory, true, t, s.Hotel, !platform && access.PermissionTenantWide(s, "audit.view"), platform); e != nil {
+			return nil, e
+		}
+	}
 	if wideAssignments {
 		if e := add("assignments", sqlGetSettingsSelect5, canAssignments, t); e != nil {
 			return nil, e
@@ -86,3 +93,11 @@ func GetSettings(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 	}
 	return out, nil
 }
+
+const sqlStaffHistory = `SELECT a.created_at, u.name actor, a.action, h.name hotel, a.result
+ FROM audit_logs a JOIN users u ON u.id=a.user_id
+ LEFT JOIN hotels h ON h.tenant_id=a.tenant_id AND h.id=a.hotel_id
+ WHERE a.tenant_id=$1 AND ($3::boolean OR a.hotel_id=$2)
+ AND ($4::boolean OR ` + access.HotelStaffAuditSQL + `)
+ AND a.action IN ('role','role-access','member','assignment','revoke','team-roles','user-grant','user-grant-revoke','user-grant-reset','user-delegation','staff-member','staff-role')
+ ORDER BY a.id DESC LIMIT 100`

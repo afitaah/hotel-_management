@@ -1,0 +1,161 @@
+.staff-hub {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.hub-nav,
+.hub-tabs,
+.hub-actions,
+.hub-role,
+.access-events > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.hub-nav,
+.hub-role,
+.access-events > div {
+  justify-content: space-between;
+}
+.hub-tabs {
+  padding: 4px;
+  gap: 4px;
+  background: var(--surface-card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.hub-tabs button,
+.staff-link {
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  padding: 10px 15px;
+  border-radius: 8px;
+}
+.hub-tabs button:hover,
+.hub-tabs button[aria-pressed="true"],
+.hub-impact,
+.hub-count {
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+.hub-actions {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.staff-link {
+  display: block;
+  text-align: left;
+  padding: 4px 0;
+  color: var(--teal);
+  overflow-wrap: anywhere;
+}
+.staff-link:hover {
+  text-decoration: underline;
+}
+.hub-count {
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: 12px;
+}
+.hub-impact {
+  display: grid;
+  gap: 5px;
+  padding: 13px 16px;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+.hub-impact span {
+  color: var(--ink);
+  font-size: 13px;
+}
+.hub-templates > summary {
+  font-weight: 600;
+  cursor: pointer;
+  padding: 12px 0;
+  color: var(--teal);
+}
+.hub-role,
+.access-events > div {
+  padding: 16px 20px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.hub-role > div {
+  flex: 1 1 160px;
+}
+.access-events small,
+.access-events time {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 4px;
+}
+.access-events > p {
+  padding: 0 20px;
+}
+.staff-head,
+.staff-hub .staff-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 100px 120px;
+  gap: 12px;
+}
+.staff-head {
+  background: var(--surface);
+  padding: 11px 20px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.staff-hub .staff-line:hover {
+  background: var(--surface);
+}
+.staff-hub .staff-link {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 4px;
+}
+.staff-hub .staff-link:hover {
+  text-decoration-style: solid;
+}
+.staff-hub .staff-line > div {
+  min-width: 0;
+}
+.staff-hub .role-board aside > small {
+  margin-top: 5px;
+}
+@media (max-width: 760px) {
+  .staff-head {
+    display: none;
+  }
+  .staff-hub .staff-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .staff-hub .hub-tabs {
+    width: 100%;
+  }
+  .hub-tabs button {
+    font-size: 13px;
+    flex: 1 0 auto;
+    padding: 10px 6px;
+  }
+  .staff-hub .staff-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .staff-hub .staff-tools input {
+    width: 100%;
+  }
+  .hub-role,
+  .access-events > div {
+    padding: 12px;
+  }
+}

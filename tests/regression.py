@@ -225,6 +225,8 @@ def check_staff_directory(demo, owner, scope):
     uid = call("hms/staff-member",manager,scope,payload)["id"]
     row = find_row(directory(manager)["people"],"id",uid)
     assert row["sites"] == [scope[1]]
+    assert len(row["links"])==1 and row["links"][0]["hotel_id"]==scope[1]
+    assert row["links"][0]["role_id"] and row["links"][0]["title"]==row["titles"][0]
     def snapshot(row):
         return dict(id=row["id"],expected_assignments=row["assignments"],expected_active=row["active"],expected_name=row["name"])
     update = dict(form("CASHIER","counter"),**snapshot(row))
@@ -233,6 +235,12 @@ def check_staff_directory(demo, owner, scope):
     call("hms/staff-member",manager,scope,update)
     call("hms/staff-member",manager,scope,update,expected=409)
     row = find_row(directory(manager)["people"],"id",uid)
+    previous=row
+    call("hms/staff-member",manager,scope,dict(form("CASHIER","renamed-counter"),**snapshot(previous),hotel_ids=previous["sites"]))
+    row=find_row(directory(manager)["people"],"id",uid)
+    assert row["assignments"]==previous["assignments"] and row["links"]==previous["links"]
+    assert row["links"][0]["permission_count"]==6
+    assert row["links"][0]["role_id"]==find_row(directory(owner)["people"],"id",uid)["links"][0]["role_id"]
     call("hms/staff-member",manager,scope,dict(snapshot(row),active=False))
     assert not find_row(directory(owner)["people"],"id",uid)["active"]
     call("hms/staff-member",manager,scope,dict(id=manager_id,active=False),expected=403)

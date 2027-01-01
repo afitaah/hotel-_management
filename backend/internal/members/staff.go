@@ -81,23 +81,37 @@ func catalog(ctx context.Context, tx pgx.Tx, t, level string) ([]staffRole, erro
 	return result, rows.Err()
 }
 
+// Keep each branch paired with its actual role, even when two roles use the same template.
+type staffLink struct {
+	RoleID          string `json:"role_id"`
+	Title           string `json:"title"`
+	HotelID         string `json:"hotel_id"`
+	Protected       bool   `json:"protected"`
+	PermissionCount int    `json:"permission_count"`
+}
+
 type staffUser struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Email       string   `json:"email"`
-	Active      bool     `json:"active"`
-	Assignments []string `json:"assignments"`
-	Sites       []string `json:"sites"`
-	Codes       []string `json:"codes"`
-	Titles      []string `json:"titles"`
-	Protected   bool     `json:"protected"`
-	Editable    bool     `json:"editable"`
+	Links       []staffLink `json:"links"`
+	ID          string      `json:"id"`
+	Name        string      `json:"name"`
+	Email       string      `json:"email"`
+	Active      bool        `json:"active"`
+	Assignments []string    `json:"assignments"`
+	Sites       []string    `json:"sites"`
+	Codes       []string    `json:"codes"`
+	Titles      []string    `json:"titles"`
+	Protected   bool        `json:"protected"`
+	Editable    bool        `json:"editable"`
 }
 
 // Restrict manager reads before returning any member data. Shared accounts
 // are visible only at their own branch and cannot be edited by a manager.
 func staffList(ctx context.Context, tx pgx.Tx, s access.Scope, level, id string) ([]staffUser, error) {
 	rows, err := tx.Query(ctx, `SELECT m.user_id::text,coalesce(nullif(m.display_name,''),u.name),u.email,m.active,
+ coalesce((SELECT jsonb_agg(jsonb_build_object('role_id',r.id,'title',r.title,'hotel_id',coalesce(a.hotel_id::text,''),
+ 'protected',r.system_role,'permission_count',(SELECT count(*) FROM role_permissions p WHERE p.tenant_id=r.tenant_id AND p.role_id=r.id))
+ ORDER BY r.title,r.id,a.hotel_id) FROM assignments a JOIN roles r ON r.id=a.role_id AND r.tenant_id=a.tenant_id
+ WHERE a.tenant_id=m.tenant_id AND a.user_id=m.user_id),'[]'::jsonb),
  ARRAY(SELECT a.id::text FROM assignments a WHERE a.tenant_id=m.tenant_id AND a.user_id=m.user_id ORDER BY a.id),
  ARRAY(SELECT DISTINCT coalesce(a.hotel_id::text,'') FROM assignments a WHERE a.tenant_id=m.tenant_id AND a.user_id=m.user_id ORDER BY 1),
  ARRAY(SELECT DISTINCT coalesce(r.code,'') FROM assignments a JOIN roles r ON r.id=a.role_id WHERE a.tenant_id=m.tenant_id AND a.user_id=m.user_id ORDER BY 1),
@@ -118,7 +132,7 @@ func staffList(ctx context.Context, tx pgx.Tx, s access.Scope, level, id string)
 	for rows.Next() {
 		var u staffUser
 		var permissions []string
-		if err = rows.Scan(&u.ID, &u.Name, &u.Email, &u.Active, &u.Assignments, &u.Sites, &u.Codes, &u.Titles, &permissions, &u.Protected); err != nil {
+		if err = rows.Scan(&u.ID, &u.Name, &u.Email, &u.Active, &u.Links, &u.Assignments, &u.Sites, &u.Codes, &u.Titles, &permissions, &u.Protected); err != nil {
 			return nil, err
 		}
 		u.Editable = !u.Protected && u.ID != s.User.ID && len(u.Codes) <= 1 && len(u.Assignments) == len(u.Sites)

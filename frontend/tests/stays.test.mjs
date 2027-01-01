@@ -307,13 +307,28 @@ test("room calendar and departure actions", async (t) => {
     assert.deepEqual(settingsTabs(code => code === "hotels.view"), ["Hotels","Security"]);
     assert.deepEqual(settingsTabs(code => code === "modules.view"), ["Modules","Security"]);
     assert.equal(normalizePath("/staff/"),"/settings");
-    assert.deepEqual(settingsTabs(code => code==="staff.manage"),["Staff & roles","Security"]);
+    assert.deepEqual(settingsTabs(code => code==="staff.manage"),["Staff & permissions","Security"]);
     const managing = new Set(["staff.manage","members.view","roles.view","roles.assign","hotels.view"]);
-    assert.deepEqual(settingsTabs(code => managing.has(code)),["Staff & roles","Hotels","Security"]);
-    assert.equal(settingsTabs(() => true).length, 7);
-    assert.equal(settingsTabs(() => true)[0],"Staff & roles");
+    assert.deepEqual(settingsTabs(code => managing.has(code)),["Staff & permissions","Hotels","Security"]);
+    assert.equal(settingsTabs(() => true).length, 5);
+    assert.equal(settingsTabs(() => true)[0],"Staff & permissions");
   });
-  const {branchIndex}=await server.ssrLoadModule("/src/features/administration/RoleAccess.jsx");
+  const {branchIndex,roleSummary}=await server.ssrLoadModule("/src/features/administration/RoleAccess.jsx");
+  const {assignedRoles}=await server.ssrLoadModule("/src/features/administration/StaffDirectory.jsx");
+  await t.test("separate cashier IDs, deduplicate multi-branch staff and distinguish incomplete coverage",()=>{
+    const links=[{role_id:"a",title:"Cashier (staff)",hotel_id:"1"},{role_id:"a",title:"Cashier (staff)",hotel_id:"2"}];
+    const people=[{id:"x",active:true,links},{id:"y",active:false,links:links.slice(0,1)}];
+    const assigned=assignedRoles(people);
+    assert.equal(assigned[0].staff.size,2);
+    assert.equal(assigned[0].active.size,1);
+    const config={members:people,roles:[{id:"a",code:"STAFF_CASHIER"},{id:"b",code:"CASHIER"}],can_view_assignments:true,assignments:people.flatMap(p=>p.links.map(l=>({...l,user_id:p.id})))};
+    assert.match(roleSummary(config).get("b").message,/Other branches/);
+    config.all_branch_assignments=true;
+    assert.match(roleSummary(config).get("b").message,/No staff/);
+    assert.match(roleSummary(config).get("a").message,/2 assigned .1 active. . 2 branches/);
+    config.can_view_assignments=false;
+    assert.match(roleSummary(config).get("b").message,/unavailable/);
+  });
   await t.test("role lists preserve company ownership and show only the current branch's staff",()=>{
     const roster=Array.from({length:500},(_,i)=>({role_id:"manager",user_id:String(i),hotel_id:i%2?"b":"a"}));
     const {byRole,byMember}=branchIndex([...roster,{role_id:"owner",user_id:"0",hotel_id:null}],"a");

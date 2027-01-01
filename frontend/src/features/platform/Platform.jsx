@@ -114,7 +114,7 @@ export function Platform({api,version,open,ask,onManageBusiness,refresh,onSectio
               <ul>
                 <li>{h.types? "Done - Room types and base rates" : "Create room types and nightly rates in Room board."}</li>
                 <li>{h.rooms? "Done - Active rooms" : "Add room numbers individually or in bulk."}</li>
-                <li>{h.booking_staff? "Done - Booking role assigned" : "Assign booking access in Settings, under Team."}</li>
+                <li>{h.booking_staff? "Done - Booking role assigned" : "Assign booking access in Administration under Staff & permissions."}</li>
               </ul>
               <small>Before taking bookings, confirm services, rates, hotel date, taxes and staff access. This checklist does not change availability.</small>
             </details>}

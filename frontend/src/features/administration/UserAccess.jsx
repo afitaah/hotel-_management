@@ -8,6 +8,7 @@ export const isOwnerRole = (role) =>
   (role.code === "HOTEL_OWNER" || role.template_code === "HOTEL_OWNER");
 
 export function UserAccess({
+  initialUser = "", onRole,
   members,
   roles,
   hotels,
@@ -25,7 +26,7 @@ export function UserAccess({
 }) {
   const [createdEmail, setCreatedEmail] = useState("");
   const [filter, setFilter] = useState("Everyone");
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState(initialUser);
   const [detail, setDetail] = useState(null);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
@@ -218,7 +219,7 @@ export function UserAccess({
         action("member",{id:r.id,active:next,...expected(r)});
     }}>{r.active ? "Deactivate" : "Reactivate"}</Button>}
   </>;
-  const directory=<Panel title="Team" subtitle="Choose a person to manage their roles and hotel access."
+  const directory=<Panel title="Staff access" subtitle="Choose a person to manage their roles and hotel access."
     action={!selected&&(has("members.create") || has("admin.manage")) && <Button icon="plus" onClick={add}>Add member</Button>}>
     <div className="team-tools team-directory">
       <input type="search" aria-label="Search team" placeholder="Search name, email, role or hotel" value={q} onChange={e=>{setQ(e.target.value);move(0)}} />
@@ -236,7 +237,9 @@ export function UserAccess({
       <div><b>{m.name}</b> <Pill value={m.status.toUpperCase()} /><small>{m.email}</small></div>
       <div>{m.links.length ? [...new Set(m.links.map(a=>a.hotel_id))].map(id=>
         <div key={id||"all"}><small>{m.links.find(a=>a.hotel_id===id).hotel||"All hotels"}</small>
-        <strong>{m.links.filter(a=>a.hotel_id===id).map(a=>a.role).join(", ")}</strong></div>) :
+        {m.links.filter(a=>a.hotel_id===id).map(a=>onRole && roles.some(r=>r.id===a.role_id)
+         ? <button type="button" className="staff-link" key={a.id} onClick={()=>onRole(a.role_id)}>{a.role}</button>
+         : <strong key={a.id}>{a.role} </strong>)}</div>) :
         <small>No visible role</small>}</div>
       {canView ? <Button kind="secondary" onClick={()=>{
         if(dirty&&!window.confirm("Discard unsaved roles?"))return;
