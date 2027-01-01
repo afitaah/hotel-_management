@@ -31,9 +31,14 @@ try {
   await page.waitForURL(base + "so/expenses");
   for (const path of ["expenses", "so/expenses"]) {
     await page.goto(base + path);
+    await click("Add expense");
+    const methods = await page.locator('select[name="method"] option').allTextContents();
+    assert.equal(methods.includes("EVC Plus"), path.startsWith("so/"));
+    assert.ok(methods.includes("Cash") && methods.includes("Mobile money"));
+    await page.reload();
     await click("Categories");
     await page.locator(".expense-cats").getByText("Fuel", { exact: true }).first().waitFor();
-    assert.equal(await page.getByText("Mogadishu supplies").count() > 0, path.startsWith("so/"));
+    assert.equal((await page.getByText("Mogadishu supplies").count()) > 0, path.startsWith("so/"));
     assert.equal(page.url(), base + path);
   }
   console.log("PASS unified browser");

@@ -162,6 +162,18 @@ def shared_database(demo, api_path, env, run, sql):
         so.call("hms/expense-category", owner, so_scope, {"name":"Mogadishu supplies"})
         assert "Mogadishu supplies" in so.call(so_listing,owner,so_scope)["categories"]
         assert "Mogadishu supplies" not in et.call(so_listing,et.owner,et.jigjiga)["categories"]
+        from uuid import uuid4
+        for site, user, scope, expected in [(et, et.owner, et.jigjiga, 400), (so, owner, so_scope, 200)]:
+            info = site.call("hms/context", user, scope)["info"]
+            day = info["business_date"]
+            listing = f"hms/expenses?from={day}&to={day}"
+            payer = site.call(listing, user, scope)["current_user_id"]
+            payment = dict(id=str(uuid4()), business_date=day, paid_date=info["hotel_today"],
+                           amount="1.00", payer=payer, reason="Delivery", payee="Supplier",
+                           category="Fuel", method="EVC Plus", country="SO")
+            site.call("hms/expenses", user, scope, payment, expected=expected)
+            entries = site.call(listing, user, scope)["entries"]
+            assert any(row["id"] == payment["id"] for row in entries) == (expected == 200)
         if os.getenv("UNIFIED_BROWSER"):
             subprocess.run(["node", "tests/unified.mjs"], cwd=ROOT / "frontend", check=True,
                            input=json.dumps([demo.password, demo.fixture_password]), text=True,
@@ -278,6 +290,7 @@ ALTER ROLE hms_app IN DATABASE postgres SET search_path TO site_et,public;
             for migration in ("32-branch-services.sql","34-room-type-codes.sql","36-login-hotel-access.sql"):
                 run(*sql,"-1","-v","site=site_et","-f",ROOT/"db"/migration)
             run(*sql, "-v", "app_schema=site_et", "-v", "app_role=hms_app", "-f", ROOT / "db/39-expenses.sql")
+            run(*sql, "-v", "app_schema=site_et", "-v", "app_role=hms_app", "-f", ROOT / "db/40-expense-edits.sql")
         elif "subscriptions" in groups:
             # Rehearse upgrading a populated pre-subscription schema. Only the
             # disposable cluster gets the explicit test operator grant.
@@ -303,6 +316,7 @@ ALTER ROLE hms_app IN DATABASE postgres SET search_path TO site_et,public;
             run(*sql, "-f", ROOT / "db/01-schema.sql", "-f", ROOT / "db/02-demo.sql")
             if "expenses" in groups:
                 run(*sql, "-v", "app_schema=public", "-v", "app_role=hms_app", "-f", ROOT / "db/39-expenses.sql")
+                run(*sql, "-v", "app_schema=public", "-v", "app_role=hms_app", "-f", ROOT / "db/40-expense-edits.sql")
 
         class LocalDemo(Demo):
             def sql(self, statement):

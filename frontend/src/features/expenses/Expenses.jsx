@@ -56,7 +56,7 @@ function Ledger({ api, mutate, version, date, c, context, has }) {
   function saved() {
     edit(null);
     reset();
-    if (!managing) setPeriod("Day");
+    if (editor.mode === "create") setPeriod("Day");
   }
   return (
     <div className="expense-page">
@@ -138,17 +138,27 @@ function Ledger({ api, mutate, version, date, c, context, has }) {
             {managing ? (
               <div className="expense-cats">
                 {categories.map((name) => (
-                  <button
-                    key={name}
-                    onClick={() => {
-                      reset();
-                      filter(name);
-                      setTab("All expenses");
-                    }}
-                  >
-                    <strong>{name}</strong>
-                    <span>{money(sum(paid.filter((r) => r.category === name)), c)} ›</span>
-                  </button>
+                  <div className="expense-category" key={name}>
+                    <button
+                      onClick={() => {
+                        reset();
+                        filter(name);
+                        setTab("All expenses");
+                      }}
+                    >
+                      <strong>{name}</strong>
+                      <span>{money(sum(paid.filter((r) => r.category === name)), c)} ›</span>
+                    </button>
+                    {has("expenses.create") && has("expenses.void") && (
+                      <button
+                        className="rename-category"
+                        aria-label={"Edit category " + name}
+                        onClick={() => edit({ mode: "rename", original: name })}
+                      >
+                        Edit
+                      </button>
+                    )}
+                  </div>
                 ))}
               </div>
             ) : (
@@ -274,9 +284,11 @@ function ExpenseDialog({
   const [busy, setBusy] = useState(false),
     [failure, fail] = useState(""),
     [image, setImage] = useState(""),
-    [voiding, setVoid] = useState(false);
+    [voiding, setVoid] = useState(false),
+    [editing, setEditing] = useState(false);
   const { mode, row } = editor;
   const creating = mode === "create";
+  const renaming = mode === "rename";
   async function submit(e) {
     e.preventDefault();
     if (busy) return;
@@ -284,10 +296,18 @@ function ExpenseDialog({
     setBusy(true);
     fail("");
     try {
-      if (creating) {
+      if (creating || editing) {
         values.receipt = await receiptData(values.receipt);
-        await mutate("expenses", { ...values, id: editor.id, business_date: date });
+        if (editing)
+          await mutate("expense-update", {
+            ...values,
+            id: row.id,
+            revision: row.revision,
+            business_date: row.business_date,
+          });
+        else await mutate("expenses", { ...values, id: editor.id, business_date: date });
       } else if (voiding) await mutate("expense-void", { id: row.id, reason: values.reason });
+      else if (renaming) await mutate("expense-rename", { ...values, original: editor.original });
       else await mutate("expense-category", values);
       saved();
     } catch (err) {
@@ -311,13 +331,17 @@ function ExpenseDialog({
   return (
     <Modal
       title={
-        voiding
-          ? "Void expense"
-          : row
-            ? "Expense details"
-            : creating
-              ? "Add expense"
-              : "Add category"
+        editing
+          ? "Edit expense"
+          : renaming
+            ? "Edit category"
+            : voiding
+              ? "Void expense"
+              : row
+                ? "Expense details"
+                : creating
+                  ? "Add expense"
+                  : "Add category"
       }
       subtitle={context.info.hotel}
       close={() => {
@@ -326,7 +350,7 @@ function ExpenseDialog({
     >
       <form className="expense-form" onSubmit={submit}>
         <div className="modal-body">
-          {row ? (
+          {row && !editing ? (
             <>
               <h2>
                 {money(row.amount, c)} · {row.void_at ? "Voided" : "Paid"}
@@ -374,7 +398,7 @@ function ExpenseDialog({
                 </label>
               )}
             </>
-          ) : creating ? (
+          ) : creating || editing ? (
             <div className="form-grid">
               <label className="field">
                 Amount ({c})
@@ -385,13 +409,14 @@ function ExpenseDialog({
                   step="0.01"
                   required
                   name="amount"
+                  defaultValue={row?.amount}
                   placeholder="0.00"
                   autoFocus
                 />
               </label>
               <label className="field">
                 Category
-                <select name="category" required defaultValue={category}>
+                <select name="category" required defaultValue={row?.category ?? category}>
                   <option value="">Choose category</option>
                   {options(result?.categories || [])}
                 </select>
@@ -400,6 +425,7 @@ function ExpenseDialog({
                 Reason
                 <input
                   name="reason"
+                  defaultValue={row?.reason}
                   required
                   maxLength={200}
                   placeholder="e.g. AC repair in room 102"
@@ -407,11 +433,17 @@ function ExpenseDialog({
               </label>
               <label className="field">
                 Paid to
-                <input name="payee" required maxLength={100} placeholder="Person or company" />
+                <input
+                  name="payee"
+                  defaultValue={row?.payee}
+                  required
+                  maxLength={100}
+                  placeholder="Person or company"
+                />
               </label>
               <label className="field">
                 Paid by
-                <select name="payer" required defaultValue={result?.current_user_id}>
+                <select name="payer" required defaultValue={row?.payer ?? result?.current_user_id}>
                   <option value="">Select staff</option>
                   {result?.staff?.map((u) => (
                     <option key={u.id} value={u.id}>
@@ -422,9 +454,13 @@ function ExpenseDialog({
               </label>
               <label className="field">
                 Payment method
-                <select name="method" required>
+                <select name="method" defaultValue={row?.method} required>
                   <option value="">Choose method</option>
-                  {options(methods)}
+                  {options(
+                    methods.filter(
+                      (method) => method !== "EVC Plus" || context.info.country === "SO",
+                    ),
+                  )}
                 </select>
               </label>
               <label className="field">
@@ -434,27 +470,44 @@ function ExpenseDialog({
                   name="paid_date"
                   required
                   max={context.info.hotel_today}
-                  defaultValue={context.info.hotel_today}
+                  defaultValue={row?.paid_date ?? context.info.hotel_today}
                 />
               </label>
               <label className="field">
                 Receipt number (optional)
-                <input name="receipt_no" maxLength={60} />
+                <input name="receipt_no" defaultValue={row?.receipt_no} maxLength={60} />
               </label>
               <label className="field">
-                Receipt (optional)
+                {row?.attached ? "Replace receipt (optional)" : "Receipt (optional)"}
                 <input type="file" name="receipt" accept="image/jpeg,image/png" />
                 <small>JPEG or PNG · 600 KB max</small>
               </label>
               <p className="expense-note wide">
-                Record money already paid. This posts to business date {date} and updates totals
-                immediately.
+                {editing
+                  ? "Changes update totals for " +
+                    row.business_date +
+                    ". Leave the file empty to keep the current receipt."
+                  : "Record money already paid. This posts to business date " +
+                    date +
+                    " and updates totals immediately."}
               </p>
             </div>
           ) : (
             <label className="field">
               Category name
-              <input autoFocus name="name" required maxLength={50} placeholder="e.g. Security" />
+              <input
+                autoFocus
+                defaultValue={editor.original}
+                name="name"
+                required
+                maxLength={50}
+                placeholder="e.g. Security"
+              />
+              {renaming && (
+                <small>
+                  All expenses in this hotel using this category will show its new name.
+                </small>
+              )}
             </label>
           )}
           {failure && (
@@ -464,23 +517,41 @@ function ExpenseDialog({
           )}
         </div>
         <div className="modal-footer form-footer">
-          {row && !row.void_at && !voiding && has("expenses.void") && (
+          {row &&
+            !row.void_at &&
+            !voiding &&
+            !editing &&
+            has("expenses.void") &&
+            has("expenses.create") && (
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  fail("");
+                  setEditing(true);
+                }}
+              >
+                Edit expense
+              </Button>
+            )}
+          {row && !row.void_at && !voiding && !editing && has("expenses.void") && (
             <Button kind="secondary" disabled={busy} onClick={() => setVoid(true)}>
               Void expense
             </Button>
           )}
           <Button kind="secondary" onClick={close} disabled={busy}>
-            {row && !voiding ? "Done" : "Cancel"}
+            {row && !voiding && !editing ? "Done" : "Cancel"}
           </Button>
-          {(!row || voiding) && (
+          {(!row || voiding || editing) && (
             <Button type="submit" disabled={busy}>
               {busy
                 ? "Saving…"
                 : voiding
                   ? "Confirm void"
-                  : creating
-                    ? "Save expense"
-                    : "Save category"}
+                  : editing || renaming
+                    ? "Save changes"
+                    : creating
+                      ? "Save expense"
+                      : "Save category"}
             </Button>
           )}
         </div>

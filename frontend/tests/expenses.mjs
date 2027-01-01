@@ -53,6 +53,17 @@ try {
   await p.locator(".toast").waitFor({ state: "hidden" });
   await shot("Ledger");
   await click("Backup generator refill");
+  await click("Edit expense");
+  await p.getByRole("dialog").getByLabel("Paid to").fill("City Fuel Updated");
+  await click("Save changes");
+  await p.locator("tbody").getByText("City Fuel Updated").waitFor();
+  await click("Categories");
+  await click("Edit category Building repairs");
+  await p.getByLabel("Category name").fill("Property repairs");
+  await click("Save changes");
+  await p.locator(".expense-cats").getByText("Property repairs").waitFor();
+  await click("All expenses");
+  await click("Backup generator refill");
   await click("View receipt");
   await p.getByAltText("Payment receipt").waitFor();
   await click("Done");

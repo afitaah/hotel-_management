@@ -217,3 +217,23 @@
     flex-wrap: wrap;
   }
 }
+
+.expense-category {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+.expense-category button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.expense-category:has(.rename-category) button:first-child {
+  border-radius: 13px 0 0 13px;
+}
+.expense-category .rename-category {
+  color: var(--teal);
+  border-radius: 0 13px 13px 0;
+  border-left: 0;
+  padding: 10px;
+  font-weight: 600;
+}

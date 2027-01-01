@@ -34,11 +34,11 @@ func List(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b request.I
 		return nil, httpx.Bad("Select up to 366 days.")
 	}
 	return database.Object(ctx, tx, `SELECT
- ARRAY(SELECT name FROM hotel_expense_categories WHERE tenant_id=$1 AND hotel_id=$2 UNION SELECT unnest($5::text[]) ORDER BY 1) categories,
+ ARRAY(SELECT name FROM hotel_expense_categories WHERE tenant_id=$1 AND hotel_id=$2 UNION SELECT d FROM unnest($5::text[]) d WHERE NOT EXISTS (SELECT FROM hotel_expense_categories WHERE tenant_id=$1 AND hotel_id=$2 AND default_name=d) ORDER BY 1) categories,
  CASE WHEN $6::boolean THEN (SELECT jsonb_agg(st ORDER BY name) FROM (`+staffSQL+`) st) END staff,
  $7::uuid current_user_id,
  COALESCE((SELECT jsonb_agg(r ORDER BY business_date DESC,created_at DESC) FROM (
- SELECT e.id,e.business_date,e.paid_date,e.category,e.amount::text,e.reason,e.payee,e.method,e.paid_by,e.recorder,e.receipt_no,
+ SELECT e.id,e.payer,e.xmin::text revision,e.business_date,e.paid_date,e.category,e.amount::text,e.reason,e.payee,e.method,e.paid_by,e.recorder,e.receipt_no,
  e.receipt<>'' AS attached,e.created_at,e.void_at,e.void_reason,u.name voided_by
  FROM hotel_expenses e LEFT JOIN users u ON u.id=e.void_by
  WHERE e.tenant_id=$1 AND e.hotel_id=$2 AND e.business_date BETWEEN $3::date AND $4::date
@@ -110,14 +110,21 @@ func Record(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b request
 	if b.S("reason") == "" || b.S("payee") == "" || len([]rune(b.S("reason"))) > 200 || len([]rune(b.S("payee"))) > 100 || len([]rune(b.S("receipt_no"))) > 60 || !validImage(b.S("receipt")) {
 		return nil, httpx.Bad("Enter a reason and payee. Receipts must be PNG or JPEG up to 600 KB and 4000 pixels per side.")
 	}
+	if op == "expense-update" && (!s.Perm["expenses.create"] || !s.Perm["expenses.void"]) {
+		return nil, httpx.Denied()
+	}
 	if slices.Contains(defaults, cat) {
-		if _, err = tx.Exec(ctx, insertCategory, s.Tenant, s.Hotel, cat, s.User.ID); err != nil {
+		if _, err = tx.Exec(ctx, ensureDefault, s.Tenant, s.Hotel, cat, s.User.ID); err != nil {
 			return nil, err
 		}
 	}
+	if op == "expense-update" {
+		return update(ctx, tx, s, b)
+	}
 	// Hold the open business date stable while night audit may be advancing it.
 	tag, err := tx.Exec(ctx, `WITH hotel AS (SELECT h.business_date,t.currency,(now() AT TIME ZONE t.timezone)::date today
- FROM hotels h JOIN tenants t ON t.id=h.tenant_id WHERE h.tenant_id=$1 AND h.id=$2 FOR SHARE OF h)
+ FROM hotels h JOIN tenants t ON t.id=h.tenant_id WHERE h.tenant_id=$1 AND h.id=$2
+ AND ($9::text <> 'EVC Plus' OR t.country='SO') FOR SHARE OF h)
  INSERT INTO hotel_expenses(tenant_id,hotel_id,id,business_date,paid_date,amount,currency,category,reason,payee,method,payer,paid_by,recorded_by,recorder,receipt_no,receipt)
  SELECT $1,$2,$3,h.business_date,$4::date,$5::numeric,h.currency,c.name,$7,$8,$9,p.id,p.name,u.id,u.name,$12,$13
  FROM hotel h,hotel_expense_categories c,(`+staffSQL+`) p,users u

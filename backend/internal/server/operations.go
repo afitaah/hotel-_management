@@ -42,6 +42,8 @@ var endpoints = map[string]endpoint{
 	"GET:expense-receipt":   {permission: "expenses.view", run: expenses.Receipt},
 	"POST:expenses":         {permission: "expenses.create", run: expenses.Record},
 	"POST:expense-category": {permission: "expenses.create", run: expenses.Category},
+	"POST:expense-update":   {permission: "expenses.void", run: expenses.Record},
+	"POST:expense-rename":   {permission: "expenses.void", run: expenses.Rename},
 	"POST:expense-void":     {permission: "expenses.void", run: expenses.Void},
 	"POST:owner-contact":    {permission: "dashboard.view", run: subscriptions.Owner},
 	"GET:owner-terms":       {permission: "dashboard.view", run: subscriptions.Owner},

@@ -1947,6 +1947,21 @@ def expenses(demo):
     assert round(before["net_movement"]-dashboard["net_movement"],2)==25.12
     assert before["collections"] == dashboard["collections"]
     assert find_row(call(report),"category",category)["amount"]==25.12
+    original = next(r for r in call(listing)["entries"] if r["id"] == data["id"])
+    change = dict(data, amount="35.12", revision=original["revision"])
+    call("expense-update", dict(change, method="EVC Plus"), expected=400)
+    call("expense-update", change)
+    call("expense-update", change, expected=409)
+    assert round(call("dashboard")["expenses"]-before["expenses"],2)==35.12
+    renamed = "Renamed " + demo.tag
+    call("expense-rename", dict(original=category, name=renamed))
+    assert find_row(call(report),"category",renamed)["amount"]==35.12
+    assert category not in call(listing)["categories"]
+    call("expense-rename", dict(original="Water", name="Water supply "+demo.tag))
+    assert "Water" not in call(listing)["categories"]
+    call("expense-rename", dict(original="Water supply "+demo.tag, name="Utility water "+demo.tag))
+    call("expense-rename", dict(original="Utility water "+demo.tag, name="Water"))
+    assert "Water" in call(listing)["categories"]
     second = next(h for h in demo.hotels.values() if h != scope)
     assert not any(r["id"]==data["id"] for r in demo.call("hms/"+listing,owner,second)["entries"])
     void = dict(id=data["id"],reason="Duplicate payment")
@@ -1954,8 +1969,9 @@ def expenses(demo):
     call("expense-void", dict(id=data["id"]),expected=400)
     call("expense-void", void)
     call("expense-void", void,expected=400)
+    call("expense-update", change, expected=409)
     assert find_row(call(listing)["entries"],"id",data["id"])["void_reason"] == void["reason"]
-    assert not any(r["category"]==category for r in call(report))
+    assert not any(r["category"]==renamed for r in call(report))
     assert call("dashboard")["expenses"] == before["expenses"]
 
 
