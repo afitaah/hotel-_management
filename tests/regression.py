@@ -1917,7 +1917,50 @@ def branch_roles(demo):
     assert not branch["rooms"] and branch["active"]
 
 
+def expenses(demo):
+    owner, scope = demo.owner, demo.jigjiga
+    def call(op, body=None, **kwargs):
+        return demo.call("hms/"+op, owner, scope, body, **kwargs)
+
+    info = call("context")["info"]
+    day = info["business_date"]
+    query = f"from={day}&to={day}"
+    listing = "expenses?" + query
+    report = "reports?type=expenses&" + query
+    before = call("dashboard")
+    current = call(listing)["current_user_id"]
+    demo.call("hms/"+listing, demo.desk, scope, expected=403)
+    demo.call("hms/"+report, demo.desk, scope, expected=403)
+    assert demo.call("hms/dashboard", demo.desk, scope).get("expenses") is None
+    category = "Repairs " + demo.tag
+    call("expense-category", {"name":category})
+    call("expense-category", {"name":category.lower()}, expected=400)
+    data = dict(id=str(uuid4()), business_date=day, paid_date=info["hotel_today"],
+                amount="25.12", payer=current, reason="AC repair", payee="Technician",
+                category=category, method="Cash")
+    for invalid in [dict(amount="0"),dict(amount="0.001"),dict(receipt="bad"),dict(reason=""),dict(payer=str(uuid4()))]:
+        call("expenses", {**data, **invalid}, expected=400)
+    call("expenses", data)
+    call("expenses", data, expected=400)
+    dashboard = call("dashboard")
+    assert round(dashboard["expenses"]-before["expenses"],2)==25.12
+    assert round(before["net_movement"]-dashboard["net_movement"],2)==25.12
+    assert before["collections"] == dashboard["collections"]
+    assert find_row(call(report),"category",category)["amount"]==25.12
+    second = next(h for h in demo.hotels.values() if h != scope)
+    assert not any(r["id"]==data["id"] for r in demo.call("hms/"+listing,owner,second)["entries"])
+    void = dict(id=data["id"],reason="Duplicate payment")
+    demo.call("hms/expense-void",owner,second,void,expected=400)
+    call("expense-void", dict(id=data["id"]),expected=400)
+    call("expense-void", void)
+    call("expense-void", void,expected=400)
+    assert find_row(call(listing)["entries"],"id",data["id"])["void_reason"] == void["reason"]
+    assert not any(r["category"]==category for r in call(report))
+    assert call("dashboard")["expenses"] == before["expenses"]
+
+
 GROUPS = {
+    "expenses": expenses,
     "countries": countries,
     "operational-dates": operational_dates,
     "flexible": flexible_stays,

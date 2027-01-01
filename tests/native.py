@@ -258,6 +258,10 @@ def exercise(work, groups):
 ALTER TABLE site_et.tenants ADD CONSTRAINT country_et CHECK(country='ET');
 ALTER ROLE hms_app IN DATABASE postgres SET search_path TO site_et,public;
 """ + previous("02-demo.sql"), text=True)
+            # Bring non-billing columns up to the current hotel schema before the API starts.
+            for migration in ("32-branch-services.sql","34-room-type-codes.sql","36-login-hotel-access.sql"):
+                run(*sql,"-1","-v","site=site_et","-f",ROOT/"db"/migration)
+            run(*sql, "-v", "app_schema=site_et", "-v", "app_role=hms_app", "-f", ROOT / "db/39-expenses.sql")
         elif "subscriptions" in groups:
             # Rehearse upgrading a populated pre-subscription schema. Only the
             # disposable cluster gets the explicit test operator grant.
@@ -281,9 +285,13 @@ ALTER ROLE hms_app IN DATABASE postgres SET search_path TO site_et,public;
             """, text=True)
         else:
             run(*sql, "-f", ROOT / "db/01-schema.sql", "-f", ROOT / "db/02-demo.sql")
+            if "expenses" in groups:
+                run(*sql, "-v", "app_schema=public", "-v", "app_role=hms_app", "-f", ROOT / "db/39-expenses.sql")
 
         class LocalDemo(Demo):
             def sql(self, statement):
+                if "release-upgrade" in groups:
+                    statement = "SET search_path TO site_et,public;\n" + statement
                 run(*sql, input=statement, text=True)
 
         address = "127.0.0.1:" + free_port()
@@ -317,6 +325,7 @@ ALTER ROLE hms_app IN DATABASE postgres SET search_path TO site_et,public;
                     if group == "release-upgrade":
                         from regression import check_monitoring_owner
                         check_monitoring_owner(demo)
+                        GROUPS["expenses"](demo)
                         assert not demo.call("platform/overview",demo.platform)["subscriptions"]
                         assert not demo.call("hms/context",demo.owner,demo.jigjiga)["owner_invoices"]
                         demo.call("platform/subscriptions",demo.platform,expected=403)
@@ -334,6 +343,10 @@ ALTER ROLE hms_app IN DATABASE postgres SET search_path TO site_et,public;
                         GROUPS["countries"](demo,"SO")
                     elif group == "automatic":
                         automatic_stays(demo, api_path, api_env)
+                    elif group == "expenses" and os.getenv("EXPENSE_BROWSER"):
+                        GROUPS[group](demo)
+                        subprocess.run(["node", "tests/expenses.mjs"], cwd=ROOT / "frontend", check=True,
+                                       input=password, text=True, env=dict(os.environ, HMS_API_TARGET=url))
                     elif group == "browser":
                         browser_roles(demo)
                     elif group == "subscriptions":

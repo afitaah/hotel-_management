@@ -18,6 +18,9 @@ type report struct {
 // Dates are inclusive. Keep all reporting queries scoped to the selected property.
 // Reversal amounts are already signed in the ledger.
 var reports = map[string]report{
+	"expenses": {"expenses.view", `SELECT business_date AS day,paid_date,category,reason,payee,paid_by,method,receipt_no,recorder,amount
+ FROM hotel_expenses WHERE tenant_id=$1 AND hotel_id=$2 AND void_at IS NULL
+ AND business_date BETWEEN $3::date AND $4::date ORDER BY business_date DESC,created_at DESC`},
 	"finance": {"folios.view", `SELECT business_date AS day,
  sum(CASE WHEN kind='CHARGE' AND category<>'TAX' THEN amount ELSE 0 END) revenue,
  sum(CASE WHEN kind='CHARGE' AND category='TAX' THEN amount ELSE 0 END) tax,

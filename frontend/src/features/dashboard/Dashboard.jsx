@@ -14,6 +14,7 @@ export function Dashboard({ data, context, has, go, c, loading,api,version }) {
   const day = d.business_date || context.info.business_date;
   const lag = (Date.parse(today) - Date.parse(day)) / 86400000;
   const finance = has("folios.view") && d.collections != null && d.outstanding != null;
+  const spending = has("expenses.view") && d.expenses != null;
   const occupancy = d.rooms ? Math.round(d.occupied * 100 / d.rooms) + "%" : "N/A";
   const notices = [
     [d.overdue > 0, d.overdue + (d.overdue === 1 ? " overdue stay" : " overdue stays"), "/stays", "Review stays"],
@@ -42,10 +43,17 @@ export function Dashboard({ data, context, has, go, c, loading,api,version }) {
       <div className="overview-line"><span>{d.reserved} reserved</span><span>{d.blocked} unavailable or awaiting cleaning</span></div>
     </Panel>
     {finance && <Panel title="Financial summary" action={link("/folios","Guest accounts")}>
-      <dl className="overview-values finance">
-        {[["Posted charges",d.revenue,day],["Collected",d.collections,day],["Outstanding",d.outstanding,"All open accounts"]]
+      <dl className={"overview-values finance"+(spending?" with-expenses":"")}>
+        {[["Posted charges",d.revenue,day],["Collected",d.collections,day],...(spending?[["Expenses",d.expenses,day],["Net movement",d.net_movement,"Collected less expenses"]]:[]),["Outstanding",d.outstanding,"All open accounts"]]
           .map(([label,value,when]) => <div key={label}><dt>{label}</dt><dd>{money(value,c)}</dd><small>{when}</small></div>)}
       </dl>
+    </Panel>}
+    {spending && <Panel title="Recent expenses" subtitle={"Paid expenses · "+day} action={link("/expenses","View expenses")}>
+      {!finance&&<div className="overview-notice">Total expenses<b>{money(d.expenses,c)}</b></div>}
+      {d.recent_expenses?.length ? d.recent_expenses.map((r,i)=>
+        <div key={i} className="overview-notice expense-recent"><div><strong>{r.reason}</strong>
+          <small>{r.category} · Paid to {r.payee} by {r.paid_by} · {r.method}</small></div><b>{money(r.amount,c)}</b></div>)
+        :<p className="overview-line">No expenses recorded for this business date.</p>}
     </Panel>}
     <div className="overview-bottom">
       <Panel title="Needs attention">

@@ -9,6 +9,7 @@ import (
 	"hms.local/backend/internal/audit"
 	"hms.local/backend/internal/billing"
 	"hms.local/backend/internal/dashboard"
+	"hms.local/backend/internal/expenses"
 	"hms.local/backend/internal/grants"
 	"hms.local/backend/internal/guests"
 	"hms.local/backend/internal/hotels"
@@ -37,15 +38,20 @@ type endpoint struct {
 }
 
 var endpoints = map[string]endpoint{
-	"POST:owner-contact": {permission: "dashboard.view", run: subscriptions.Owner},
-	"GET:owner-terms":    {permission: "dashboard.view", run: subscriptions.Owner},
-	"GET:owner-invoices": {permission: "dashboard.view", run: subscriptions.Owner},
-	"POST:owner-dispute": {permission: "dashboard.view", run: subscriptions.Owner},
-	"GET:context":        {run: navigation.GetContext},
-	"GET:reports":        {permission: "dashboard.view", run: dashboard.GetReport},
-	"GET:dashboard":      {permission: "dashboard.view", run: dashboard.GetDashboard},
-	"GET:room-calendar":  {permission: "rooms.view", run: rooms.Calendar},
-	"GET:rooms":          {permission: "rooms.view", run: rooms.GetRooms},
+	"GET:expenses":          {permission: "expenses.view", run: expenses.List},
+	"GET:expense-receipt":   {permission: "expenses.view", run: expenses.Receipt},
+	"POST:expenses":         {permission: "expenses.create", run: expenses.Record},
+	"POST:expense-category": {permission: "expenses.create", run: expenses.Category},
+	"POST:expense-void":     {permission: "expenses.void", run: expenses.Void},
+	"POST:owner-contact":    {permission: "dashboard.view", run: subscriptions.Owner},
+	"GET:owner-terms":       {permission: "dashboard.view", run: subscriptions.Owner},
+	"GET:owner-invoices":    {permission: "dashboard.view", run: subscriptions.Owner},
+	"POST:owner-dispute":    {permission: "dashboard.view", run: subscriptions.Owner},
+	"GET:context":           {run: navigation.GetContext},
+	"GET:reports":           {permission: "dashboard.view", run: dashboard.GetReport},
+	"GET:dashboard":         {permission: "dashboard.view", run: dashboard.GetDashboard},
+	"GET:room-calendar":     {permission: "rooms.view", run: rooms.Calendar},
+	"GET:rooms":             {permission: "rooms.view", run: rooms.GetRooms},
 	"GET:room-types": {anyOf: []string{
 		"room_types.view", "rooms.view", "rates.view", "rates.update",
 	}, run: rooms.GetRoomTypes},

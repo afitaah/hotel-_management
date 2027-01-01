@@ -26,7 +26,7 @@ var standard = []staffRole{
 	{"CASHIER", "Cashier", strings.Fields("dashboard.view guests.view reservations.view folios.view folios.charge payments.collect")},
 	{"HOUSEKEEPING", "Housekeeping", []string{"housekeeping.view"}},
 	{"NIGHT_AUDITOR", "Night Auditor", strings.Fields("dashboard.view rooms.view reservations.view folios.view night_audit.view night_audit.close")},
-	{"HOTEL_MANAGER", "Hotel Manager", strings.Fields("dashboard.view rooms.view room_types.view rates.view guests.view guests.create reservations.view reservations.create reservations.cancel stays.check_in stays.extend stays.check_out folios.view payments.collect housekeeping.view night_audit.view")},
+	{"HOTEL_MANAGER", "Hotel Manager", strings.Fields("expenses.view expenses.create dashboard.view rooms.view room_types.view rates.view guests.view guests.create reservations.view reservations.create reservations.cancel stays.check_in stays.extend stays.check_out folios.view payments.collect housekeeping.view night_audit.view")},
 }
 
 func allowedPermissions() []string {

@@ -1,0 +1,219 @@
+.expense-tools,
+.expense-cats button,
+.expense-breakdown > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.expense-tools {
+  align-items: end;
+  margin: 16px 0;
+}
+.expense-tools .report-tabs,
+.expense-tools .field:first-child {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.expense-tools .field {
+  max-width: 100%;
+  min-width: 0;
+}
+.expense-tools small {
+  margin: auto 0 10px;
+}
+.expense-stats,
+.expense-details,
+.expense-cats,
+.expense-breakdown {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+.expense-stats > div,
+.expense-cats button,
+.expense-breakdown > div {
+  background: var(--surface-card);
+  border: 1px solid var(--line);
+  padding: 17px;
+  border-radius: 13px;
+  color: var(--ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.expense-stats dt,
+.expense-details dt,
+.expense-page small,
+.expense-recent small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.expense-stats dd,
+.expense-details dd {
+  margin: 6px 0 0;
+  font-size: 20px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.expense-stats > div:first-child {
+  background: #105d54;
+  color: white;
+}
+.expense-stats > div:first-child dt {
+  color: #c2ebe1;
+}
+.expense-details dd {
+  font-size: 14px;
+}
+.expense-details {
+  grid-template-columns: 1fr 1fr;
+}
+.expense-cats button {
+  justify-content: space-between;
+  cursor: pointer;
+}
+.expense-cats button:hover {
+  background: var(--teal-soft);
+}
+.expense-cats span,
+.expense-breakdown b {
+  color: var(--teal);
+  font-size: 13px;
+}
+.expense-page .panel .expense-tools,
+.expense-page .expense-cats,
+.expense-breakdown {
+  padding: 0 18px;
+}
+.expense-page .panel .expense-tools small {
+  flex-basis: 100%;
+  margin: 0;
+}
+.expense-breakdown + .table-wrap small,
+.expense-page td small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.expense-breakdown + .table-wrap td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.expense-breakdown + .table-wrap td:last-child {
+  white-space: nowrap;
+}
+.expense-page .expense-cats button {
+  background: var(--surface);
+}
+.expense-page .expense-cats button:hover {
+  background: var(--teal-soft);
+}
+.expense-state {
+  background: var(--teal-soft);
+  color: var(--teal);
+  border-radius: 7px;
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.expense-state.void {
+  color: var(--danger);
+  background: var(--surface);
+}
+.expense-page td button {
+  max-width: 300px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.expense-page td small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.expense-form {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.expense-form .wide {
+  grid-column: 1/-1;
+}
+.expense-form .field,
+.expense-form input {
+  min-width: 0;
+  max-width: 100%;
+}
+.expense-form img {
+  max-width: 100%;
+  border-radius: 10px;
+}
+.expense-note {
+  font-size: 14px;
+  padding: 14px;
+  background: var(--teal-soft);
+  color: var(--ink);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.expense-recent strong {
+  overflow-wrap: anywhere;
+}
+.expense-recent b {
+  white-space: nowrap;
+}
+.expense-recent small {
+  margin-top: 4px;
+}
+.expense-breakdown > div {
+  justify-content: space-between;
+  gap: 8px;
+}
+.expense-breakdown progress {
+  width: 100%;
+  height: 7px;
+  accent-color: var(--teal);
+}
+.hotel-overview .overview-values.finance.with-expenses {
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+}
+@media (max-width: 700px) {
+  .expense-page td small,
+  .expense-breakdown + .table-wrap td small {
+    grid-column: 2;
+  }
+  .expense-page .compact-table td:before,
+  .expense-breakdown + .table-wrap td:before {
+    color: var(--muted);
+  }
+  .expense-page .expense-tools .report-tabs {
+    flex-basis: 100%;
+  }
+  .expense-stats,
+  .expense-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .expense-stats > div {
+    padding: 12px;
+  }
+  .expense-stats dd {
+    font-size: 16px;
+  }
+  .expense-tools .field {
+    flex: 1 1 115px;
+  }
+  .expense-tools .field:first-child {
+    flex-basis: 100%;
+  }
+  .expense-form .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .expense-page td button {
+    max-width: 100%;
+  }
+  .expense-recent {
+    flex-wrap: wrap;
+  }
+}

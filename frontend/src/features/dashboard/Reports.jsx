@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { Button, PageHead, Panel, Table } from "../../shared/ui";
+import { money } from "../../shared/format";
 import { useData } from "../../shared/useData";
+import { breakdown } from "../expenses/Expenses";
 import { reportTypes, periodRange, reportValue, totals } from "./reportTypes";
 
 export function Reports({ api, context, date, c, has, version, go }) {
@@ -73,7 +75,17 @@ function ReportView({ report, api, version, hotel, today, businessDate, currency
         {rows.length > 0 && report.sums.length > 0 && <dl className="overview-values">
           {report.columns.filter(([k]) => k in sum).map(([k,label]) =>
             <div key={k}><dt>{label}</dt><dd>{value(k,sum[k])}</dd></div>)}</dl>}
-        <Table columns={report.columns.map(([k,label]) => [label,r => value(k,r[k])])}
+        {report.id==="expenses" && rows.length>0 && <div className="expense-breakdown">
+          {breakdown(rows).map(([name,amount])=><div key={name}><span>{name}</span><b>{money(amount/100,currency)}</b>
+            <progress aria-label={name} value={amount} max={Math.round(sum.amount*100)}/></div>)}
+        </div>}
+        <Table compact={report.id==="expenses"} columns={report.id==="expenses"?[
+          ["Business date",r=><>{r.day}<small>Paid on {r.paid_date}</small></>],
+          ["Reason / Paid to",r=><>{r.reason}<small>{r.payee}</small></>],
+          ["Category","category"],["Paid by",r=><>{r.paid_by}<small>Recorded by {r.recorder}</small></>],
+          ["Method",r=><>{r.method}<small>{r.receipt_no}</small></>],
+          ["Amount",r=><strong>{value("amount",r.amount)}</strong>]
+        ]:report.columns.map(([k,label]) => [label,r => value(k,r[k])])}
           rows={rows} empty="No records for this period." />
       </>}
   </Panel>;

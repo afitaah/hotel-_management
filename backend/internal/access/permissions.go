@@ -9,6 +9,7 @@ var SettingsViewPermissions = []string{
 // MonitoringDefaultPermissions is granted to newly provisioned hotel owners.
 var MonitoringDefaultPermissions = []string{
 	"dashboard.view",
+	"expenses.view", "expenses.create", "expenses.void",
 	"rooms.view",
 	"room_types.view",
 	"rates.view",

@@ -3,6 +3,8 @@ import { money, pretty } from "../../shared/format";
 export const reportTypes = [
   ["finance","Revenue & collections","folios.view","Business dates with postings. Revenue excludes separately posted tax. Charges include tax. Collections include reversals.",
     "day:Business date,revenue:Revenue,tax:Tax,charges:Charges,collected:Collected","revenue tax charges collected"],
+  ["expenses","Expenses","expenses.view","Paid expenses by business date. Voided records are excluded.",
+    "day:Business date,paid_date:Paid on,category:Category,reason:Reason,payee:Paid to,paid_by:Paid by,method:Method,receipt_no:Receipt,recorder:Recorded by,amount:Paid","amount"],
   ["payments","Payment methods","folios.view","Net payments recorded on each business date, including reversals and refunds.",
     "day:Business date,cash:Cash,bank:Bank,mobile:Mobile,other:Other,collected:Total","cash bank mobile other collected"],
   ["balances","Outstanding balances","folios.view","Accounts still owing at the end of the period. Change includes charges less payments during the period. Credits are excluded.",
@@ -16,7 +18,7 @@ export const reportTypes = [
   ["staff","Staff activity","audit.view","Successful recorded actions by hotel date. View the audit trail for details.",
     "day:Hotel date,staff:Staff member,action:Action,actions:Count","actions"],
 ].map(([id,title,permission,description,spec,sums]) => ({
-  id,title,permission,description,financial:permission === "folios.view",
+  id,title,permission,description,financial:permission === "folios.view" || id === "expenses",
   columns:spec.split(",").map(pair => pair.split(":")), sums:sums ? sums.split(" ") : [],
 }));
 

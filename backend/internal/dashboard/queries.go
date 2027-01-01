@@ -18,6 +18,12 @@ const sqlGetDashboardSelect = `WITH dates AS (
  WHERE $3::boolean AND e.tenant_id=$1 AND e.hotel_id=$2 AND NOT f.closed GROUP BY e.folio_id
 )
 SELECT d.business_date,d.today,inventory.*,desk.*,
+ CASE WHEN $4::boolean THEN spending.total END expenses,
+ CASE WHEN $4 AND $3 THEN ledger.paid-spending.total END net_movement,
+ CASE WHEN $4 THEN (SELECT jsonb_agg(recent) FROM (
+   SELECT e.category,e.amount,e.reason,e.paid_by,e.payee,e.method
+   FROM hotel_expenses e WHERE e.tenant_id=$1 AND e.hotel_id=$2 AND e.business_date=d.business_date AND e.void_at IS NULL
+   ORDER BY e.created_at DESC LIMIT 5) recent) END recent_expenses,
  CASE WHEN $3 THEN ledger.charges END revenue,
  CASE WHEN $3 THEN ledger.paid END collections,
  CASE WHEN $3 THEN (SELECT coalesce(sum(greatest(amount,0)),0) FROM balances) END outstanding
@@ -35,4 +41,7 @@ FROM dates d CROSS JOIN (
  SELECT coalesce(sum(amount) FILTER(WHERE kind='CHARGE'),0) charges,
  coalesce(sum(amount) FILTER(WHERE kind='PAYMENT'),0) paid
  FROM folio_entries WHERE $3 AND tenant_id=$1 AND hotel_id=$2 AND business_date=d.business_date
-) ledger`
+) ledger CROSS JOIN LATERAL (
+ SELECT coalesce(sum(amount),0) total FROM hotel_expenses
+ WHERE $4 AND tenant_id=$1 AND hotel_id=$2 AND business_date=d.business_date AND void_at IS NULL
+) spending`

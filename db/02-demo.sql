@@ -39,6 +39,8 @@ INSERT INTO role_permissions SELECT '10000000-0000-4000-8000-000000000001', r.id
 FROM roles r
 JOIN (VALUES
   ('HOTEL_MANAGER', 'dashboard.view'),
+  ('HOTEL_MANAGER', 'expenses.view'),
+  ('HOTEL_MANAGER', 'expenses.create'),
   ('HOTEL_MANAGER', 'rooms.view'),
   ('HOTEL_MANAGER', 'room_types.view'),
   ('HOTEL_MANAGER', 'rates.view'),

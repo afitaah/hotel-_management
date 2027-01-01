@@ -129,6 +129,8 @@ SELECT r.tenant_id, r.id, p.code
 FROM roles r
 JOIN (VALUES
   ('HOTEL_MANAGER', 'dashboard.view'),
+  ('HOTEL_MANAGER', 'expenses.view'),
+  ('HOTEL_MANAGER', 'expenses.create'),
   ('HOTEL_MANAGER', 'rooms.view'),
   ('HOTEL_MANAGER', 'room_types.view'),
   ('HOTEL_MANAGER', 'rates.view'),

@@ -1,5 +1,6 @@
 import React from "react";
 import { useData } from "../shared/useData";
+import { Expenses } from "../features/expenses/Expenses";
 import { Reports } from "../features/dashboard/Reports";
 import { Dashboard } from "../features/dashboard/Dashboard";
 import { Rooms } from "../features/rooms/Rooms";
@@ -19,6 +20,7 @@ const routes = {
     Screen: Dashboard,
     ops: ["dashboard"],
   },
+  "/expenses": { Screen: Expenses, ops: [] },
   "/reports": { Screen: Reports, ops: [] },
   "/rooms": {
     Screen: Rooms,
