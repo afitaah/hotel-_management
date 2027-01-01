@@ -56,8 +56,26 @@ func safeCustom(p []string) bool {
 	return len(p) > 0
 }
 
+// Only the original seven-permission factory role predates the safer staff
+// template. Never create a second cashier alongside a Platform customization.
+func factoryCashier(role staffRole, permissions []string) bool {
+	return samePermissions(permissions, append(slices.Clone(role.Permissions), "folios.reverse"))
+}
+
 func catalog(ctx context.Context, tx pgx.Tx, t, level string) ([]staffRole, error) {
 	result := slices.Clone(standard)
+	var cashierPermissions []string
+	err := tx.QueryRow(ctx, `SELECT ARRAY(SELECT permission_code FROM role_permissions WHERE tenant_id=r.tenant_id AND role_id=r.id)
+ FROM roles r WHERE r.tenant_id=$1 AND r.code='CASHIER'
+ AND NOT EXISTS (SELECT FROM roles WHERE tenant_id=r.tenant_id AND code='STAFF_CASHIER')`, t).Scan(&cashierPermissions)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	if err == nil {
+		result = slices.DeleteFunc(result, func(r staffRole) bool {
+			return r.Code == "CASHIER" && !samePermissions(cashierPermissions, r.Permissions) && !factoryCashier(r, cashierPermissions)
+		})
+	}
 	if level != "owner" {
 		return result[:len(result)-1], nil
 	}
@@ -262,6 +280,7 @@ func ensureRole(ctx context.Context, tx pgx.Tx, t string, role staffRole) (strin
 	if role.Code == "HOUSEKEEPING" {
 		codes = codes[1:]
 	}
+	allowCreate := true
 	for _, code := range codes {
 		var perms []string
 		err := tx.QueryRow(ctx, `SELECT r.id::text,ARRAY(SELECT permission_code FROM role_permissions WHERE role_id=r.id)
@@ -276,6 +295,9 @@ func ensureRole(ctx context.Context, tx pgx.Tx, t string, role staffRole) (strin
 			break
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
+			if !allowCreate {
+				break
+			}
 			var used bool
 			if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM roles WHERE tenant_id=$1 AND lower(title)=lower($2))", t, role.Title).Scan(&used); err != nil {
 				return "", err
@@ -285,6 +307,9 @@ func ensureRole(ctx context.Context, tx pgx.Tx, t string, role staffRole) (strin
 			}
 			role.Code = code
 			return insertRole(ctx, tx, t, role)
+		}
+		if code == "CASHIER" {
+			allowCreate = factoryCashier(role, perms)
 		}
 		if role.Code == "HOTEL_MANAGER" {
 			break
