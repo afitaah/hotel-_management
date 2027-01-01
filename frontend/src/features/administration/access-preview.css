@@ -1,0 +1,141 @@
+.ap-view {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: clamp(12px, 2vw, 22px);
+  margin: 12px 0 22px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ap-view header,
+.ap-tabs,
+.ap-roles,
+.ap-tools,
+.ap-tools label,
+.ap-source,
+.ap-action summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+.ap-view h3 {
+  margin: 0 0 3px;
+}
+.ap-view small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ap-view header span,
+.ap-roles span,
+.ap-action summary span {
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 16px;
+}
+.ap-roles,
+.ap-tabs {
+  justify-content: flex-start;
+  margin: 12px 0;
+}
+.ap-roles span {
+  color: var(--ink);
+  background: var(--surface);
+}
+.ap-tabs {
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.ap-tabs button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 10px 7px;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+}
+.ap-tabs button[aria-pressed="true"] {
+  border-color: var(--teal);
+  color: var(--teal);
+  font-weight: bold;
+}
+.ap-tools {
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.ap-tools input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--teal);
+}
+.ap-action {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.ap-action summary,
+.ap-examples summary {
+  cursor: pointer;
+}
+.ap-action summary::before {
+  content: "+";
+  font-size: 18px;
+  color: var(--teal);
+}
+.ap-action[open] summary::before {
+  content: "−";
+}
+.ap-action summary b {
+  flex: 1;
+  font-weight: 600;
+  font-size: 14px;
+}
+.ap-action summary span[data-allowed="false"] {
+  background: #fff0db;
+  color: #864400;
+}
+.ap-source {
+  font-size: 13px;
+  padding: 7px 0;
+  align-items: start;
+}
+.ap-view p,
+.ap-examples {
+  font-size: 13px;
+  margin: 10px 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+.ap-examples summary {
+  font-weight: 600;
+}
+.ap-examples label {
+  display: grid;
+  gap: 5px;
+  margin-top: 10px;
+}
+.ap-examples select {
+  max-width: 100%;
+  min-width: 0;
+}
+.ap-examples p {
+  padding: 0;
+  margin-bottom: 0;
+}
+@media (max-width: 600px) {
+  .ap-tabs button {
+    font-size: 12px;
+    padding: 10px 2px;
+  }
+  .ap-source {
+    display: grid;
+  }
+  .ap-view {
+    padding: 10px;
+  }
+}

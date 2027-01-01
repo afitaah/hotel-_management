@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { permissionLabel } from "./permissionCatalog";
 import { Panel } from "../../shared/ui";
 import { StaffDirectory } from "./StaffDirectory";
 import { UserAccess } from "./UserAccess";
@@ -38,6 +39,20 @@ const events = {
   "staff-role": "Staff role created",
 };
 
+function RoleChanges({row}) {
+  const before = row.previous_permissions || [];
+  const after = row.saved_permissions;
+  if (!Array.isArray(after) || !Array.isArray(before)) return null;
+  const added=after.filter(code=>!before.includes(code));
+  const removed=before.filter(code=>!after.includes(code));
+  if (!added.length && !removed.length) return null;
+  return <details>
+    <summary>{added.length} added · {removed.length} removed</summary>
+    {added.length>0 && <p>Added — {added.map(permissionLabel).join(", ")}</p>}
+    {removed.length>0 && <p>Removed — {removed.map(permissionLabel).join(", ")}</p>}
+  </details>;
+}
+
 function History({ config }) {
   const rows = config.access_history ?? config.staff_directory?.history ?? [];
   return (
@@ -54,7 +69,8 @@ function History({ config }) {
         {rows.map((row, i) => (
           <div key={i}>
             <div>
-              <strong>{row.summary || events[row.action] || row.action}</strong>
+              <strong>{row.summary || events[row.action] || row.action}{row.role_title && " · "+row.role_title}</strong>
+              <RoleChanges row={row}/>
               <small>
                 {[row.actor, row.hotel, row.result && row.result !== "success" ? row.result : ""]
                   .filter(Boolean)

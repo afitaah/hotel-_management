@@ -1905,6 +1905,13 @@ def branch_roles(demo):
     manage("team-roles", edit)
     detail = demo.call(f"hms/user-access?user_id={first}&hotel_id={other}", demo.owner, demo.jigjiga)
     assert detail["team_history"] == []
+    assert detail["scope_hotel_id"] == other and detail["preview_readonly"]
+    assert "rooms.view" in detail["effective_codes"] and not detail["finance"]["reports"]
+    assert not find_row(detail["preview_ops"], "operation", "POST charge")["allowed"]
+    reviewed = find_row(saved["roles"], "id", role_id)
+    manage("role", dict(change, id=role_id, expected_title=reviewed["title"],
+                        expected_permissions=reviewed["permissions"],
+                        expected_assignment_revision=reviewed["assignment_revision"]), expected=409)
     manage("team-roles", edit, expected=409)
     assignments = manage("settings", None)["assignments"]
     added = next(a for a in assignments if a["user_id"] == first and a["hotel_id"] == other)

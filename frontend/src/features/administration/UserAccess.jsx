@@ -1,3 +1,5 @@
+import { permissionLabel } from "./permissionCatalog";
+import { AccessPreview } from "./AccessPreview.jsx";
 import { TeamRoles } from "./TeamRoles";
 import React, { useEffect, useMemo, useState } from "react";
 import { RoleAssignment } from "./RoleTools";
@@ -95,6 +97,7 @@ export function UserAccess({
       })
       .catch((error) => {
         if (current) {
+          setDetail(null);
           setErr(error.message);
         }
       });
@@ -283,6 +286,7 @@ export function UserAccess({
         )}
         {detail?.member && (
           <>
+            <AccessPreview key={detail.member.id+contextHotel} {...{detail,hotelName,dirty}}/>
             <TeamRoles key={contextHotel} {...{detail,roles,hotelName,mutate,setDirty,loading,reload}}/>
             {dirty&&<p className="team-hint">Save or discard role edits before switching hotels or changing the account.</p>}
             {!dirty&&account&&<details className="team-more" open={!detail.member.active}><summary>Account settings</summary>
@@ -436,7 +440,7 @@ export function UserAccess({
                     .join(" · "),
                 }))}
                 columns={[
-                  ["Permission", r=> permissions.find(p=>p.code===r.code)?.title || r.code],
+                  ["Permission", r=> permissionLabel(r.code)===r.code ? permissions.find(p=>p.code===r.code)?.title || r.code : permissionLabel(r.code)],
                   ["Sources", "sources"],
                 ]}
               />

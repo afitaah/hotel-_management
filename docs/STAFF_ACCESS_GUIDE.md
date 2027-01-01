@@ -16,6 +16,18 @@ Open **Administration → Staff & permissions**. The available tabs and actions 
 | Change what a role allows | **Roles → Edit role** | Everyone assigned that role, including people at other branches. |
 | See recent changes | **Access history** | Read-only. The list reflects your access. |
 
+## Explain an employee's access
+
+Open **View access** from the employee's row, or use **Manage assignments** and then **Manage access**. Choose the branch at the top of the employee record. Access preview shows the saved permissions for that employee at that branch. Unsaved role changes are excluded.
+
+- Choose **Guest accounts**, **Expenses** or **Reports**. Use **Blocked only** to find tasks that need attention.
+- Expand a task to see the required permissions, roles and direct grants. A role marked **All branches** applies across the business. A second source can keep access active after one grant is removed.
+- Check the menu status separately. Hiding a menu does not revoke permissions.
+- Open **Why is a button missing?** for examples of account conditions. This does not load a guest account or perform a transaction. For example, a cashier who can receive payments will still see no payment button on a settled account.
+- Open **What this person can do** for the full permission list. **Preview menus and actions** provides technical details for other services.
+
+If another administrator changes the role or who uses it during review, the editor rejects the stale save. Note your intended changes, reopen the updated role and review its current assignments. **Access history** shows recent role changes within your audit scope. Only newer events contain the permission differences.
+
 ## Review a role before editing
 
 **Assigned here** counts people at the current branch, including staff with company-wide access. The role summary counts each person once across the assignments you can see. An inactive employee can still have a role. Reactivation may restore that access.

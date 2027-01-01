@@ -228,3 +228,7 @@ export function requiredAccess(items, selected) {
   }
   return items.filter((item) => missing.has(item.code));
 }
+
+export function permissionLabel(code) {
+  return catalog.get(code)?.label || code;
+}

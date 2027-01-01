@@ -521,3 +521,23 @@ test("search supports menu names, older terms and codes",()=>{
  for(const q of ["guest accounts","View folios","folios.view","billing"])assert.equal(visiblePermissions(items,new Set(),q,false)[0].code,"folios.view");
  assert.equal(visiblePermissions(items,new Set(),"tariffs",false)[0].section,"Special pricing");
 });
+
+import {previewSections, previewResult} from "../src/features/administration/accessPreview.js";
+test("access preview separates page access, branch restrictions and financial actions",()=>{
+ const detail={member:{active:true},finance:{split:true,edit:true,rename:false,reports:false},effective_codes:["expenses.view","expenses.edit","payments.collect"],blocked:{}};
+ const sections=previewSections(detail);
+ const check=row=>previewResult(detail,row,{"folios.view":"View guest accounts"});
+ const payment=sections["Guest accounts"][1];
+ assert.match(check(payment).reason,/View guest accounts/);
+ assert(check(sections.Expenses[2]).allowed);
+ assert(!check(sections.Expenses[3]).allowed);
+ assert(!check(sections.Reports[0]).allowed);
+ detail.blocked["folios.view"]="Module disabled";
+ assert.match(check(payment).reason,/Module disabled/);
+ detail.effective_codes.push("folios.view");
+ assert(check(payment).allowed);
+ detail.workspace_block="Member inactive";
+ detail.member.active=false;
+ assert(!check(payment).allowed);
+ assert.match(check(payment).reason,/inactive/);
+});

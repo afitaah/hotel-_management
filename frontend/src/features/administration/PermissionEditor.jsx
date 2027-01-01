@@ -201,6 +201,7 @@ export function PermissionEditor({
         ...(role && {
           id: role.id,
           expected_title: role.title,
+          expected_assignment_revision: role.assignment_revision,
           expected_permissions: [...original],
         }),
       });

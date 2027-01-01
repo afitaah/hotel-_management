@@ -1,5 +1,7 @@
 package settings
 
+import "hms.local/backend/internal/access"
+
 // SQL statements for this domain. Parameters are bound through pgx.
 const sqlGetSettingsSelect = `SELECT m.code,m.title,m.core,m.ready,
   to_jsonb(h) ? 'disabled_modules' branch_supported,
@@ -16,6 +18,7 @@ ORDER BY m.core DESC,m.title`
 const sqlMenuIcons = `SELECT DISTINCT icon FROM menus WHERE icon<>'' ORDER BY icon`
 
 const sqlGetSettingsSelect3 = `SELECT r.id,r.title,r.system_role,r.code,r.template_code,
+ ` + access.AssignmentRevisionSQL + ` AS assignment_revision,
  EXISTS(SELECT 1 FROM assignments a WHERE a.tenant_id=r.tenant_id AND a.role_id=r.id AND a.hotel_id IS DISTINCT FROM $2::uuid) AS shared,
  coalesce(jsonb_agg(rp.permission_code) FILTER(WHERE rp.permission_code <> 'hotels.create'),'[]') permissions
  FROM roles r LEFT JOIN role_permissions rp ON rp.role_id=r.id AND rp.tenant_id=r.tenant_id

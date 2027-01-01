@@ -22,7 +22,7 @@ WHERE g.tenant_id=$1 AND g.user_id=$2::uuid AND g.revoked_at IS NULL
   AND (g.hotel_id IS NULL OR g.hotel_id=$3::uuid)
 ORDER BY g.permission_code, hotel`
 
-const sqlInheritedSources = `SELECT DISTINCT rp.permission_code, r.title role, coalesce(h.name,'All hotels') hotel,
+const sqlInheritedSources = `SELECT DISTINCT rp.permission_code, r.id role_id, r.title role, coalesce(h.name,'All hotels') hotel,
   CASE WHEN a.hotel_id IS NULL THEN true ELSE false END tenant_wide
 FROM assignments a
 JOIN roles r ON r.id=a.role_id AND r.tenant_id=a.tenant_id

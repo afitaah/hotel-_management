@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -105,43 +106,42 @@ func GetUserAccess(c context.Context, x pgx.Tx, s access.Scope, op string, b req
 		return nil, e
 	}
 	activePerm := map[string]bool{}
-	codes := make([]string, 0, len(effective))
+	if workspaceBlock == "" {
+		target, err := access.Resolve(c, x, access.Identity{ID: id}, t, scopeHotel)
+		if err != nil {
+			return nil, err
+		}
+		activePerm = target.Perm
+	}
+	codes := make([]string, 0, len(activePerm))
+	for code := range activePerm {
+		codes = append(codes, code)
+	}
+	sort.Strings(codes)
 	blocked := map[string]string{}
-	for code := range effective {
-		st := modState[code]
-		if workspaceBlock == "" && st != nil && st.ready && st.enabled && st.entitled {
-			activePerm[code] = true
-			codes = append(codes, code)
+	for code, st := range modState {
+		if activePerm[code] {
 			continue
 		}
 		switch {
 		case workspaceBlock != "":
 			blocked[code] = workspaceBlock
-		case st == nil:
-			blocked[code] = "Permission unavailable"
 		case !st.ready:
 			blocked[code] = "Module not ready"
 		case !st.entitled:
 			blocked[code] = "Module not entitled"
-		default:
+		case !st.enabled:
 			blocked[code] = "Module disabled"
+		default:
+			if len(effective[code]) > 0 {
+				blocked[code] = "Unavailable at this branch"
+			}
 		}
 	}
 	// Capture the authorized audit scope before switching to the preview hotel.
 	canReadHistory := access.Has(s, "audit.view") && access.PermissionCoversHotel(s, "audit.view", scopeHotel) &&
 		(s.Mode != access.ModePlatformManagement || scopeHotel == s.Hotel)
 	s.Hotel = scopeHotel
-	// Resolve the employee's derived authority, never the previewer's rights.
-	if workspaceBlock == "" {
-		target := access.Scope{Tenant: t, Hotel: scopeHotel, Mode: access.ModeMember, User: access.Identity{ID: id}}
-		level, err := access.StaffAuthority(c, x, target)
-		if err != nil {
-			return nil, err
-		}
-		if level != "" {
-			activePerm["staff.manage"] = true
-		}
-	}
 	previewMenus, previewOps, e := buildAccessPreview(c, x, s, workspaceBlock, activePerm, wide, blocked)
 	if e != nil {
 		return nil, e
@@ -160,6 +160,7 @@ func GetUserAccess(c context.Context, x pgx.Tx, s access.Scope, op string, b req
 		"blocked":               blocked,
 		"preview_menus":         previewMenus,
 		"preview_ops":           previewOps,
+		"finance":               access.FinancialPolicy(activePerm, access.SplitFinance(t)),
 		"preview_readonly":      true,
 		"scope_hotel_id":        scopeHotel,
 		"workspace_block":       workspaceBlock,
@@ -301,6 +302,9 @@ func buildAccessPreview(c context.Context, x pgx.Tx, s access.Scope, workspaceBl
 		previewOp("POST laundry-service-update", "laundry.update", perm, blocked),
 		previewOp("POST laundry-service-status", "laundry.deactivate", perm, blocked),
 		previewOpAny("POST rooms", []string{"rooms.create", "rooms.update", "rooms.deactivate"}, perm, blocked),
+		previewOp("GET folios", "folios.view", perm, blocked),
+		previewOp("POST charge", "folios.charge", perm, blocked),
+		previewOp("POST reverse", "folios.reverse", perm, blocked),
 		previewOp("POST payment", "payments.collect", perm, blocked),
 		previewOp("POST refund-credit", "payments.refund", perm, blocked),
 		previewOp("POST night-audit", "night_audit.close", perm, blocked),

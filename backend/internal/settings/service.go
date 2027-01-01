@@ -94,7 +94,10 @@ func GetSettings(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 	return out, nil
 }
 
-const sqlStaffHistory = `SELECT a.created_at, u.name actor, a.action, h.name hotel, a.result
+const sqlStaffHistory = `SELECT a.created_at, u.name actor, a.action, h.name hotel, a.result,
+ CASE WHEN a.action='role' AND a.result='success' THEN a.detail->'after'->>'title' END AS role_title,
+ CASE WHEN a.action='role' AND a.result='success' THEN a.detail->'before'->'permissions' END AS previous_permissions,
+ CASE WHEN a.action='role' AND a.result='success' THEN a.detail->'after'->'permissions' END AS saved_permissions
  FROM audit_logs a JOIN users u ON u.id=a.user_id
  LEFT JOIN hotels h ON h.tenant_id=a.tenant_id AND h.id=a.hotel_id
  WHERE a.tenant_id=$1 AND ($3::boolean OR a.hotel_id=$2)

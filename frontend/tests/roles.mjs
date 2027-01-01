@@ -193,6 +193,20 @@ try {
           if(role==="owner"){
             await person.getByRole("button",{name:"View access"}).click();
             await page.locator(".team-detail").getByText("Assistant owner",{exact:true}).first().waitFor();
+            const preview=page.locator(".ap-view");
+            await preview.locator("summary").getByText("Receive payments",{exact:true}).click();
+            await preview.getByText("Why is a button missing?").click();
+            await preview.getByLabel("Example account state").selectOption({label:"Closed account"});
+            await preview.getByText(/This guest account is closed/).waitFor();
+            if(process.env.STAFF_SHOTS)await preview.screenshot({path:process.env.STAFF_SHOTS+"/access-preview.png"});
+            await page.setViewportSize({width:390,height:800});
+            await preview.getByRole("button",{name:"Expenses"}).click();
+            await preview.locator("summary").getByText("Edit expenses",{exact:true}).click();
+            assert(await preview.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+            if(process.env.STAFF_SHOTS)await preview.screenshot({path:process.env.STAFF_SHOTS+"/access-mobile.png"});
+            await preview.getByRole("button",{name:"Reports"}).click();
+            await preview.getByLabel("Blocked only").check();
+            await page.setViewportSize({width:1366,height:800});
             await button("Back to staff").click();
           }
           await button("Access history").click();
