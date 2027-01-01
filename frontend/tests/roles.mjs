@@ -650,12 +650,12 @@ try {
           await page.locator("tbody").getByText("B301",{exact:true}).first().waitFor();
         }
         if (screen === "/folios" && role === "cashier") {
-          await button("Payment").click();
+          await button("Receive payment").click();
           await dialog.getByRole("checkbox").check();
           await submit();
-          await button("Payment").waitFor({state:"hidden"});
+          await dialog.waitFor({state:"hidden"});
           await page.locator(".loading-line").waitFor({state:"hidden"});
-          assert.equal(await button("Payment").count(),0);
+          await button("Receive payment").waitFor({state:"visible"});
         }
         if (screen === "/reservations" && role === "manager") {
           await button("Check out").click();

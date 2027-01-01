@@ -419,6 +419,9 @@ export function App() {
     if (op === "payment" || (op === "check-out" && b.collect_payment)) {
       // Keep the same internal reference if the cashier retries this form.
       const { generated_reference, ...payment } = b;
+      if (op === "payment" && payment.expected_balance != null) {
+        payment.allow_credit = Number(payment.amount) > payment.expected_balance;
+      }
       b = { ...payment, reference: payment.reference?.trim() || generated_reference };
     }
     if (op === "assignment" && !b.hotel_id) throw new Error("Select a hotel or explicitly choose All hotels.");

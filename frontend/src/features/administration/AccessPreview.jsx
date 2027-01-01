@@ -5,9 +5,9 @@ import "./access-preview.css";
 
 const examples = {
   "Outstanding balance": "Payment is available on an open account when the guest owes money.",
-  "Paid in full": "There is no outstanding balance. Payment is hidden.",
+  "Paid in full": "A checked-in guest can still pay in advance on an open account.",
   "Before check-in": "You can add charges after check-in.",
-  "Guest credit": "Refund credit is available on an open account with a credit balance.",
+  "Guest credit": "New charges use guest credit automatically. Further payments are allowed during the stay. Refunds require separate access.",
   "Closed account": "This guest account is closed. Only the details are available.",
 };
 

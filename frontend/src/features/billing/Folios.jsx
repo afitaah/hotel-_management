@@ -1,3 +1,4 @@
+import "./folios.css";
 import React, { useState } from "react";
 import {
   Button,
@@ -24,13 +25,26 @@ const activeFolios = (rows) =>
 
 export function openPayment(open, r, c) {
   const balance = Number(r.balance);
-  open("Record payment",
-    `${r.guest} - Room ${r.room} - Outstanding ${money(balance, c)}`,
-    fields(["amount", "Amount received", "number", null, true, { min: 0.01, max: balance, step: "0.01" }]),
-    { id: r.id, category: "CASH", description: "Manual payment", amount: balance,
+  const active = r.status === "CHECKED_IN";
+  const due = balance < 0 ? "Guest credit " + money(-balance, c) : "Due " + money(balance, c);
+  open("Receive payment",
+    `${r.guest} · Room ${r.room} · ${due}`,
+    fields(["amount", "Amount received", "number", null, true,
+      { min: 0.01, max: active ? 999999999999.99 : balance, step: "0.01" }]),
+    { id: r.id, category: "CASH", description: "Manual payment", amount: balance > 0 ? balance : "",
+      ...(active ? { expected_balance: balance } : {}),
       reference: "", generated_reference: ref(), _block_submit: true },
-    "payment", "Record payment", false,
-    (data, update) => <ManualPayment data={data} update={update} currency={c} amount={data.amount} />);
+    "payment", "Save payment", false,
+    (data, update) => {
+      const after = Math.round(balance * 100) - Math.round(Number(data.amount || 0) * 100);
+      return <>
+        {active && <div className="wide payment-preview" role="status">
+          <strong>{after < 0 ? "Guest credit after payment" : "Due after payment"} · {money(Math.abs(after) / 100, c)}</strong>
+          <small>Pay any amount now. Credit covers future charges automatically. The guest stays checked in.</small>
+        </div>}
+        <ManualPayment data={data} update={update} currency={c} amount={data.amount || 0} />
+      </>;
+    });
 }
 
 export function Folios({ list, has, open, c, loading, context, api, version, targetFolio, go }) {
@@ -69,7 +83,7 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
       )
       .join("");
     const totals = escapeText(
-      `Charges ${money(folio.charges, c)} · Paid ${money(folio.paid, c)} · Balance ${money(folio.balance, c)}`,
+      `Charges ${money(folio.charges, c)} · Paid ${money(folio.paid, c)} · ${Number(folio.balance) < 0 ? "Guest credit" : "Balance"} ${money(Math.abs(folio.balance), c)}`,
     );
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
       <style>
@@ -138,19 +152,19 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
       return;
     }
     open(
-      "Post guest charge",
+      "Add extra charge",
       `${r.guest} - Room ${r.room}${taxRate ? ` - Tax ${taxRate}% available` : ""}`,
       fields(
         ["category", "Charge category", "text",
           ["FOOD", "LAUNDRY", "TRANSPORT", "OTHER"].map(v => ({ value: v, label: pretty(v) }))],
         ["description", "Description"],
         ["amount", "Amount", "number", null, true, { min: 0.01, step: "0.01" }],
-        ["reference", "Unique reference"],
       ),
       { id: r.id, reference: ref(), apply_tax: false },
-      "charge", "Post charge", false,
-      (data, update) =>
-            taxRate > 0 ? (
+      "charge", "Add to bill", false,
+      (data, update) => (
+        <>
+          {taxRate > 0 && (
               <label className="wide check-label">
                 <input
                   type="checkbox"
@@ -159,7 +173,13 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
                 />
                 Add {taxRate}% tax line automatically
               </label>
-            ) : null,
+          )}
+          <label className="wide extra-confirm">
+            <input type="checkbox" required key={JSON.stringify([data.amount,data.category,data.description,data.apply_tax])} />
+            Add {money(Number(data.amount || 0), c)}{data.apply_tax ? " plus tax" : ""} to the guest’s bill. No money received.
+          </label>
+        </>
+      ),
     );
   };
   return (
@@ -167,7 +187,7 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
       <PageHead
         eyebrow="BILLING"
         title="Guest accounts"
-        description="Track charges, deposits, collections and outstanding balances."
+        description="Receive payments during a stay or add extras to a guest’s bill."
       />
       {!focused && <div className="metrics three">
         {[
@@ -197,8 +217,8 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
         </div>
       ) : <div className="filters">{searchBox}</div>}
       <Panel
-        title="Guest folios"
-        subtitle="Payments cannot exceed the outstanding balance. Reverse a charge into credit, then use Refund credit. Cancelled bookings are hidden."
+        title="Guest bills"
+        subtitle="Take partial or advance payments without checkout. Add extra charges only for services such as meals or laundry."
       >
         <Table compact
           loading={loading}
@@ -219,11 +239,11 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
             ["Reference", "reference"],
             ["Charges", (r) => money(r.charges, c)],
             ["Paid", (r) => money(r.paid, c)],
-            ["Balance", (r) => <b>{money(r.balance, c)}</b>],
+            ["Balance", (r) => <b>{Number(r.balance) < 0 ? `Credit ${money(-r.balance, c)}` : Number(r.balance) === 0 ? "Settled" : money(r.balance, c)}</b>],
             [
               "Actions",
               (r) => (
-                <div className="row-actions">
+                <div className="row-actions guest-actions">
                   <button
                     className="text-btn"
                     onClick={() => setSelectedFolio(r.id)}
@@ -231,10 +251,10 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
                     Details
                   </button>
                   {!loading && !r.closed &&
-                    Number(r.balance) > 0 &&
+                    (Number(r.balance) > 0 || r.status === "CHECKED_IN") &&
                     has("payments.collect") && (
-                      <Button kind="secondary" onClick={() => entry(r, true)}>
-                        Payment
+                      <Button onClick={() => entry(r, true)}>
+                        Receive payment
                       </Button>
                     )}
                   {!r.closed &&
@@ -259,8 +279,8 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
                   {!r.closed &&
                     r.status === "CHECKED_IN" &&
                     has("folios.charge") && (
-                      <Button kind="secondary" onClick={() => entry(r, false)}>
-                        Charge
+                      <Button kind="secondary guest-extra" onClick={() => entry(r, false)}>
+                        Add extra charge
                       </Button>
                     )}
                 </div>

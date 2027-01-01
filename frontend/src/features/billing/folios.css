@@ -1,0 +1,33 @@
+.guest-actions.row-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.guest-actions .btn.guest-extra, .extra-confirm {
+  color: #904309;
+  background: #fff6e7;
+  border: 1px solid #edc18c;
+}
+.guest-actions .btn.guest-extra:hover {
+  background: #ffebcb;
+}
+.extra-confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 10px;
+  padding: 12px;
+}
+.extra-confirm input[type=checkbox] {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.payment-preview {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, #099578 10%, transparent);
+}
+.payment-preview small { line-height: 1.5; }

@@ -17,7 +17,7 @@ export function previewSections(detail) {
       [
         "Receive payments",
         ["folios.view", "payments.collect"],
-        "Only on an open account with an outstanding balance.",
+        "Open accounts accept payments toward a balance. Checked-in guests can also pay in advance.",
       ],
       [
         "Add charges",

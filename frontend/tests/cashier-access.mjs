@@ -43,12 +43,12 @@ try {
     page.on("pageerror", (e) => console.error(e.message));
     await page.route("**/api/**", (r) => r.abort());
     await page.goto(server.resolvedUrls.local[0]);
-    const row = (name) => page.locator("tbody tr").filter({ hasText: name });
+    const row = (name) => page.locator("tbody tr").filter({ hasText: `${name} · 101` });
     for (const [name, actions] of Object.entries({
-      Outstanding: ["Details", "Payment", "Charge"],
-      Settled: ["Details", "Charge"],
+      Outstanding: ["Details", "Receive payment", "Add extra charge"],
+      Settled: ["Details", "Receive payment", "Add extra charge"],
       Closed: ["Details"],
-      Confirmed: ["Details", "Payment"],
+      Confirmed: ["Details", "Receive payment"],
     })) {
       await row(name).first().waitFor();
       assert.deepEqual(
@@ -65,8 +65,12 @@ try {
       for (const action of actions)
         await row(name).getByRole("button", { name: action, exact: true }).click({ trial: true });
     }
-    await row("Outstanding").getByRole("button", { name: "Payment", exact: true }).click();
-    assert.equal(await page.title(), "Record payment");
+    await row("Outstanding").getByRole("button", { name: "Add extra charge", exact: true }).click();
+    assert.equal(await page.title(), "Add extra charge");
+    await row("Settled").getByRole("button", { name: "Receive payment", exact: true }).click();
+    assert.equal(await page.title(), "Receive payment");
+    await row("Outstanding").getByRole("button", { name: "Receive payment", exact: true }).click();
+    assert.equal(await page.title(), "Receive payment");
     console.log("PASS cashier actions", width);
     await page.close();
   }

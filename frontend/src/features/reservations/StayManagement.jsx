@@ -61,7 +61,7 @@ function Timeline({ row, bill, api, version, currency, timezone }) {
       {e.amount && <b>{e.amount}</b>}
     </li>)}</ol>
     {bill && <div className="stay-totals"><span>Charges {money(bill.charges, currency)}</span>
-      <span>Paid {money(bill.paid, currency)}</span><strong>Balance {money(bill.balance, currency)}</strong></div>}
+      <span>Paid {money(bill.paid, currency)}</span><strong>{Number(bill.balance) < 0 ? "Guest credit" : "Balance"} {money(Math.abs(bill.balance), currency)}</strong></div>}
   </div>;
 }
 
@@ -138,7 +138,7 @@ export function StayManagement({ list, context, date, c, api, has, version, open
               {!active && <div><dt>Actual checkout</dt><dd>{row.checkout_on || "Unrecorded"}</dd></div>}
               <div><dt>{active ? "Nights since arrival" : "Nights stayed"}</dt><dd>{nights ?? "Unrecorded"}</dd></div>
               <div><dt>Stay type</dt><dd>{row.flexible ? "Flexible" : "Fixed"}</dd></div>
-              {bill && <div><dt>Balance</dt><dd>{money(bill.balance,c)}</dd></div>}
+              {bill && <div><dt>{Number(bill.balance) < 0 ? "Guest credit" : "Balance"}</dt><dd>{money(Math.abs(bill.balance),c)}</dd></div>}
             </dl>
             {active && row.flexible && <small className="stay-next">
               {row.departure < today ? "Renewal pending. Check room availability and upcoming bookings if this stays overdue." :
@@ -155,8 +155,8 @@ export function StayManagement({ list, context, date, c, api, has, version, open
                 <button className="text-btn" onClick={() => changeStayType(row, ask, action)}>Switch to {row.flexible ? "fixed" : "flexible"}</button>
                 <Button kind="secondary" onClick={() => openExtension(open, row, api, c)}>Extend stay</Button></>}
               {bill && showFolio && <button className="text-btn" onClick={() => showFolio(bill.id)}>Guest account</button>}
-              {active && bill && !bill.closed && Number(bill.balance) > 0 && has("payments.collect") &&
-                <Button kind="secondary" onClick={() => openPayment(open,bill,c)}>Record payment</Button>}
+              {active && bill && !bill.closed && has("payments.collect") &&
+                <Button kind="secondary" onClick={() => openPayment(open,bill,c)}>Receive payment</Button>}
               {active && has("stays.check_out") && <Button onClick={() => openCheckout(row,
                 { date, today, open, api, currency:c, has, showFolio })}>Check out</Button>}
             </div>

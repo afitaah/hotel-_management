@@ -167,8 +167,8 @@ test("room calendar and departure actions", async (t) => {
       list:key=>key==="reservations"?[active]:key==="folios"&&can?[{id:"f",balance:700}]:[],
     }));
     assert.match(render(false), /Sample Guest/);
-    assert.doesNotMatch(render(false), /Record payment|Extend stay|Unpaid|Switch to flexible/);
-    assert.match(render(true), /Record payment/);
+    assert.doesNotMatch(render(false), /Receive payment|Extend stay|Unpaid|Switch to flexible/);
+    assert.match(render(true), /Receive payment/);
     assert.match(render(true), /Switch to flexible/);
     assert.match(render(true), /Nights since arrival<.*?>3</);
   });

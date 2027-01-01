@@ -21,7 +21,7 @@ Open **View access** from the employee's row, or use **Manage assignments** and 
 - Choose **Guest accounts**, **Expenses** or **Reports**. Use **Blocked only** to find tasks that need attention.
 - Expand a task to see the required permissions, roles and direct grants. A role marked **All branches** applies across the business. A second source can keep access active after one grant is removed.
 - Check the menu status separately. Hiding a menu does not revoke permissions.
-- Open **Why is a button missing?** for examples of account conditions. This does not load a guest account or perform a transaction. For example, a cashier who can receive payments will still see no payment button on a settled account.
+- Open **Why is a button missing?** for examples of account conditions. This does not load a guest account or perform a transaction. For example, a cashier can take another payment on a settled account while the guest remains checked in.
 - Open **What this person can do** for the full permission list. **Preview menus and actions** provides technical details for other services.
 
 If another administrator changes the role or who uses it during review, the editor rejects the stale save. Note your intended changes, reopen the updated role and review its current assignments. **Access history** shows recent role changes within your audit scope. Only newer events contain the permission differences.
@@ -45,7 +45,7 @@ For a cashier, check **View guest accounts**, **Receive payments** and **Add cha
 
 ## If a cashier cannot take a payment
 
-Check the employee's branch and assigned role first. The account must be open with an outstanding balance to take a payment. To add a charge, the guest must be checked in and the account open. Refunds and reversals are separate permissions.
+Check the employee's branch and assigned role first. On an open account, use **Receive payment** to collect part or all of the balance. Checked-in guests may also pay any extra amount as credit without checking out. Later charges reduce the credit automatically. Refund any unused credit before checkout. To add a charge, the guest must be checked in and the account open. Refunds and reversals are separate permissions.
 
 ## Check page access
 

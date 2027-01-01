@@ -65,6 +65,23 @@ func PostCharge(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 	if e := x.QueryRow(c, `SELECT $1::numeric > 0 AND $1::numeric < 1000000000000 AND round($1::numeric,2)=$1::numeric`, amount).Scan(&positive); e != nil || !positive {
 		return nil, httpx.Bad("Enter a positive amount with at most two decimal places.")
 	}
+	if kind == "PAYMENT" && b.B("allow_credit") {
+		if !b.B("received") {
+			return nil, httpx.Bad("Review the guest credit and confirm receipt.")
+		}
+		var balance json.Number
+		if json.Unmarshal(b["expected_balance"], &balance) != nil || balance == "" {
+			return nil, httpx.Bad("The current balance is required.")
+		}
+		result, err := x.Exec(c, sqlAdvancePayment, t, h, b.S("id"), b.S("category"), amount, b.S("reference"), u, balance.String())
+		if err != nil {
+			return nil, err
+		}
+		if result.RowsAffected() != 1 {
+			return nil, httpx.Conflict("The stay or balance changed. Refresh the guest account before taking an advance.")
+		}
+		return map[string]bool{"ok": true}, nil
+	}
 	if kind == "PAYMENT" {
 		var allowed bool
 		e := x.QueryRow(c, sqlPaymentWithinBalance, t, h, b.S("id"), amount).Scan(&allowed)
@@ -72,7 +89,7 @@ func PostCharge(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 			return nil, httpx.Bad("Enter a valid payment amount.")
 		}
 		if !allowed {
-			return nil, httpx.Conflict("Payment cannot exceed the outstanding folio balance. Pre-arrival deposits are not supported; collect only after charges are posted.")
+			return nil, httpx.Conflict("Review the amount due. Advance payments require an open, checked-in stay and confirmation.")
 		}
 	}
 	v, e := database.Exec(c, x, sqlPostChargeInsert, t, h, b.S("id"), kind, b.S("category"), b.S("description"), amount, b.S("reference"), u)

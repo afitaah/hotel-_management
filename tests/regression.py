@@ -886,6 +886,9 @@ def check_settlement(demo, reservation, folio):
     call("hms/payment", owner, scope, {
         **base, "description": "Deposit attempt", "amount": "10.00", "reference": f"DEP-{demo.tag}",
     }, expected=409)
+    advance = dict(base, description="Advance", reference=f"ADV-{demo.tag}", amount="3000.25",
+                   allow_credit=True, received=True, expected_balance=0)
+    call("hms/payment", owner, scope, advance, expected=409)
     current = find_row(call("hms/reservations", owner, scope), "id", reservation)
     room = find_row(call("hms/rooms", owner, scope), "number", current["room"])
     assert current["arrival"] in room["reserved_dates"]
@@ -905,6 +908,19 @@ def check_settlement(demo, reservation, folio):
     payment = {**base, "description": "Stay payment", "amount": "1250.50", "reference": f"STAY-{demo.tag}"}
     call("hms/payment", owner, scope, payment)
     call("hms/payment", owner, scope, payment, expected=409)
+    call("hms/payment", owner, scope, dict(advance, received=False), expected=400)
+    call("hms/payment", owner, scope, advance)
+    assert balance() == Decimal("-3000.25")
+    call("hms/payment", owner, scope, dict(advance, reference=f"STALE-{demo.tag}"), expected=409)
+    call("hms/payment", owner, scope, dict(advance, expected_balance=-3000.25,
+         reference=f"MORE-{demo.tag}", amount="0.75"))
+    assert balance() == -3001
+    assert find_row(call("hms/reservations", owner, scope), "id", reservation)["status"] == "CHECKED_IN"
+    call("hms/charge", owner, scope, dict(id=folio, category="FOOD", description="Meal",
+         reference=f"MEAL-{demo.tag}", amount="1.00"))
+    assert balance() == -3000
+    call("hms/refund-credit", owner, scope, {"id": folio, "description": "Return unused advance"})
+    assert balance() == 0
     food_ref = f"FOOD-{demo.tag}"
     call("hms/charge", owner, scope, {
         "id": folio, "category": "FOOD", "description": "Snack", "amount": "100.00", "reference": food_ref,

@@ -34,6 +34,17 @@ SELECT f.tenant_id,f.hotel_id,f.id,'CHARGE','TAX','VAT / tax '||h.tax_rate::text
 FROM folios f JOIN hotels h ON h.id=f.hotel_id JOIN reservations b ON b.id=f.reservation_id
 WHERE f.tenant_id=$1 AND f.hotel_id=$2 AND f.id=$3 AND h.tax_rate>0 AND round(($4::numeric * h.tax_rate / 100.0),2)>0`
 
+// Serialize with charges and checkout under LockHotel. Record money received
+// today only. Future room nights continue to post on their own business dates.
+const sqlAdvancePayment = `INSERT INTO folio_entries
+ (tenant_id,hotel_id,folio_id,kind,category,description,amount,business_date,reference,created_by)
+ SELECT f.tenant_id,f.hotel_id,f.id,'PAYMENT',$4,'Payment including guest credit',$5::numeric,` + postingDate + `,$6,$7
+ FROM folios f JOIN reservations b ON b.id=f.reservation_id JOIN hotels h ON h.id=f.hotel_id
+ WHERE f.tenant_id=$1 AND f.hotel_id=$2 AND f.id=$3 AND NOT f.closed AND b.status='CHECKED_IN'
+ AND $5::numeric>0 AND $5::numeric>$8::numeric
+ AND $8::numeric=(SELECT coalesce(sum(CASE WHEN kind='CHARGE' THEN amount ELSE -amount END),0)
+ FROM folio_entries WHERE tenant_id=f.tenant_id AND hotel_id=f.hotel_id AND folio_id=f.id)`
+
 const sqlPaymentWithinBalance = `SELECT $4::numeric > 0 AND $4::numeric <= coalesce((
   SELECT sum(CASE WHEN kind='CHARGE' THEN amount ELSE -amount END)
   FROM folio_entries WHERE tenant_id=$1 AND hotel_id=$2 AND folio_id=$3
