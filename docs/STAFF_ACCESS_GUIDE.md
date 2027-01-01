@@ -24,6 +24,15 @@ Open **Administration → Staff & permissions**. The available tabs and actions 
 
 **Staff templates and custom roles** lists options for assigning staff. A template describes a starting set of permissions. Check the employee's assigned role before deciding which one to change.
 
+## Edit permissions
+
+1. Choose **Edit role** and check the role name and affected branches. Search by task, old permission name or code. For example, searching for **Post charges** finds **Add charges** under **Guest accounts**.
+2. Use **Select section** for one group or **Select all** for all eligible permissions. With a filter, **Select results** and **Clear results** affect only the visible matches. Check the proposed changes before choosing **Apply to draft**.
+3. Choose permissions marked **Individual** one at a time. Bulk actions leave these unchanged, including when clearing a selection. Locked permissions stay as they are.
+4. Choose **Review changes** to see what will be added and removed. **Back to editing** keeps the draft. **Undo changes** resets the name and permissions. **Save role** applies the changes.
+
+For a cashier, check **View guest accounts**, **Receive payments** and **Add charges** individually as needed. Grant refunds or reversals only if they are part of the job.
+
 ## If a cashier cannot take a payment
 
 Check the employee's branch and assigned role first. The account must be open with an outstanding balance to take a payment. To add a charge, the guest must be checked in and the account open. Refunds and reversals are separate permissions.

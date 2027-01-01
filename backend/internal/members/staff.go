@@ -178,7 +178,7 @@ func Directory(ctx context.Context, tx pgx.Tx, s access.Scope) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	perms, err := database.List(ctx, tx, "SELECT code,title FROM permissions WHERE code=ANY($1::text[]) ORDER BY title", allowedPermissions())
+	perms, err := database.List(ctx, tx, access.PermissionChoices, s.Tenant, s.Hotel, allowedPermissions())
 	if err != nil {
 		return nil, err
 	}

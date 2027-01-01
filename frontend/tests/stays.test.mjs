@@ -500,3 +500,24 @@ test("Excel review identifies both price and capacity errors",()=>{
   assert.ok(row.errors[1] && row.errors[2]);
   assert.equal(row.detail,"TWN001");
 });
+
+import {permissionGroups,visiblePermissions,selectionPlan,applySelection} from "../src/features/administration/permissionCatalog.js";
+test("bulk changes preserve protected, legacy, unknown, filtered and unavailable permissions",()=>{
+ const old=new Set(["admin.manage","future.read","payments.refund","guests.view","rooms.view"]);
+ const items=permissionGroups(["dashboard.view","admin.manage","payments.refund","guests.view","rooms.view","roles.update","expenses.void","platform.admin","rates.update","reservations.view"].map(code=>({code,title:code,available:code!=="rooms.view"})),old,[],code=>code!=="reservations.view");
+ assert.equal(items.some(p=>p.code==="platform.admin"),false);
+ const additions=selectionPlan(items,old,true);
+ assert.deepEqual(additions.changes.map(p=>p.code),["dashboard.view"]);
+ const next=applySelection(old,additions.changes,true);
+ const visible=visiblePermissions(items,next,"dashboard",true);
+ const reset=applySelection(next,selectionPlan(visible,next,false).changes,false);
+ assert.deepEqual(reset,old);
+ assert.equal(selectionPlan(items,old,false).changes.length,1);
+ assert.ok(items.find(p=>p.code==="future.read").locked);
+ assert.equal(applySelection(old,items.filter(p=>p.locked),false).size,old.size);
+});
+test("search supports menu names, older terms and codes",()=>{
+ const items=permissionGroups([{code:"folios.view",title:"View folios",module_code:"BILLING"},{code:"rates.update",title:"Update tariffs"}],new Set());
+ for(const q of ["guest accounts","View folios","folios.view","billing"])assert.equal(visiblePermissions(items,new Set(),q,false)[0].code,"folios.view");
+ assert.equal(visiblePermissions(items,new Set(),"tariffs",false)[0].section,"Special pricing");
+});

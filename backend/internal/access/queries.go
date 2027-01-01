@@ -42,3 +42,13 @@ JOIN modules m ON m.code=p.module_code
 JOIN tenant_modules tm ON tm.module_code=p.module_code AND tm.tenant_id=$1::uuid
 WHERE tm.enabled AND tm.entitled AND m.ready AND p.code <> 'hotels.create'
   AND NOT EXISTS (SELECT 1 FROM hotels h WHERE h.tenant_id=$1 AND h.id=$2 AND coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? (CASE WHEN p.code LIKE 'rates.%' THEN 'SPECIAL_PRICING' ELSE p.module_code END))`
+
+// PermissionChoices includes service availability without changing existing grants.
+const PermissionChoices = `SELECT p.code,p.title,p.module_code,
+ coalesce(tm.enabled AND tm.entitled AND m.ready,false)
+ AND NOT (coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? m.code)
+ AND NOT (p.code LIKE 'rates.%' AND coalesce(to_jsonb(h)->'disabled_modules','[]'::jsonb) ? 'SPECIAL_PRICING') AS available
+ FROM permissions p JOIN modules m ON m.code=p.module_code
+ JOIN hotels h ON h.tenant_id=$1 AND h.id=$2
+ LEFT JOIN tenant_modules tm ON tm.tenant_id=h.tenant_id AND tm.module_code=m.code
+ WHERE p.code <> 'hotels.create' AND ($3::text[] IS NULL OR p.code=ANY($3::text[])) ORDER BY p.module_code,p.title`

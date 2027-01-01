@@ -8,7 +8,7 @@ import {
   fields,
 } from "../../shared/ui";
 import { AccountSecurity } from "../auth/AccountSecurity";
-import { PermissionEditor } from "./RoleTools";
+import { PermissionEditor } from "./PermissionEditor";
 import { StaffHub, staffSections } from "./StaffHub";
 import { SidebarEditor } from "./SidebarEditor";
 import { BusinessModules } from "./BusinessModules";
@@ -48,25 +48,17 @@ export function Settings({
   const hotels = d.hotels || [],
     permissions = d.permissions || [];
   const managedHotel = context?.mode === "platform_management" ? context.info?.hotel_id : null;
-  const editRole = (r,impact) =>
-    open(
-      r ? "Edit role" : "Create role",
-      r ? impact + " Changes apply to everyone with this role across all branches." : "Name the role and select its permissions. Use Add people to assign it.",
-      fields(["title", "Role title"]),
-      {
-        id: r?.id || "",
-        title: r?.title || "",
-        permissions: r?.permissions || [],
-        ...(r && {expected_title:r.title,expected_permissions:r.permissions}),
-        _block_submit: !r?.permissions?.length,
-      },
-      "role",
-      "Save role",
-      false,
-      (data, update) => <PermissionEditor {...{data, update, permissions}} modules={d.modules || []} />,
-    );
+  const [editor,setEditor] = useState(null);
+  const editRole=(role,impact,staff=false)=>setEditor({role,impact,staff,hotel:context.info.hotel_id});
   return (
     <>
+      {editor && editor.hotel===context.info.hotel_id && <PermissionEditor
+        {...editor} mutate={mutate} loading={loading} close={()=>setEditor(null)}
+        hotelName={context.info.hotel} modules={d.modules}
+        canBulk={code=>editor.staff || context.mode==="platform_management" || (!editor.role?.shared && has(code))}
+        permissions={editor.staff? d.staff_directory?.permissions||[] : permissions}
+        assignments={editor.role ? (d.assignments||[]).filter(a=>a.role_id===editor.role.id) : []}
+      />}
       <PageHead
         eyebrow={staffScope === "owner" ? "MANAGING OWNER" : staffScope === "manager" ? "HOTEL MANAGER" : "HOTEL SETTINGS"}
         title="Administration"

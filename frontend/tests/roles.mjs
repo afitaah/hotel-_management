@@ -262,11 +262,46 @@ try {
           await page.setViewportSize({width:700,height:640});
           await button("Staff & permissions").click();
           await button("Roles").click();
+          const templates=page.locator(".hub-templates");
+          if(await templates.isVisible()){
+            await templates.locator("summary").first().click();
+            if(await button("Create staff role").isVisible()){
+              await button("Create staff role").click();
+              await fill("Role name","Desk helper");
+              assert.equal(await dialog.getByLabel("Assign roles",{exact:true}).count(),0);
+              await dialog.getByLabel("View dashboard").check();
+              await button("Review changes").click();
+              await button("Save role").click();
+              await dialog.waitFor({state:"hidden"});
+              await page.waitForLoadState("networkidle");
+              await templates.getByText(/Desk helper/).first().waitFor();
+              console.log("PASS staff role creation");
+            }
+            await templates.locator("summary").first().click();
+          }
           await button("Create role").click();
-          await fill("Role title","Lobby viewer");
+          await fill("Role name","Lobby viewer");
+          const editorPage=page.locator("dialog.pe");
+          await button("Select all").click();
+          await page.locator(".pe-confirm").getByRole("button",{name:"Apply to draft"}).click();
+          assert.equal(await editorPage.getByLabel("Refund guest credit",{exact:true}).isChecked(),false);
+          assert.equal(await editorPage.getByLabel("Assign roles",{exact:true}).isChecked(),false);
+          assert(await editorPage.getByLabel("View dashboard",{exact:true}).isChecked());
+          await button("Undo changes").click();
+          await fill("Role name","Lobby viewer");
+          await page.setViewportSize({width:1366,height:810});
+          if(process.env.STAFF_SHOTS) await page.screenshot({path:process.env.STAFF_SHOTS+"/permissions.png"});
+          await page.setViewportSize({width:390,height:800});
+          assert(await editorPage.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+          if(process.env.STAFF_SHOTS)await page.screenshot({path:process.env.STAFF_SHOTS+"/permissions-mobile.png"});
+          await page.setViewportSize({width:700,height:640});
           await fill("Find permissions","dashboard");
           await dialog.getByLabel("View dashboard").check();
-          await submit();
+          await button("Review changes").click();
+          await editorPage.getByText("Added (1)").waitFor();
+          await button("Save role").click();
+          await dialog.waitFor({state:"hidden"});
+          await page.waitForLoadState("networkidle");
           await button("Find role").click();
           await page.locator(".rb-list").getByText("Lobby viewer",{exact:true}).waitFor();
           await button("Staff").click();

@@ -931,12 +931,10 @@ body {
 .team-more[open] > summary { margin-bottom:12px; }
 .team-hint { background:#fff5df; color:#754806; }
 .role-summary ul { white-space:normal; padding-left:18px; max-width:32ch; line-height:1.6; }
-.role-assignment,.role-editor { display:grid; min-width:0; gap:16px; grid-template-columns:minmax(0,1fr); }
+.role-assignment { display:grid; min-width:0; gap:16px; grid-template-columns:minmax(0,1fr); }
 .role-assignment .notice { overflow-wrap:anywhere; line-height:1.6; }
-.role-editor fieldset { min-width:0; border:1px solid var(--line); border-radius:12px; padding:12px; }
-.role-editor legend { color:var(--teal); font-weight:650; }
-.role-editor label:not(.field),.role-assignment > label { display:flex; align-items:center; gap:10px; padding:8px 0; cursor:pointer; }
-.role-editor input[type=checkbox],.role-assignment input[type=checkbox] { width:17px; height:17px; flex:none; accent-color:var(--teal); }
+.role-assignment > label { display:flex; align-items:center; gap:10px; padding:8px 0; cursor:pointer; }
+.role-assignment input[type=checkbox] { width:17px; height:17px; flex:none; accent-color:var(--teal); }
 @media (max-width:600px) {
   .team-person { grid-template-columns:minmax(0,1fr); gap:6px; }
   .team-tools,.team-person,.team-more { padding:14px; }

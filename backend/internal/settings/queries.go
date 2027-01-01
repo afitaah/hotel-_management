@@ -53,5 +53,3 @@ ORDER BY member,r.title`
 const sqlGetSettingsSelect6 = `SELECT id,code,name,active,business_date,tax_rate FROM hotels WHERE tenant_id=$1 ORDER BY name`
 
 const sqlGetSettingsSelect6Hotel = `SELECT id,code,name,active,business_date,tax_rate FROM hotels WHERE tenant_id=$1 AND id=$2 ORDER BY name`
-
-const sqlGetSettingsSelect7 = `SELECT code,title,module_code FROM permissions WHERE code <> 'hotels.create' ORDER BY module_code,title`

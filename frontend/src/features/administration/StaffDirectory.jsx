@@ -47,7 +47,7 @@ export function StaffDirectory({
   onTeam,
   onRole,
   onStaff,
-  templatesOnly,
+  templatesOnly, onCreateRole,
 }) {
   const { roles, people, hotels, level, permissions } = data;
   const owner = level === "owner";
@@ -124,8 +124,6 @@ export function StaffDirectory({
   function submit(event) {
     event.preventDefault();
     const f = new FormData(event.currentTarget);
-    if (dialog.custom)
-      return save("staff-role", { title: f.get("title"), permissions: f.getAll("permission") });
     if (dialog.status) return save("staff-member", { ...snapshot(member), active: !member.active });
     if (!selected || !dialog.sites.length) return fail("Choose a branch and role.");
     return save("staff-member", {
@@ -331,7 +329,7 @@ export function StaffDirectory({
         >
           {owner && (
             <div className="staff-tools">
-              <Button icon="plus" onClick={() => open({ custom: true })}>
+              <Button icon="plus" onClick={onCreateRole}>
                 Create staff role
               </Button>
             </div>
@@ -355,9 +353,7 @@ export function StaffDirectory({
         <Modal
           close={close}
           title={
-            dialog.custom
-              ? "Create staff role"
-              : dialog.status
+            dialog.status
                 ? member.active
                   ? "Deactivate employee"
                   : "Reactivate employee"
@@ -369,23 +365,7 @@ export function StaffDirectory({
         >
           <form className="modal-form" onSubmit={submit}>
             <div className="modal-body staff-editor">
-              {dialog.custom ? (
-                <>
-                  <label className="field">
-                    Role name
-                    <input name="title" required maxLength={80} />
-                  </label>
-                  <p>Select the responsibilities for this role.</p>
-                  <div className="staff-options">
-                    {permissions.map((p) => (
-                      <label key={p.code}>
-                        <input type="checkbox" name="permission" value={p.code} />
-                        {p.title}
-                      </label>
-                    ))}
-                  </div>
-                </>
-              ) : dialog.status ? (
+              {dialog.status ? (
                 <p>
                   {member.active ? "Remove" : "Restore"} access for <b>{member.name}</b> at{" "}
                   {member.sites.map(name).join(", ") || "this business"}? Other businesses and past
@@ -500,9 +480,7 @@ export function StaffDirectory({
               <Button type="submit" disabled={busy || loading}>
                 {busy
                   ? "Saving…"
-                  : dialog.custom
-                    ? "Create role"
-                    : dialog.status
+                  : dialog.status
                       ? member.active
                         ? "Confirm deactivation"
                         : "Reactivate"

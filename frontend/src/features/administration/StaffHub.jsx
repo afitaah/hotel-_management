@@ -128,7 +128,7 @@ export function StaffHub(props) {
             <details className="hub-templates">
               <summary>Staff templates and custom roles</summary>
               <StaffDirectory
-                {...{ hotel, mutate, loading }}
+                {...{ hotel, mutate, loading }} onCreateRole={()=>props.editRole(null,"",true)}
                 data={config.staff_directory}
                 templatesOnly
               />
@@ -137,7 +137,7 @@ export function StaffHub(props) {
         </>
       ) : config.staff_directory ? (
         <StaffDirectory
-          {...{ hotel, loading, mutate }}
+          {...{ hotel, loading, mutate }} onCreateRole={()=>props.editRole(null,"",true)}
           data={config.staff_directory}
           onRole={roleLink}
           onTeam={teamLink}
