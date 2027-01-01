@@ -3,7 +3,6 @@ package roles
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -25,7 +24,7 @@ func PostRole(c context.Context, x pgx.Tx, s access.Scope, op string, b request.
 	if creating && !access.Has(s, "roles.create") {
 		return nil, httpx.Denied()
 	}
-	if !creating && !access.Has(s, "roles.update") {
+	if !creating && !access.CanEditRoles(s) {
 		return nil, httpx.Denied()
 	}
 
@@ -70,9 +69,6 @@ func PostRole(c context.Context, x pgx.Tx, s access.Scope, op string, b request.
 			return nil, httpx.Conflict("Staff assignments changed. Reload the role and review who will be affected.")
 		}
 		prior = map[string]any{"title": title, "permissions": before}
-		if err = authorizeRoleEdit(c, x, s, id, perms); err != nil {
-			return nil, err
-		}
 	}
 
 	var e error
@@ -324,82 +320,6 @@ func rolePermissionCodes(c context.Context, x pgx.Tx, tenant, roleID string) ([]
 		perms = append(perms, perm)
 	}
 	return perms, rs.Err()
-}
-
-type roleAssignment struct {
-	user, hotel string
-}
-
-func roleAssignments(c context.Context, x pgx.Tx, tenant, roleID string) ([]roleAssignment, error) {
-	rs, e := x.Query(c, sqlRoleAssignments, tenant, roleID)
-	if e != nil {
-		return nil, e
-	}
-	defer rs.Close()
-	var assignments []roleAssignment
-	for rs.Next() {
-		var assignment roleAssignment
-		if e = rs.Scan(&assignment.user, &assignment.hotel); e != nil {
-			return nil, e
-		}
-		assignments = append(assignments, assignment)
-	}
-	return assignments, rs.Err()
-}
-
-// The role row is locked before checking existing recipients and permission changes.
-func authorizeRoleEdit(c context.Context, x pgx.Tx, s access.Scope, roleID string, permissions []string) error {
-	if access.CanManageDelegation(s) {
-		return nil
-	}
-	assignments, err := roleAssignments(c, x, s.Tenant, roleID)
-	if err != nil {
-		return err
-	}
-	if len(assignments) == 0 {
-		return requirePermissionsAtDestination(s, permissions, s.Hotel, false)
-	}
-	previous, err := rolePermissionCodes(c, x, s.Tenant, roleID)
-	if err != nil {
-		return err
-	}
-	type permissionChange struct{ code, action string }
-	var changes []permissionChange
-	for _, code := range permissions {
-		if !slices.Contains(previous, code) {
-			changes = append(changes, permissionChange{code, "grant"})
-		}
-	}
-	for _, code := range previous {
-		if !slices.Contains(permissions, code) {
-			changes = append(changes, permissionChange{code, "revoke"})
-		}
-	}
-	for _, assignment := range assignments {
-		if err := requireRoleEditAuthority(s, assignment.hotel); err != nil {
-			return err
-		}
-		if err := requirePermissionsAtDestination(s, permissions, assignment.hotel, assignment.hotel == ""); err != nil {
-			return err
-		}
-		for _, change := range changes {
-			if err := access.RequireDelegation(c, x, s, assignment.user, change.code, assignment.hotel, "roles.update", change.action); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func requireRoleEditAuthority(s access.Scope, hotelID string) error {
-	if hotelID == "" {
-		if !access.PermissionTenantWide(s, "roles.update") {
-			return httpx.Bad("This role has business-wide assignments; updating it requires business-wide authority.")
-		}
-	} else if !access.PermissionCoversHotel(s, "roles.update", hotelID) {
-		return httpx.Bad("This role is assigned outside your hotel scope and cannot be edited here.")
-	}
-	return nil
 }
 
 // requirePermissionsAtDestination checks each permission against the target hotel

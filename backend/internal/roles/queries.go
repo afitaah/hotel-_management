@@ -17,11 +17,6 @@ FROM roles WHERE tenant_id=$1 AND id=$2::uuid FOR UPDATE`
 
 const sqlRolePermissionCodes = `SELECT permission_code FROM role_permissions WHERE permission_code <> 'hotels.create' AND tenant_id=$1 AND role_id=$2::uuid`
 
-const sqlRoleAssignments = `SELECT a.user_id::text, coalesce(a.hotel_id::text,'')
-FROM assignments a
-WHERE a.tenant_id=$1 AND a.role_id=$2::uuid
-ORDER BY a.user_id, a.hotel_id`
-
 const sqlPostAssignmentInsert = `INSERT INTO assignments(tenant_id,user_id,role_id,hotel_id)
 SELECT $1,$2,$3,nullif($4,'')::uuid
 FROM roles r

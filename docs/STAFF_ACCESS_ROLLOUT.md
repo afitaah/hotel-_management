@@ -122,7 +122,7 @@ On save, recheck the actor's authority, role protection, affected branches and c
 
 ### Production editor switch
 
-The web service in production uses the classic permission dialog when the rollout table is absent. Migration 042 adds one row per site, initially disabled. The application role has read access only. Run db/42-staff-editor.sql with the same site schema and app role used by the expense migration. Do not repeat migration 039. Migration 041 registers financial codes without assigning them. Leave HMS_SPLIT_FINANCE_TENANTS empty for this rollout.
+Existing role changes are restricted to System Platform management sessions with access delegation and role update authority. These sessions use the full editor. Hotel sessions cannot edit existing roles regardless of the rollout switch. For authorized hotel role creation, production uses the classic permission dialog when the rollout table is absent. Migration 042 adds one row per site, initially disabled. The application role has read access only. Run db/42-staff-editor.sql with the same site schema and app role used by the expense migration. Do not repeat migration 039. Migration 041 registers financial codes without assigning them. Leave HMS_SPLIT_FINANCE_TENANTS empty for this rollout.
 
 For the pilot, set enabled to false and pilot to one active hotel's UUID. Verify the selected branch and an unselected branch in separate settings requests. Set enabled to true and pilot to NULL for the site after checks. To roll back the editor set enabled to false and pilot to NULL and reload settings. This changes only the editor interface. It never limits the scope of an existing shared role.
 

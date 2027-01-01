@@ -51,7 +51,7 @@ const PermissionChoices = `SELECT p.code,p.title,p.module_code,
  FROM permissions p JOIN modules m ON m.code=p.module_code
  JOIN hotels h ON h.tenant_id=$1 AND h.id=$2
  LEFT JOIN tenant_modules tm ON tm.tenant_id=h.tenant_id AND tm.module_code=m.code
- WHERE p.code <> 'hotels.create' AND ($4::boolean OR p.code NOT IN ('expenses.edit','expenses.rename','reports.financial.view','reports.financial.export')) AND ($3::text[] IS NULL OR p.code=ANY($3::text[])) ORDER BY p.module_code,p.title`
+ WHERE p.code NOT IN ('hotels.create','roles.update') AND ($4::boolean OR p.code NOT IN ('expenses.edit','expenses.rename','reports.financial.view','reports.financial.export')) AND ($3::text[] IS NULL OR p.code=ANY($3::text[])) ORDER BY p.module_code,p.title`
 
 // A change token for the complete role audience, including assignments
 // the reviewer cannot enumerate. Never return those assignment IDs.

@@ -30,6 +30,7 @@ func GetSettings(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 			return nil, err
 		}
 	}
+	out["can_edit_roles"] = access.CanEditRoles(s)
 	out["staff_editor"] = enabled
 	add := func(key, q string, allowed bool, args ...any) error {
 		if !allowed {

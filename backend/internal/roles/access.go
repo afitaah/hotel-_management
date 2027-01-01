@@ -43,7 +43,7 @@ func PostAccess(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b req
 		return nil, httpx.Denied()
 	}
 	if (len(add) > 0 && !access.Has(s, "roles.assign")) || (len(remove) > 0 && !access.Has(s, "roles.revoke")) ||
-		(len(allow)+len(deny) > 0 && !access.Has(s, "roles.update")) {
+		(len(allow)+len(deny) > 0 && !access.CanEditRoles(s)) {
 		return nil, httpx.Denied()
 	}
 	if len(add)+len(remove)+len(allow)+len(deny) == 0 {

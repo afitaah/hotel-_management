@@ -362,13 +362,14 @@ try {
           await page.getByLabel("Search team").fill("employee@demo.local");
           await page.locator(".rb-content input[type=checkbox]").check();
           await button("Page access").click();
-          await page.getByLabel("Room board",{exact:true}).check();
+          assert.equal(await button("Edit role").count(),0);
+          assert(await page.getByLabel("Room board",{exact:true}).isDisabled());
           await button("Review changes").click();
           await dialog.getByText(/employee@demo.local/).waitFor();
           await dialog.getByRole("button",{name:"Save changes"}).click();
           await dialog.waitFor({state:"hidden"});
           await page.locator(".rb-content").getByText("Test employee",{exact:true}).waitFor();
-          console.log("PASS branch role and page access saved together");
+          console.log("PASS branch assignment saved with role editing and page changes blocked");
           await page.setViewportSize({width:1366,height:800});
           console.log("PASS role creation, team search, hotel scope, duplicate prevention, preview and removal");
         }

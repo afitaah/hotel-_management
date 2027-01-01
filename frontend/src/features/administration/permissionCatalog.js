@@ -137,7 +137,7 @@ export function permissionGroups(
     };
     const entry = hints[code] ? { ...catalog.get(code), hint: hints[code] } : catalog.get(code);
     const legacy =
-      ["rooms.manage", "audit.close", "admin.manage"].includes(code) || /legacy/i.test(p?.title);
+      ["roles.update", "rooms.manage", "audit.close", "admin.manage"].includes(code) || /legacy/i.test(p?.title);
     const locked = !p || legacy || code.startsWith("platform.") || code === "hotels.create";
     if (locked && !original.has(code)) continue;
     const section = locked

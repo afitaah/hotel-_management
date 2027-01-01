@@ -242,7 +242,7 @@ function RoleEditor({
   const canAdd =
     !role.system_role && has("roles.view") && has("roles.assign") && has("members.view");
   const canRemove = !role.system_role && has("roles.view") && has("roles.revoke");
-  const canEdit = !role.system_role && has("roles.update");
+  const canEdit = !role.system_role && config.can_edit_roles && has("roles.update");
   const canPages = canEdit && has("roles.view") && !role.shared && config.can_view_assignments;
   const tabs = [
     ...(config.can_view_assignments ? ["Assigned"] : []),
@@ -345,6 +345,7 @@ function RoleEditor({
           </strong>
           <span>{impact.message}</span>
         </div>
+        {!role.system_role && !config.can_edit_roles && <p className="team-hint">Only a platform administrator can change this role’s name or permissions.</p>}
         {isOwnerRole(role) && (
           <p className="notice">
             Owners monitor the business. Managers handle daily operations at assigned branches. One

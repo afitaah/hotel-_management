@@ -126,6 +126,8 @@ func GetUserAccess(c context.Context, x pgx.Tx, s access.Scope, op string, b req
 		switch {
 		case workspaceBlock != "":
 			blocked[code] = workspaceBlock
+		case code == "roles.update":
+			blocked[code] = "Only authorized platform administrators can edit roles"
 		case !st.ready:
 			blocked[code] = "Module not ready"
 		case !st.entitled:

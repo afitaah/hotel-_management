@@ -50,7 +50,8 @@ export function Settings({
   const managedHotel = context?.mode === "platform_management" ? context.info?.hotel_id : null;
   const [editor,setEditor] = useState(null);
   const editRole=(role,impact,staff=false)=>{
-    if (d.staff_editor) return setEditor({role,impact,staff,hotel:context.info.hotel_id});
+    if (role && !d.can_edit_roles) return;
+    if (d.staff_editor || d.can_edit_roles) return setEditor({role,impact,staff,hotel:context.info.hotel_id});
     const choices = staff ? d.staff_directory?.permissions || [] : permissions;
     open(role ? "Edit role" : staff ? "Create staff role" : "Create role",
       role ? impact+" Changes apply across all assigned branches." : "Choose the permissions for this role.",
@@ -62,7 +63,7 @@ export function Settings({
   };
   return (
     <>
-      {editor && editor.hotel===context.info.hotel_id && <PermissionEditor
+      {editor && (!editor.role || d.can_edit_roles) && editor.hotel===context.info.hotel_id && <PermissionEditor
         {...editor} split={context.finance?.split} mutate={mutate} loading={loading} close={()=>setEditor(null)}
         hotelName={context.info.hotel} modules={d.modules}
         canBulk={code=>editor.staff || context.mode==="platform_management" || (!editor.role?.shared && has(code))}

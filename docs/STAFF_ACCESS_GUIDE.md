@@ -2,6 +2,12 @@
 
 Open **Administration → Staff & permissions**. The available tabs and actions depend on your access at the selected branch.
 
+## Who can edit a role?
+
+Only a System Platform administrator with access delegation authority can change an existing role. Open the business in management mode, choose the branch, then open **Administration → Staff & permissions → Roles**. Review the assigned people and branches before choosing **Edit role**. Protected roles remain locked.
+
+In hotel sessions, including hotel owners, **Page access** is read-only. Existing permissions to create a new role, assign staff or remove an assignment still apply. A stored legacy permission to edit roles cannot override this rule.
+
 ## Find an employee
 
 1. Open **Staff** and search by name or email.

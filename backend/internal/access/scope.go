@@ -63,6 +63,8 @@ func Resolve(ctx context.Context, tx pgx.Tx, u Identity, t, h string) (Scope, er
 	if e = loadPermScopes(ctx, tx, &s, sqlResolveGrantScopes, t, u.ID); e != nil {
 		return s, e
 	}
+	// Keep stored grants and their provenance intact for assignment checks.
+	delete(s.Perm, "roles.update")
 	level, err := StaffAuthority(ctx, tx, s)
 	if err != nil {
 		return s, err

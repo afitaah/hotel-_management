@@ -461,16 +461,17 @@ def check_role_delegation(demo, target_user, sibling_member):
     demo.assign(sibling_member, local_role, jigjiga)
     demo.assign(sibling_member, sibling_role, addis)
     edit = {"id": local_role, "title": f"Edited local role {demo.tag}", "permissions": reads}
-    call("hms/role", editor_token, scope, {**edit, "id": sibling_role}, expected=400)
-    call("hms/role", editor_token, scope, edit)
-    elevated_edit = {**edit, "permissions": (*reads, "rooms.create")}
-    call("hms/role", editor_token, scope, elevated_edit, expected=403)
-    demo.permit(editor, sibling_member, "rooms.create", jigjiga)
-    call("hms/role", editor_token, scope, elevated_edit)
+    # Stored grants and delegation rules never enable edits in member mode.
+    call("hms/role", editor_token, scope, {**edit, "id": sibling_role}, expected=403)
     call("hms/role", editor_token, scope, edit, expected=403)
-    for member in (target_user, sibling_member):
-        demo.permit(editor, member, "rooms.create", jigjiga, "revoke")
-    call("hms/role", editor_token, scope, edit)
+    call("hms/role", demo.owner, scope, edit, expected=403)
+    call("hms/role-access", demo.owner, scope, dict(role_id=local_role, hotel_id=jigjiga,
+        allow=["expenses.view"]), expected=403)
+    assert "roles.update" not in call("hms/context", demo.owner, scope)["permissions"]
+    assert not demo.settings()["can_edit_roles"]
+    assert demo.manage_access("settings",None)["can_edit_roles"]
+    demo.manage_access("role",edit)
+    assert find_row(demo.settings()["roles"],"id",local_role)["title"] == edit["title"]
 
     revoker, email = demo.member("revoker", "Hotel role revoker")
     demo.assign(revoker, demo.role("Jigjiga role revocation", "roles.revoke", "roles.assign", *reads), jigjiga)

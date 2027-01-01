@@ -19,6 +19,11 @@ var MonitoringDefaultPermissions = []string{
 	"audit.view",
 }
 
+// Stored hotel grants cannot authorize changes to an existing role.
+func CanEditRoles(s Scope) bool {
+	return s.Mode == ModePlatformManagement && s.ManagementCaps[CapAccessDelegate] && Has(s, "roles.update")
+}
+
 func Has(s Scope, code string) bool {
 	return s.Perm[code]
 }
