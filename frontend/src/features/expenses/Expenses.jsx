@@ -149,7 +149,7 @@ function Ledger({ api, mutate, version, date, c, context, has }) {
                       <strong>{name}</strong>
                       <span>{money(sum(paid.filter((r) => r.category === name)), c)} ›</span>
                     </button>
-                    {has("expenses.create") && has("expenses.void") && (
+                    {context.finance?.rename && (
                       <button
                         className="rename-category"
                         aria-label={"Edit category " + name}
@@ -521,8 +521,7 @@ function ExpenseDialog({
             !row.void_at &&
             !voiding &&
             !editing &&
-            has("expenses.void") &&
-            has("expenses.create") && (
+            context.finance?.edit && (
               <Button
                 disabled={busy}
                 onClick={() => {

@@ -42,7 +42,7 @@ func List(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b request.I
  e.receipt<>'' AS attached,e.created_at,e.void_at,e.void_reason,u.name voided_by
  FROM hotel_expenses e LEFT JOIN users u ON u.id=e.void_by
  WHERE e.tenant_id=$1 AND e.hotel_id=$2 AND e.business_date BETWEEN $3::date AND $4::date
- ) r),'[]'::jsonb) entries`, s.Tenant, s.Hotel, b.S("from"), b.S("to"), defaults, s.Perm["expenses.create"], s.User.ID)
+ ) r),'[]'::jsonb) entries`, s.Tenant, s.Hotel, b.S("from"), b.S("to"), defaults, s.Perm["expenses.create"] || access.Finance(s).Edit, s.User.ID)
 }
 
 func Receipt(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
@@ -92,7 +92,7 @@ func Category(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b reque
 }
 
 func Record(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
-	if !s.Perm["expenses.view"] {
+	if !s.Perm["expenses.view"] || (op == "expense-update" && !access.Finance(s).Edit) {
 		return nil, httpx.Denied()
 	}
 	amount, cat, id := b.N("amount"), b.S("category"), b.S("id")
@@ -109,9 +109,6 @@ func Record(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b request
 	}
 	if b.S("reason") == "" || b.S("payee") == "" || len([]rune(b.S("reason"))) > 200 || len([]rune(b.S("payee"))) > 100 || len([]rune(b.S("receipt_no"))) > 60 || !validImage(b.S("receipt")) {
 		return nil, httpx.Bad("Enter a reason and payee. Receipts must be PNG or JPEG up to 600 KB and 4000 pixels per side.")
-	}
-	if op == "expense-update" && (!s.Perm["expenses.create"] || !s.Perm["expenses.void"]) {
-		return nil, httpx.Denied()
 	}
 	if slices.Contains(defaults, cat) {
 		if _, err = tx.Exec(ctx, ensureDefault, s.Tenant, s.Hotel, cat, s.User.ID); err != nil {

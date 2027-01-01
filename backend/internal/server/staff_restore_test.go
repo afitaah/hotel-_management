@@ -146,7 +146,20 @@ func TestStaffRestoreAudit(t *testing.T) {
 					}
 				}
 				sort.Strings(routes)
-				effective = append(effective, map[string]any{"scope": a, "permissions": s.Perm, "sources": s.ScopeByPerm, "routes": routes})
+				before, proposed := access.FinancialPolicy(s.Perm, false), access.FinancialPolicy(s.Perm, true)
+				for name, pair := range map[string][2]bool{
+					"edit": {before.Edit, proposed.Edit}, "rename": {before.Rename, proposed.Rename},
+					"reports": {before.Reports, proposed.Reports}, "expense_reports": {before.ExpenseReports, proposed.ExpenseReports},
+					"export": {before.Export, proposed.Export}, "expense_export": {before.ExportExpenses, proposed.ExportExpenses},
+				} {
+					if pair[0] && !pair[1] {
+						stats["would_lose_"+name]++
+					}
+					if !pair[0] && pair[1] {
+						stats["would_gain_"+name]++
+					}
+				}
+				effective = append(effective, map[string]any{"scope": a, "finance_before": before, "finance_proposed": proposed, "permissions": s.Perm, "sources": s.ScopeByPerm, "routes": routes})
 				stats["eligible"]++
 				if a.Cashier {
 					stats["cashier"]++

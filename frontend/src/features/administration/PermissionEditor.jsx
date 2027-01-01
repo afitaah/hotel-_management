@@ -6,6 +6,7 @@ import {
   visiblePermissions,
   selectionPlan,
   applySelection,
+  requiredAccess,
 } from "./permissionCatalog";
 import "./permission-editor.css";
 
@@ -54,6 +55,7 @@ function ChangeList({ title, items }) {
 export function PermissionEditor({
   role,
   staff,
+  split,
   impact,
   permissions,
   modules,
@@ -80,7 +82,34 @@ export function PermissionEditor({
     [error, fail] = useState("");
   const dirtyRef = useRef(false),
     saving = useRef(false);
-  const items = permissionGroups(permissions, original, modules, canBulk);
+  const items = permissionGroups(permissions, original, modules, canBulk, split);
+  const required = requiredAccess(items, selected);
+  const dependencies = required.length > 0 && (
+    <aside className="pe-required">
+      <strong>Check page access</strong>
+      <p>
+        These permissions are outside this role. Staff may already have them through another role or
+        a direct grant at this branch.
+      </p>
+      {required.map((p) => (
+        <div key={p.code}>
+          <span>
+            <b>{p.label}</b> {p.hint}
+          </span>
+          {!review && !p.locked && (
+            <button
+              type="button"
+              className="pe-link"
+              aria-label={"Add required access: " + p.label}
+              onClick={() => select(applySelection(selected, [p], true))}
+            >
+              Add required access
+            </button>
+          )}
+        </div>
+      ))}
+    </aside>
+  );
   const filtered = visiblePermissions(items, selected, query, only);
   const matches = filtered.filter((p) => !section || p.section === section);
   const groups = [...new Set(items.map((p) => p.section))];
@@ -239,6 +268,7 @@ export function PermissionEditor({
                   <p>{branches.join(", ")}</p>
                 </details>
               )}
+              {dependencies}
               <div className="pe-pair">
                 <ChangeList title="Added" items={added} />
                 <ChangeList title="Removed" items={removed} />
@@ -287,6 +317,7 @@ export function PermissionEditor({
               {role && (
                 <p className="pe-impact">{impact} Changes apply to everyone with this role.</p>
               )}
+              {dependencies}
               <div className="pe-layout">
                 <div className="pe-sections" role="group" aria-label="Permission sections">
                   {["", ...groups].map((name) => {

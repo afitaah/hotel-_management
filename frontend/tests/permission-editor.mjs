@@ -18,11 +18,11 @@ const server = await createServer({
  import "./style.css";
  import "./theme.css";
  const role={id:"cashier-staff",title:"Cashier (staff)",permissions:["dashboard.view","guests.view","reservations.view","folios.view","payments.collect","folios.charge","old.access"]};
- const permissions=["dashboard.view","rooms.view","rooms.create","rooms.deactivate","guests.view","guests.create","reservations.view","folios.view","payments.collect","folios.charge","folios.reverse","payments.refund","expenses.void","expenses.create","expenses.view","roles.assign","rates.view","admin.manage"].map(code=>({code,title:code,available:code!=="rates.view"}));
+ const permissions=["dashboard.view","rooms.view","rooms.create","rooms.deactivate","guests.view","guests.create","reservations.view","folios.view","payments.collect","folios.charge","folios.reverse","payments.refund","expenses.edit","expenses.rename","reports.financial.view","reports.financial.export","expenses.void","expenses.create","expenses.view","roles.assign","rates.view","admin.manage"].map(code=>({code,title:code,available:code!=="rates.view"}));
  window.calls=[];
  const mutate=async (op,body)=>{window.calls.push({op,body});if(window.calls.length===1)throw Error("This role changed. Refresh and review its latest permissions before editing.")};
  const root=createRoot(document.getElementById("root"));
- root.render(<PermissionEditor role={role} hotelName="Test branch" assignments={[{member:"Example employee",hotel:"Test branch"}]} impact="2 assigned (1 active) · 1 branch." permissions={permissions} mutate={mutate} close={()=>root.unmount()}/>);
+ root.render(<PermissionEditor split role={role} hotelName="Test branch" assignments={[{member:"Example employee",hotel:"Test branch"}]} impact="2 assigned (1 active) · 1 branch." permissions={permissions} mutate={mutate} close={()=>root.unmount()}/>);
  `;
       },
     },
@@ -41,6 +41,19 @@ try {
   const box = (name) => page.getByRole("checkbox", { name, exact: true });
   const search = page.getByLabel("Find permissions");
   await box("View dashboard").waitFor();
+  await search.fill("financial reports");
+  await box("Export financial reports").check();
+  assert(!(await box("View financial reports").isChecked()));
+  if (process.env.STAFF_SHOTS)
+    await page.screenshot({ path: process.env.STAFF_SHOTS + "/finance-editor.png" });
+  await button("Add required access: View financial reports").click();
+  assert(await box("View financial reports").isChecked());
+  await button("Undo changes").click();
+  await box("Edit expenses").check();
+  await button("Add required access: View expenses").click();
+  assert(!(await box("Void expenses").isChecked()));
+  assert(!(await box("Rename expense categories").isChecked()));
+  await button("Undo changes").click();
   assert(await box("Select section Guests").evaluate((el) => el.indeterminate));
   await box("Select section Guests").click();
   await button("Apply to draft").click();

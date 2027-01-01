@@ -6,6 +6,7 @@ import "./role-access.css";
 
 const pageNames = {
   "dashboard.view": "Overview & reports",
+  "expenses.view": "Expenses",
   "rooms.view": "Room board",
   "rates.view": "Special pricing",
   "guests.view": "Guests",

@@ -254,6 +254,48 @@ def control_test(api_path,env,run,sql,demo,so,token,form):
         process.wait()
 
 
+def finance_checks(demo):
+    from uuid import uuid4
+    scope = demo.jigjiga
+    def desk(op, body=None, **kw):
+        return demo.call("hms/"+op, demo.desk, scope, body, **kw)
+    def grant(code):
+        demo.sql(f"INSERT INTO role_permissions VALUES ('10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','{code}')")
+    ctx = desk("context")
+    assert ctx["finance"]["split"] and ctx["permissions"]["folios.view"]
+    info = ctx["info"]
+    day = info["business_date"]
+    query = f"from={day}&to={day}"
+    listing = "expenses?" + query
+    grant("expenses.view")
+    assert desk("dashboard").get("collections") is None
+    for kind in ("finance","balances","payments","expenses"):
+        desk(f"reports?type={kind}&"+query, expected=403)
+    grant("reports.financial.view")
+    for kind in ("finance","balances","payments","expenses"):
+        path = f"reports?type={kind}&"+query
+        desk(path)
+        desk(path+"&export=Excel", expected=403)
+    grant("reports.financial.export")
+    desk(path+"&export=PDF")
+    desk("reports?type=finance&"+query+"&export=Excel")
+    row = dict(id=str(uuid4()), business_date=day, paid_date=info["hotel_today"],
+               amount="22", payer=desk(listing)["current_user_id"], reason="Delivery",
+               payee="Vendor", category="Water", method="Cash")
+    demo.call("hms/expenses",demo.owner,scope,row)
+    desk("expense-update",row, expected=403)
+    grant("expenses.edit")
+    entry = next(e for e in desk(listing)["entries"] if e["id"]==row["id"])
+    desk("expense-update",dict(row,amount="23",revision=entry["revision"]))
+    desk("expenses",dict(row,id=str(uuid4())),expected=403)
+    desk("expense-void",dict(id=row["id"],reason="Duplicate"),expected=403)
+    rename = dict(original="Water",name="Water utility")
+    desk("expense-rename",rename,expected=403)
+    grant("expenses.rename")
+    desk("expense-rename",rename)
+    assert "Water utility" in desk(listing)["categories"]
+
+
 def exercise(work, groups):
     api_path = work / ("api.exe" if os.name == "nt" else "api")
     password = secrets.token_hex(20)
@@ -314,6 +356,9 @@ ALTER ROLE hms_app IN DATABASE postgres SET search_path TO site_et,public;
             """, text=True)
         else:
             run(*sql, "-f", ROOT / "db/01-schema.sql", "-f", ROOT / "db/02-demo.sql")
+            if "finance" in groups:
+                for _ in range(2):
+                    run(*sql, "-v", "app_schema=public", "-f", ROOT / "db/41-financial-permissions.sql")
             if "expenses" in groups:
                 run(*sql, "-v", "app_schema=public", "-v", "app_role=hms_app", "-f", ROOT / "db/39-expenses.sql")
                 run(*sql, "-v", "app_schema=public", "-v", "app_role=hms_app", "-f", ROOT / "db/40-expense-edits.sql")
@@ -328,6 +373,7 @@ ALTER ROLE hms_app IN DATABASE postgres SET search_path TO site_et,public;
         url = "http://" + address
         api_env = dict(env, HTTP_ADDR=address, HMS_COUNTRY="ET", HMS_CURRENCY="", HMS_TIMEZONE="",
                        DATABASE_URL=f"postgres://hms_app:{password}@127.0.0.1:{db_port}/postgres?sslmode=disable")
+        api_env["HMS_SPLIT_FINANCE_TENANTS"] = "10000000-0000-4000-8000-000000000001" if "finance" in groups else ""
         if "countries" in groups or "somalia" in groups:
             mismatch = subprocess.run([api_path], env=dict(api_env, HMS_COUNTRY="SO"),
                                       timeout=10, capture_output=True, text=True)
@@ -371,6 +417,8 @@ ALTER ROLE hms_app IN DATABASE postgres SET search_path TO site_et,public;
                         shared_database(demo,api_path,api_env,run,sql)
                     elif group == "somalia":
                         GROUPS["countries"](demo,"SO")
+                    elif group == "finance":
+                        finance_checks(demo)
                     elif group == "automatic":
                         automatic_stays(demo, api_path, api_env)
                     elif group == "expenses" and os.getenv("EXPENSE_BROWSER"):
@@ -393,7 +441,7 @@ ALTER ROLE hms_app IN DATABASE postgres SET search_path TO site_et,public;
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=(*GROUPS, "automatic", "browser", "somalia", "shared-db", "subscriptions", "release-upgrade", "all"), default="all", nargs="?")
+    parser.add_argument("group", choices=(*GROUPS, "finance", "automatic", "browser", "somalia", "shared-db", "subscriptions", "release-upgrade", "all"), default="all", nargs="?")
     group = parser.parse_args().group
     local = ROOT / ".local"
     local.mkdir(exist_ok=True)

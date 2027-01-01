@@ -86,8 +86,21 @@ func GetReport(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b requ
 	if !ok {
 		return nil, httpx.Bad("Choose a report.")
 	}
-	if err := access.Require(s, spec.permission); err != nil {
-		return nil, err
+	f := access.Finance(s)
+	exporting := b.S("export") != ""
+	switch spec.permission {
+	case "folios.view":
+		if !f.Reports || (exporting && !f.Export) {
+			return nil, httpx.Denied()
+		}
+	case "expenses.view":
+		if !f.ExpenseReports || (exporting && !f.ExportExpenses) {
+			return nil, httpx.Denied()
+		}
+	default:
+		if err := access.Require(s, spec.permission); err != nil {
+			return nil, err
+		}
 	}
 	start, e1 := time.Parse(time.DateOnly, b.S("from"))
 	end, e2 := time.Parse(time.DateOnly, b.S("to"))

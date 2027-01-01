@@ -13,7 +13,7 @@ import (
 
 // Only view permissions are editable here. Operational and administrative
 // permissions are preserved verbatim from the locked role.
-var pageCodes = []string{"dashboard.view", "rooms.view", "rates.view", "guests.view", "reservations.view", "folios.view", "housekeeping.view", "night_audit.view", "laundry.view"}
+var pageCodes = []string{"dashboard.view", "expenses.view", "rooms.view", "rates.view", "guests.view", "reservations.view", "folios.view", "housekeeping.view", "night_audit.view", "laundry.view"}
 
 func field(v any) json.RawMessage {
 	raw, _ := json.Marshal(v)

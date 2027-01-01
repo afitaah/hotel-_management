@@ -13,5 +13,6 @@ import (
 func GetDashboard(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
 	t := s.Tenant
 	h := s.Hotel
-	return database.Object(c, x, sqlGetDashboardSelect, t, h, s.Perm["folios.view"], s.Perm["expenses.view"])
+	f := access.Finance(s)
+ return database.Object(c, x, sqlGetDashboardSelect, t, h, f.Reports, f.ExpenseReports)
 }

@@ -325,5 +325,6 @@ CREATE INDEX IF NOT EXISTS stay_extensions_history ON stay_extensions(tenant_id,
 \ir commission.inc
 \ir reminders.inc
 \ir expenses.inc
+\ir finance-permissions.inc
 \ir expense-edits.inc
 \ir billing-access.inc

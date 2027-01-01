@@ -84,6 +84,14 @@ Build this behind a feature flag in the same release. Keep compatibility rules a
 
 **Exit check** — No unexplained access gains or losses in either country. Verify view, create, edit, void, reports and exports independently.
 
+### Phase 4 activation and rollback
+
+1. Leave `HMS_SPLIT_FINANCE_TENANTS` empty during deployment. Apply `db/41-financial-permissions.sql` as the schema owner with `app_schema` set separately for each site. It only registers codes and can be repeated.
+2. Run the staff audit on a restored copy. Review `finance_before` and `finance_proposed` per employee and branch. The proposed result assumes the switch is enabled with the grants present in that copy. Review inactive accounts separately before reactivation.
+3. Rehearse owner-approved grants on the copy, including protected owners, staff templates, direct grants and new hires. Check management sessions separately. An expense-only reviewer would gain revenue visibility if given financial report access. Hold activation for any incompatible or unexplained differences. Repeat the audit after staging approved changes.
+4. After approval and reconciliation, list only the approved tenant UUIDs in `HMS_SPLIT_FINANCE_TENANTS`, separated by commas. Confirm each UUID is unique across both sites. This affects every branch in each listed tenant. Test reports, dashboard totals, exports and expense actions under actual staff roles.
+5. To return to compatibility rules, remove the affected UUIDs and restart the service. Keep the added codes and grants. Recheck legacy permissions, including any changes made after activation.
+
 ## 5. Preview employee access and explain unavailable actions
 
 Use the same server authorization rules as actual requests. Show role assignments, direct grants, branch coverage, module availability and menu visibility separately. A hidden menu does not establish that an API action is denied. Restrict previews to authorized staff and never impersonate the employee.

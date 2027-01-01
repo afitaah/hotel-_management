@@ -13,7 +13,7 @@ export function Dashboard({ data, context, has, go, c, loading,api,version }) {
   const today = d.today || context.info.hotel_today;
   const day = d.business_date || context.info.business_date;
   const lag = (Date.parse(today) - Date.parse(day)) / 86400000;
-  const finance = has("folios.view") && d.collections != null && d.outstanding != null;
+  const finance = context.finance?.reports && d.collections != null && d.outstanding != null;
   const spending = has("expenses.view") && d.expenses != null;
   const occupancy = d.rooms ? Math.round(d.occupied * 100 / d.rooms) + "%" : "N/A";
   const notices = [

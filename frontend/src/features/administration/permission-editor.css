@@ -398,3 +398,21 @@ dialog.pe-confirm {
     padding: 16px;
   }
 }
+
+.pe-required {
+  background: var(--teal-soft);
+  color: var(--ink);
+  padding: 14px 18px;
+  margin: 12px 0;
+  border-radius: 12px;
+}
+.pe-required p {
+  margin: 4px 0;
+}
+.pe-required div {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}

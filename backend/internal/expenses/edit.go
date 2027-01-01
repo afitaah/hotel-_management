@@ -18,7 +18,7 @@ const ensureDefault = `INSERT INTO hotel_expense_categories(tenant_id,hotel_id,n
  VALUES($1,$2,$3,$4,$3) ON CONFLICT DO NOTHING`
 
 func Rename(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
-	if !s.Perm["expenses.view"] || !s.Perm["expenses.create"] || !s.Perm["expenses.void"] {
+	if !access.Finance(s).Rename {
 		return nil, httpx.Denied()
 	}
 	old, name := b.S("original"), b.S("name")

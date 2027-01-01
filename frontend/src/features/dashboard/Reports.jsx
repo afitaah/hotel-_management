@@ -6,7 +6,9 @@ import { breakdown } from "../expenses/Expenses";
 import { reportTypes, periodRange, reportValue, totals } from "./reportTypes";
 
 export function Reports({ api, context, date, c, has, version, go }) {
-  const available = reportTypes.filter(r => has(r.permission));
+  const available = reportTypes.filter(r => r.financial
+    ? (r.id === "expenses" ? context.finance?.expense_reports : context.finance?.reports)
+    : has(r.permission));
   const [type, choose] = useState("");
   const report = available.find(r => r.id === type) || available[0];
   if (!report) return <p>No reports are available for this role.</p>;
@@ -17,11 +19,12 @@ export function Reports({ api, context, date, c, has, version, go }) {
     <div className="report-tabs">{available.map(r =>
       <button key={r.id} aria-pressed={report === r} onClick={() => choose(r.id)}>{r.title}</button>)}</div>
     <ReportView key={report.financial ? "ledger" : "calendar"} {...{report,api,version}}
+      canExport={!report.financial || (report.id === "expenses" ? context.finance?.export_expenses : context.finance?.export)}
       today={context.info.hotel_today} businessDate={date} currency={c} hotel={context.info.hotel} />
   </div>;
 }
 
-function ReportView({ report, api, version, hotel, today, businessDate, currency }) {
+function ReportView({ canExport, report, api, version, hotel, today, businessDate, currency }) {
   const [period, setPeriod] = useState("Day");
   const [chosenDate, setAnchor] = useState(null);
   const anchor = chosenDate ?? (report.financial ? businessDate : today);
@@ -37,11 +40,13 @@ function ReportView({ report, api, version, hotel, today, businessDate, currency
   const sum = totals(report,rows);
   const value = (key,v) => reportValue(report,key,v,currency);
   const download = async format => {
+    if (!canExport || busy || !ready) return;
     setBusy(true);
     setFailure("");
     try {
       const { exportReport } = await import("./exportReport");
-      await exportReport({format,report,rows,hotel,from,to,currency});
+      const approved = report.financial ? await api(path+"&export="+format) : rows;
+      await exportReport({format,report,rows:approved,hotel,from,to,currency});
     } catch {
       setFailure("Export failed. Refresh and try again.");
     } finally { setBusy(false); }
@@ -68,7 +73,7 @@ function ReportView({ report, api, version, hotel, today, businessDate, currency
       error ? <p className="error" role="alert">{error}</p> :
       !ready ? <p className="empty" role="status">Loading report…</p> : <>
         <div className="report-bar"><strong>{from === to ? from : from + " – " + to}</strong>
-          <div className="overview-actions">{["Excel","PDF"].map(format =>
+          <div className="overview-actions">{canExport && ["Excel","PDF"].map(format =>
             <Button key={format} kind="secondary" disabled={busy || !rows.length}
               onClick={() => download(format)}>{format}</Button>)}</div></div>
         {failure && <p className="error">{failure}</p>}

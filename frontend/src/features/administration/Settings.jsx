@@ -53,7 +53,7 @@ export function Settings({
   return (
     <>
       {editor && editor.hotel===context.info.hotel_id && <PermissionEditor
-        {...editor} mutate={mutate} loading={loading} close={()=>setEditor(null)}
+        {...editor} split={context.finance?.split} mutate={mutate} loading={loading} close={()=>setEditor(null)}
         hotelName={context.info.hotel} modules={d.modules}
         canBulk={code=>editor.staff || context.mode==="platform_management" || (!editor.role?.shared && has(code))}
         permissions={editor.staff? d.staff_directory?.permissions||[] : permissions}

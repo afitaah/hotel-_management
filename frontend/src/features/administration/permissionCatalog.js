@@ -55,9 +55,24 @@ const definitions = {
       "Record expenses and add categories",
       "Requires View expenses to use the expense form.",
     ],
+    "expenses.edit": ["Edit expenses", "Correct a paid expense without voiding it."],
+    "expenses.rename": [
+      "Rename expense categories",
+      "Change a category name on all matching expenses at this branch.",
+    ],
     "expenses.void": [
       "Void expenses",
       "With view and record access, also allows editing expenses and renaming categories.",
+    ],
+  },
+  "Financial reports": {
+    "reports.financial.view": [
+      "View financial reports",
+      "See revenue, collections, payment methods and balances. Expense reports also require View expenses.",
+    ],
+    "reports.financial.export": [
+      "Export financial reports",
+      "Download the financial reports you can view as Excel or PDF.",
     ],
   },
   Housekeeping: {
@@ -103,13 +118,24 @@ for (const [section, rows] of Object.entries(definitions)) {
   }
 }
 
-export function permissionGroups(permissions, original, modules = [], canBulk = () => true) {
+export function permissionGroups(
+  permissions,
+  original,
+  modules = [],
+  canBulk = () => true,
+  split = false,
+) {
   const records = new Map(permissions.map((p) => [p.code, p]));
   const items = [];
   for (const code of new Set([...records.keys(), ...original])) {
     const p = records.get(code);
     const module = modules.find((m) => m.code === p?.module_code);
-    const entry = catalog.get(code);
+    const hints = split && {
+      "folios.view": "See guest balances and payment details.",
+      "expenses.view": "See expenses and receipts. Reports require separate access.",
+      "expenses.void": "Cancel a recorded expense and keep the reason in its history.",
+    };
+    const entry = hints[code] ? { ...catalog.get(code), hint: hints[code] } : catalog.get(code);
     const legacy =
       ["rooms.manage", "audit.close", "admin.manage"].includes(code) || /legacy/i.test(p?.title);
     const locked = !p || legacy || code.startsWith("platform.") || code === "hotels.create";
@@ -169,4 +195,36 @@ export function applySelection(selected, items, add) {
   const next = new Set(selected);
   for (const p of items) if (!p.locked) add ? next.add(p.code) : next.delete(p.code);
   return next;
+}
+
+const needsPage = {
+  "folios.charge": "folios.view",
+  "payments.collect": "folios.view",
+  "folios.reverse": "folios.view",
+  "payments.refund": "folios.view",
+  "expenses.create": "expenses.view",
+  "expenses.edit": "expenses.view",
+  "expenses.rename": "expenses.view",
+  "expenses.void": "expenses.view",
+  "night_audit.close": "night_audit.view",
+  "reports.financial.export": "reports.financial.view",
+  "reports.financial.view": "dashboard.view",
+  "guests.create": "guests.view",
+  "reservations.create": "reservations.view",
+  "reservations.cancel": "reservations.view",
+  "stays.check_in": "reservations.view",
+  "stays.check_out": "reservations.view",
+  "stays.extend": "reservations.view",
+  "housekeeping.manage": "housekeeping.view",
+};
+
+export function requiredAccess(items, selected) {
+  const missing = new Set();
+  for (const item of items) {
+    if (item.locked || !selected.has(item.code)) continue;
+    for (let code = needsPage[item.code]; code; code = needsPage[code]) {
+      if (!selected.has(code)) missing.add(code);
+    }
+  }
+  return items.filter((item) => missing.has(item.code));
 }

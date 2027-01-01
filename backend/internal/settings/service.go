@@ -76,7 +76,7 @@ func GetSettings(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 	}
 	canSeePermissions := legacyAdmin || access.Has(s, "roles.view") || access.Has(s, "roles.create") || access.Has(s, "roles.update")
 	if canSeePermissions {
-		v, e := database.List(c, x, access.PermissionChoices, t, s.Hotel, nil)
+		v, e := database.List(c, x, access.PermissionChoices, t, s.Hotel, nil, access.SplitFinance(t))
 		if e != nil {
 			return nil, e
 		}

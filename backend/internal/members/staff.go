@@ -178,7 +178,7 @@ func Directory(ctx context.Context, tx pgx.Tx, s access.Scope) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	perms, err := database.List(ctx, tx, access.PermissionChoices, s.Tenant, s.Hotel, allowedPermissions())
+	perms, err := database.List(ctx, tx, access.PermissionChoices, s.Tenant, s.Hotel, allowedPermissions(), access.SplitFinance(s.Tenant))
 	if err != nil {
 		return nil, err
 	}

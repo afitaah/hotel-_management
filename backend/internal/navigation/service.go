@@ -26,7 +26,7 @@ func GetContext(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 		return nil, e
 	}
 	level, e := subscriptions.BillingLevel(c, x, s)
-	out := map[string]any{"menus": filtered, "permissions": s.Perm, "info": info, "mode": s.Mode}
+	out := map[string]any{"finance": access.Finance(s), "menus": filtered, "permissions": s.Perm, "info": info, "mode": s.Mode}
 	out["owner_invoices"] = level != "hidden"
 	out["billing_level"] = level
 	if e == nil && level == "manager" {

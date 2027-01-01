@@ -36,3 +36,23 @@ For a cashier, check **View guest accounts**, **Receive payments** and **Add cha
 ## If a cashier cannot take a payment
 
 Check the employee's branch and assigned role first. The account must be open with an outstanding balance to take a payment. To add a charge, the guest must be checked in and the account open. Refunds and reversals are separate permissions.
+
+## Check page access
+
+When a task needs a page outside this role, check the employee's other roles and direct grants at the branch. **Add required access** adds only the named permission to the draft. Everyone assigned this role could receive the extra access. Check **Review changes** before saving.
+
+## Financial permissions
+
+The separate controls appear after your company switches to the new financial permissions. Until then, viewing guest accounts also allows financial reports through the dashboard. Viewing, recording and voiding expenses together allow edits and category renames.
+
+| Task after the switch | Permissions needed |
+| --- | --- |
+| Record an expense or add a category | View expenses and Record expenses and add categories |
+| Correct a paid expense | View expenses and Edit expenses |
+| Rename a category across existing expenses | View expenses and Rename expense categories |
+| Void a payment recorded as an expense | View expenses and Void expenses |
+| Read revenue, payment and balance reports | View dashboard and View financial reports |
+| Read expense reports | View dashboard, View financial reports and View expenses |
+| Download a financial report as Excel or PDF | Access to that report and Export financial reports |
+
+A cashier can take payments without seeing hotel-wide financial reports. Export controls govern downloads in HotelHub. Anyone who can read a report can still copy the information on screen.
