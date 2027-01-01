@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"os"
 
 	"github.com/jackc/pgx/v5"
 
@@ -19,6 +20,17 @@ func GetSettings(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 		"can_manage_menus":   canManageMenus,
 		"can_manage_modules": access.PermissionTenantWide(s, "modules.manage"),
 	}
+	var installed bool
+	if err := x.QueryRow(c, "SELECT to_regclass('staff_editor_release') IS NOT NULL").Scan(&installed); err != nil {
+		return nil, err
+	}
+	enabled := os.Getenv("HMS_ENV") != "production"
+	if installed {
+		if err := x.QueryRow(c, "SELECT EXISTS(SELECT FROM staff_editor_release WHERE enabled OR pilot=$1::uuid)", s.Hotel).Scan(&enabled); err != nil {
+			return nil, err
+		}
+	}
+	out["staff_editor"] = enabled
 	add := func(key, q string, allowed bool, args ...any) error {
 		if !allowed {
 			out[key] = []any{}

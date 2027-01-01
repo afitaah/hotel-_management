@@ -70,6 +70,8 @@ func TestStaffRestoreAudit(t *testing.T) {
 				var data json.RawMessage
 				fields := "*"
 				switch table {
+				case "permissions":
+					table += " WHERE code NOT IN ('expenses.edit','expenses.rename','reports.financial.view','reports.financial.export')"
 				case "users":
 					fields = "id,active,platform_country,platform_admin"
 				case "hotels":
@@ -107,6 +109,11 @@ func TestStaffRestoreAudit(t *testing.T) {
 'expenses_by_day',(SELECT jsonb_agg(q ORDER BY q.tenant_id,q.hotel_id,q.business_date,q.currency) FROM
  (SELECT tenant_id,hotel_id,business_date,currency,sum(amount) total FROM hotel_expenses WHERE void_at IS NULL GROUP BY 1,2,3,4) q))`).Scan(&ledger))
 			siteData["ledger"] = ledger
+			for _, table := range []string{"reservations", "folios", "folio_entries", "hotel_expenses", "hotel_expense_categories", "audit_logs"} {
+				var digest string
+				check(tx.QueryRow(ctx, "SELECT md5(coalesce(string_agg(md5(to_jsonb(t)::text),'' ORDER BY md5(to_jsonb(t)::text)),'')) FROM "+table+" t").Scan(&digest))
+				siteData[table+"_digest"] = digest
+			}
 			if probe {
 				t.Logf("%s %s", site.schema, counts)
 			}
@@ -190,6 +197,58 @@ func TestStaffRestoreAudit(t *testing.T) {
 	if !bytes.Equal(first, snapshot(false)) {
 		t.Fatal("baseline changed after rollback")
 	}
+	// Rehearse only in the disposable cluster guarded above.
+	t.Setenv("HMS_ENV", "production")
+	for _, site := range []struct{ schema, role string }{{"site_et", "hms_app"}, {"site_so", "hms_so"}} {
+		tx, err := db.Begin(ctx)
+		check(err)
+		defer tx.Rollback(ctx)
+		_, err = tx.Exec(ctx, "SET LOCAL search_path TO "+site.schema)
+		check(err)
+		for _, file := range []string{"finance-permissions", "staff-editor"} {
+			body, e := os.ReadFile("../../../db/" + file + ".inc")
+			check(e)
+			for range 2 {
+				_, err = tx.Exec(ctx, string(body))
+				check(err)
+			}
+		}
+		_, err = tx.Exec(ctx, "GRANT SELECT ON staff_editor_release TO "+site.role)
+		check(err)
+		var count int
+		check(tx.QueryRow(ctx, "SELECT count(*) FROM permissions WHERE code IN ('expenses.edit','expenses.rename','reports.financial.view','reports.financial.export')").Scan(&count))
+		if count != 4 {
+			t.Fatal("incomplete catalog")
+		}
+		var tenant, hotel, uid string
+		check(tx.QueryRow(ctx, `SELECT h.tenant_id::text,h.id::text,a.user_id::text FROM hotels h JOIN assignments a ON h.tenant_id=a.tenant_id AND (a.hotel_id IS NULL OR h.id=a.hotel_id)
+        JOIN memberships m ON m.tenant_id=a.tenant_id AND m.user_id=a.user_id JOIN users u ON u.id=a.user_id
+        JOIN roles r ON r.id=a.role_id WHERE h.active AND u.active AND m.active AND r.code='HOTEL_OWNER' ORDER BY h.id LIMIT 1`).Scan(&tenant, &hotel, &uid))
+		for _, stage := range []string{"off", "pilot", "rollback", "all"} {
+			_, err = tx.Exec(ctx, "UPDATE staff_editor_release SET enabled=$1,pilot=CASE WHEN $2 THEN $3::uuid END", stage == "all", stage == "pilot", hotel)
+			check(err)
+			_, err = tx.Exec(ctx, "SET LOCAL ROLE "+site.role)
+			check(err)
+			s, e := access.Resolve(ctx, tx, access.Identity{ID: uid}, tenant, hotel)
+			check(e)
+			if !s.Perm["dashboard.view"] {
+				t.Fatal("owner lost dashboard")
+			}
+			result, e := dispatch(ctx, tx, s, "GET", "settings", request.Input{})
+			check(e)
+			if result.(map[string]any)["staff_editor"] != (stage == "pilot" || stage == "all") {
+				t.Fatal("editor rollout mismatch")
+			}
+			_, err = tx.Exec(ctx, "RESET ROLE")
+			check(err)
+		}
+		check(tx.Commit(ctx))
+		t.Log(site.schema, "owner, pilot, rollback and expansion verified")
+	}
+	if !bytes.Equal(first, snapshot(false)) {
+		t.Fatal("migration changed existing data or access")
+	}
+	t.Log("existing records, ledger totals and effective permissions match")
 	check(os.WriteFile(path, first, 0600))
 }
 

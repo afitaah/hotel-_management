@@ -49,7 +49,17 @@ export function Settings({
     permissions = d.permissions || [];
   const managedHotel = context?.mode === "platform_management" ? context.info?.hotel_id : null;
   const [editor,setEditor] = useState(null);
-  const editRole=(role,impact,staff=false)=>setEditor({role,impact,staff,hotel:context.info.hotel_id});
+  const editRole=(role,impact,staff=false)=>{
+    if (d.staff_editor) return setEditor({role,impact,staff,hotel:context.info.hotel_id});
+    const choices = staff ? d.staff_directory?.permissions || [] : permissions;
+    open(role ? "Edit role" : staff ? "Create staff role" : "Create role",
+      role ? impact+" Changes apply across all assigned branches." : "Choose the permissions for this role.",
+      fields(["title","Role title"]), {
+        title:role?.title || "",permissions:role?.permissions || [],_block_submit:!role?.permissions?.length,
+        ...(role && {id:role.id,expected_title:role.title,expected_permissions:role.permissions,expected_assignment_revision:role.assignment_revision})
+      }, staff?"staff-role":"role","Save role",false,
+      (data,update)=><ClassicPermissions {...{data,update}} permissions={choices} modules={d.modules||[]}/>);
+  };
   return (
     <>
       {editor && editor.hotel===context.info.hotel_id && <PermissionEditor
@@ -174,4 +184,35 @@ export function Settings({
       )}
     </>
   );
+}
+
+function ClassicPermissions({data, update, permissions, modules}) {
+  const [query, search] = useState("");
+  const [selectedOnly, toggle] = useState(false);
+  const groups = new Map();
+  for (const p of permissions) {
+    if (p.code.startsWith("platform.") || (selectedOnly && !data.permissions.includes(p.code))) continue;
+    const title = modules.find(m => m.code === p.module_code)?.title || p.module_code;
+    if (!(title + " " + p.title + " " + p.code).toLowerCase().includes(query.trim().toLowerCase())) continue;
+    if (!groups.has(title)) groups.set(title, []);
+    groups.get(title).push(p);
+  }
+  function change(code, checked) {
+    const next = checked ? [...data.permissions,code] : data.permissions.filter(c => c !== code);
+    update("permissions",next);
+    update("_block_submit",!next.length);
+  }
+  return <div className="wide role-editor">
+    <label className="field">Find permissions
+      <input type="search" placeholder="Search by task or service" value={query} onChange={e=>search(e.target.value)} />
+    </label>
+    <label><input type="checkbox" checked={selectedOnly} onChange={e=>toggle(e.target.checked)} />
+      Show selected only ({data.permissions.length})</label>
+    {!groups.size && <p role="status">No matching permissions.</p>}
+    {[...groups].map(([title,items]) => <fieldset key={title}>
+      <legend>{title}</legend>
+      {items.map(p => <label key={p.code}><input type="checkbox" checked={data.permissions.includes(p.code)}
+        onChange={e=>change(p.code,e.target.checked)} />{p.title}</label>)}
+    </fieldset>)}
+  </div>;
 }
