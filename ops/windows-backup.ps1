@@ -5,7 +5,9 @@ param(
     [string]$RecoveryPath,
     [switch]$Scheduled,
     [switch]$TestLocalRestore,
-    [switch]$TestRailwayRestore
+    [switch]$TestRailwayRestore,
+    [ValidatePattern('^[0-9]{8}-[0-9]{6}$')][string]$StaffAuditStamp,
+    [string]$DrillBin
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
@@ -22,8 +24,13 @@ if ($TestRailwayRestore -and ($Action -ne 'Verify' -or $Source -ne 'Railway')) {
     throw 'Railway drill requires -Action Verify -Source Railway'
 }
 
+if (($StaffAuditStamp -or $DrillBin) -and !($TestRailwayRestore -and $Action -eq 'Verify' -and $Source -eq 'Railway')) {
+    throw 'Staff audit requires a Railway restore drill'
+}
+
 function Test-IsolatedRailwayRestore($bin,$work,$check) {
     Get-ChildItem Env: | Where-Object Name -like 'PG*' | ForEach-Object {Remove-Item -LiteralPath "Env:\$($_.Name)"}
+    $clock=[Diagnostics.Stopwatch]::StartNew()
     $data=Join-Path $work.FullName 'data'
     $env:PGHOST='127.0.0.1'
     $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
@@ -51,6 +58,24 @@ function Test-IsolatedRailwayRestore($bin,$work,$check) {
         if ($LASTEXITCODE) {throw 'Database restore failed'}
         & "$bin\psql.exe" -w -X -d hotelhub_test -v ON_ERROR_STOP=1 -c "SELECT count(*) AS restored_tables FROM pg_tables WHERE schemaname IN ('site_et','site_so','control'); SELECT count(*) AS restored_hotels FROM site_et.hotels;"
         if ($LASTEXITCODE) {throw 'Table checks failed'}
+        Write-Host "Restore and table checks took $($clock.Elapsed.TotalSeconds) seconds"
+        if ($StaffAuditStamp) {
+            $env:HMS_DRILL_OUTPUT=Join-Path $work.FullName 'staff-baseline.json'
+            Push-Location (Join-Path $root 'backend')
+            try {
+                go test -count=1 -v -run '^TestStaffRestoreAudit$' ./internal/server
+                if ($LASTEXITCODE -or !(Test-Path -LiteralPath $env:HMS_DRILL_OUTPUT)) {throw 'Staff audit failed'}
+                $output=Join-Path $Vault "access-$StaffAuditStamp-$stamp.json.gpg"
+                Invoke-BackupCrypt $env:HMS_DRILL_OUTPUT $output
+                $copy=Join-Path $work.FullName 'verify.json'
+                Invoke-BackupCrypt $output $copy -Decrypt
+                if ((Get-FileHash $copy).Hash -ne (Get-FileHash $env:HMS_DRILL_OUTPUT).Hash) {throw 'Audit verification failed'}
+                Write-Host "Encrypted baseline verified: $output"
+            } finally {
+                Remove-Item Env:HMS_DRILL_OUTPUT
+                Pop-Location
+            }
+        }
     } finally {
         & "$bin\pg_ctl.exe" stop -D $data -m fast -w | Out-Null
         if ($LASTEXITCODE) {throw 'Cannot stop temporary server'}
@@ -120,6 +145,7 @@ function Invoke-DatabaseBackup([string]$Name) {
     $dir=Join-Path $Vault $Name
     $bin='C:\Program Files\PostgreSQL\17\bin'
     if ($Name -eq 'Railway') {$bin=Join-Path $root '.local\pg18\pgsql\bin'}
+    if ($DrillBin) {$bin=$DrillBin}
     $null=New-Item -ItemType Directory -Path $dir -Force
     $work=New-Item -ItemType Directory -Path (Join-Path $private ([guid]::NewGuid().ToString()))
     $dump=Join-Path $work.FullName 'database.dump'
@@ -129,6 +155,7 @@ function Invoke-DatabaseBackup([string]$Name) {
     try {
         if ($Action -eq 'Verify') {
             $latest=Get-ChildItem -LiteralPath $dir -Filter '*.zip.gpg' | Sort-Object Name -Descending | Select-Object -First 1
+            if ($StaffAuditStamp) {$latest=Get-Item -LiteralPath (Join-Path $dir "$StaffAuditStamp.zip.gpg")}
             if (!$latest) {throw 'No archive found'}
             Invoke-BackupCrypt $latest.FullName $archive -Decrypt
         } else {
