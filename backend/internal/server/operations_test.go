@@ -94,7 +94,7 @@ func TestPermissionRegistry(t *testing.T) {
 		{key: "POST:rooms", anyOf: []string{"rooms.create", "rooms.update", "rooms.deactivate"}},
 		{key: "POST:rates", anyOf: []string{"rates.update", "rates.create"}},
 		{key: "POST:staff-member", permission: "staff.manage"},
-		{key: "POST:staff-role", permission: "staff.manage"},
+		{key: "POST:staff-role", permission: "roles.create"},
 		{key: "GET:settings", anyOf: []string{"staff.manage", "hotels.view", "members.view", "roles.view", "menus.view", "modules.view", "admin.manage"}},
 		{key: "POST:hotel", anyOf: []string{"hotels.update", "hotels.deactivate", "admin.manage"}},
 	}
@@ -113,6 +113,27 @@ func TestPermissionRegistry(t *testing.T) {
 					t.Errorf("%s: wrong anyOf %#v", c.key, ep.anyOf)
 					break
 				}
+			}
+		}
+	}
+}
+
+func TestPlatformOperationsRejectStoredMemberPermissions(t *testing.T) {
+	for _, op := range []string{"role", "staff-role", "team-roles", "role-access", "assignment", "revoke", "user-access", "user-grant", "user-grant-revoke", "user-grant-reset", "user-delegation", "member", "menu", "module", "branch-module"} {
+		method := "POST"
+		if op == "user-access" {
+			method = "GET"
+		}
+		ep := endpoints[method+":"+op]
+		perms := map[string]bool{ep.permission: true, "admin.manage": true}
+		for _, code := range ep.anyOf {
+			perms[code] = true
+		}
+		for _, mode := range []string{access.ModeMember, access.ModePlatformManagement} {
+			_, err := dispatch(context.Background(), nil, access.Scope{Mode: mode, Perm: perms}, method, op, nil)
+			var problem httpx.Problem
+			if !errors.As(err, &problem) || problem.Code != 403 {
+				t.Errorf("%s without platform authority in %s mode got %v", op, mode, err)
 			}
 		}
 	}

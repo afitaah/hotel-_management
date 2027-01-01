@@ -21,7 +21,7 @@ func PostRole(c context.Context, x pgx.Tx, s access.Scope, op string, b request.
 	}
 	id := b.S("id")
 	creating := id == ""
-	if creating && !access.Has(s, "roles.create") {
+	if creating && (s.Mode != access.ModePlatformManagement || !s.ManagementCaps[access.CapAccessDelegate] || !access.Has(s, "roles.create")) {
 		return nil, httpx.Denied()
 	}
 	if !creating && !access.CanEditRoles(s) {

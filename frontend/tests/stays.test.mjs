@@ -305,12 +305,13 @@ test("room calendar and departure actions", async (t) => {
   });
   await t.test("administration starts on a permitted section", () => {
     assert.deepEqual(settingsTabs(code => code === "hotels.view"), ["Hotels","Security"]);
-    assert.deepEqual(settingsTabs(code => code === "modules.view"), ["Modules","Security"]);
+    assert.deepEqual(settingsTabs(code => code === "modules.view",true), ["Modules","Security"]);
     assert.equal(normalizePath("/staff/"),"/settings");
     assert.deepEqual(settingsTabs(code => code==="staff.manage"),["Staff & permissions","Security"]);
     const managing = new Set(["staff.manage","members.view","roles.view","roles.assign","hotels.view"]);
     assert.deepEqual(settingsTabs(code => managing.has(code)),["Staff & permissions","Hotels","Security"]);
-    assert.equal(settingsTabs(() => true).length, 5);
+    assert.equal(settingsTabs(() => true,true).length, 5);
+    assert.deepEqual(settingsTabs(()=>true),["Staff & permissions","Hotels","Security"]);
     assert.equal(settingsTabs(() => true)[0],"Staff & permissions");
   });
   const {branchIndex,roleSummary}=await server.ssrLoadModule("/src/features/administration/RoleAccess.jsx");

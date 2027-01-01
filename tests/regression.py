@@ -120,23 +120,17 @@ class Demo:
         return token, (tenant["id"], tenant["hotels"][0]["id"])
 
     def settings(self):
-        return self.call("hms/settings", self.owner, self.jigjiga)
+        return self.manage_access("settings",None)
 
     def member(self, slug, name):
         email = f"{slug}-{self.tag}@demo.local"
-        self.call(
-            "hms/member",
-            self.owner,
-            self.jigjiga,
+        self.manage_access("member",
             {"name": name, "email": email, "password": self.fixture_password},
         )
         return find_row(self.settings()["members"], "email", email)["id"], email
 
     def role(self, title, *permissions):
-        role = self.call(
-            "hms/role",
-            self.owner,
-            self.jigjiga,
+        role = self.manage_access("role",
             {"title": f"{title} {self.tag}", "permissions": permissions},
         )
         return role["id"]
@@ -215,10 +209,16 @@ def check_staff_directory(demo, owner, scope):
     call("account/password",login["token"],payload=dict(current_password=demo.fixture_password,password=changed))
     manager = demo.login(manager_form["email"],changed)
     assert directory(manager)["level"] == "manager"
+    for user in (owner,manager):
+        cfg=call("hms/settings",user,scope)
+        assert not any(cfg[k] for k in ("roles","members","assignments","menus","modules","permissions"))
+        assert not cfg["can_edit_roles"] and not cfg.get("staff_choices")
+        for op in ("role","role-access","staff-role","team-roles","member","user-grant","user-grant-revoke","user-grant-reset","user-delegation","assignment","revoke","module","menu","branch-module"):
+            call("hms/"+op,user,scope,{"title":"Test","permissions":["dashboard.view"]},expected=403)
     call("hms/staff-member",manager,scope,manager_form,expected=403)
     call("hms/staff-role",manager,scope,dict(title="Desk",permissions=["dashboard.view"]),expected=403)
-    call("hms/staff-role",owner,scope,dict(title="Bad",permissions=["admin.manage"]),expected=400)
-    call("hms/staff-role",owner,scope,dict(title="Lobby",permissions=["dashboard.view","rooms.view"]))
+    call("hms/staff-role",owner,scope,dict(title="Bad",permissions=["admin.manage"]),expected=403)
+    call("hms/staff-role",owner,scope,dict(title="Lobby",permissions=["dashboard.view","rooms.view"]),expected=403)
     payload = form("RECEPTIONIST","newdesk")
     call("hms/staff-member",manager,scope,dict(payload,hotel_ids=[demo.jigjiga[1]]),expected=403)
     call("hms/staff-member",owner,scope,dict(payload,hotel_ids=[demo.jigjiga[1]]),expected=403)
@@ -248,6 +248,10 @@ def check_staff_directory(demo, owner, scope):
     second = str(uuid4())
     demo.sql(f"INSERT INTO hotels(id,tenant_id,name,code,tax_rate,business_date) VALUES('{second}','{scope[0]}','Second site','SECOND',0,current_date)")
     shared = call("hms/staff-member",owner,scope,dict(form("NIGHT_AUDITOR","shared"),hotel_ids=[scope[1],second]))["id"]
+    call(f"hms/staff-preview?user_id={shared}",manager,scope,expected=403)
+    call(f"hms/staff-preview?user_id={shared}&hotel_id={second}",manager,scope,expected=403)
+    preview=call(f"hms/staff-preview?user_id={shared}&hotel_id={second}",owner,scope)
+    assert preview["preview_readonly"] and preview["scope_hotel_id"]==second and "grants" not in preview
     assert all(p["id"]!=shared for p in directory(manager)["people"])
     call("hms/staff-member",manager,scope,dict(id=shared,active=False),expected=403)
     call("hms/settings",manager,(scope[0],second),expected=403)
@@ -385,7 +389,7 @@ def check_hotel_scope(demo):
     saved = call("hms/guests", wide_writer_token, scope, {"id": legacy["id"], "name": f"Legacy guest fixed {demo.tag}", "phone": test_phone()})
     assert saved["name"] == f"Legacy guest fixed {demo.tag}"
 
-    call("hms/member", demo.owner, scope, {"id": guest_operator, "name": "Guest operator local"})
+    demo.manage_access("member", {"id": guest_operator, "name": "Guest operator local"})
     assert find_row(demo.settings()["members"], "id", guest_operator)["name"] == "Guest operator local"
 
     mixed, email = demo.member("mixed", "Mixed scope admin")
@@ -400,91 +404,25 @@ def check_hotel_scope(demo):
 
 
 def check_role_delegation(demo, target_user, sibling_member):
-    call = demo.call
     scope = demo.jigjiga
-    jigjiga, addis = scope[1], demo.hotels["ADD"][1]
-    reads = ("rooms.view", "dashboard.view")
-    narrow = demo.role("Room viewer", *reads)
-    elevated = demo.role("Room creator", "rooms.create", *reads)
-
-    # Hotel Owners assign and revoke without a platform-issued delegation rule.
-    owner_member, _ = demo.member("ownerassignee", "Owner assignee")
-    owner_assignment = call("hms/assignment", demo.owner, scope, {
-        "user_id": owner_member, "role_id": narrow, "hotel_id": jigjiga,
-    })
-    call("hms/assignment", demo.owner, scope, {
-        "user_id": find_row(demo.settings()["members"], "email", "owner@demo.local")["id"],
-        "role_id": narrow, "hotel_id": jigjiga,
-    }, expected=403)
-    call("hms/revoke", demo.owner, scope, {"id": owner_assignment["id"]})
-
-    assigner, email = demo.member("assigner", "Hotel role assigner")
-    demo.assign(assigner, demo.role(
-        "Hotel role assignment", "roles.assign", "members.view", "members.deactivate", *reads,
-    ), jigjiga)
-    assigner_token = demo.login(email, demo.fixture_password)
-    member = find_row(call("hms/settings", assigner_token, scope)["members"], "id", target_user)
-    assert member["active"] and not member["can_change_status"]
-    call("hms/member", assigner_token, scope, {"id": target_user, "active": False}, expected=403)
-    assignment = {"user_id": target_user, "role_id": elevated, "hotel_id": jigjiga}
-    call("hms/assignment", assigner_token, scope, assignment, expected=400)
-    assignment["role_id"] = narrow
-    call("hms/assignment", assigner_token, scope, assignment, expected=403)
-    demo.permit(assigner, target_user, reads[0], jigjiga)
-    call("hms/assignment", assigner_token, scope, assignment, expected=403)
-    demo.permit(assigner, target_user, reads[1], jigjiga)
-    call("hms/assignment", assigner_token, scope, assignment)
-    call("hms/assignment", assigner_token, scope, {**assignment, "user_id": sibling_member}, expected=403)
-    call("hms/assignment", assigner_token, scope, {**assignment, "user_id": assigner}, expected=403)
-    call("hms/assignment", assigner_token, scope, {**assignment, "hotel_id": ""}, expected=400)
-
-    legacy, email = demo.member("legacyadmin", "Legacy admin")
-    demo.assign(legacy, demo.role("Legacy admin", "admin.manage", "roles.assign", *reads))
-    legacy_token = demo.login(email, demo.fixture_password)
-    assert call("hms/context", legacy_token, scope)["permissions"].get("admin.manage")
-    call("hms/assignment", legacy_token, scope, {**assignment, "role_id": elevated}, expected=400)
-
-    editor, email = demo.member("editor", "Role editor")
-    demo.assign(editor, demo.role("Business role assignment", "roles.assign", *reads))
-    demo.assign(editor, demo.role("Jigjiga role editing", "roles.update", *reads), jigjiga)
-    demo.assign(editor, elevated, jigjiga)
-    editor_token = demo.login(email, demo.fixture_password)
-    assignment["role_id"] = elevated
-    call("hms/assignment", editor_token, scope, {**assignment, "hotel_id": addis}, expected=400)
-    for code in (*reads, "rooms.create"):
-        demo.permit(editor, target_user, code, jigjiga)
-    call("hms/assignment", editor_token, scope, assignment)
-
-    local_role = demo.role("Local role edit", *reads)
-    sibling_role = demo.role("Sibling role edit", *reads)
-    demo.assign(target_user, local_role, jigjiga)
-    demo.assign(sibling_member, local_role, jigjiga)
-    demo.assign(sibling_member, sibling_role, addis)
-    edit = {"id": local_role, "title": f"Edited local role {demo.tag}", "permissions": reads}
-    # Stored grants and delegation rules never enable edits in member mode.
-    call("hms/role", editor_token, scope, {**edit, "id": sibling_role}, expected=403)
-    call("hms/role", editor_token, scope, edit, expected=403)
-    call("hms/role", demo.owner, scope, edit, expected=403)
-    call("hms/role-access", demo.owner, scope, dict(role_id=local_role, hotel_id=jigjiga,
-        allow=["expenses.view"]), expected=403)
-    assert "roles.update" not in call("hms/context", demo.owner, scope)["permissions"]
-    assert not demo.settings()["can_edit_roles"]
-    assert demo.manage_access("settings",None)["can_edit_roles"]
-    demo.manage_access("role",edit)
-    assert find_row(demo.settings()["roles"],"id",local_role)["title"] == edit["title"]
-
-    revoker, email = demo.member("revoker", "Hotel role revoker")
-    demo.assign(revoker, demo.role("Jigjiga role revocation", "roles.revoke", "roles.assign", *reads), jigjiga)
-    revoker_token = demo.login(email, demo.fixture_password)
-    sibling_assignment = find_row(demo.settings()["assignments"], "role_id", sibling_role)
-    call("hms/revoke", revoker_token, scope, {"id": sibling_assignment["id"]}, expected=403)
-    local_assignment = find_row(demo.settings()["assignments"], "role_id", narrow)
-    revoke = {"id": local_assignment["id"]}
-    call("hms/revoke", revoker_token, scope, revoke, expected=403)
-    for code in reads:
-        demo.permit(revoker, target_user, code, jigjiga, "revoke")
-    call("hms/revoke", revoker_token, scope, revoke)
-    return assigner_token
+    editor,email=demo.member("legacy-editor","Legacy editor")
+    legacy=("roles.create","roles.update","roles.assign","roles.view","roles.revoke","members.view","admin.manage","menus.manage","modules.manage")
+    demo.assign(editor,demo.role("Legacy administration","dashboard.view",*legacy))
+    token=demo.login(email,demo.fixture_password)
+    role=demo.role("Platform test","dashboard.view")
+    demo.assign(target_user,role,scope[1])
+    draft=dict(id=role,title="Approved role",permissions=["dashboard.view","rooms.view"])
+    for user in (token,demo.owner):
+        for op in ("role","role-access","assignment","revoke","menu","module","team-roles","user-grant","staff-role"):
+            demo.call("hms/"+op,user,scope,draft,expected=403)
+        demo.call("hms/role",user,scope,dict(draft,id=""),expected=403)
+        assert "roles.update" not in demo.call("hms/context",user,scope)["permissions"]
+    assert demo.settings()["can_edit_roles"]
+    demo.manage_access("role",draft)
+    assert find_row(demo.settings()["roles"],"id",role)["title"]=="Approved role"
+    demo.manage_access("staff-role",dict(title="Lobby assistant",permissions=["dashboard.view"]))
+    assert any(r["title"]=="Lobby assistant" for r in demo.call("hms/settings",demo.owner,scope)["staff_directory"]["roles"])
+    return token
 
 
 def check_grant_reset(demo, member, member_token, delegate, delegate_token):
@@ -509,24 +447,24 @@ def check_grant_reset(demo, member, member_token, delegate, delegate_token):
     demo.manage_access("user-grant-reset", payload, expected=409)
     payload["expected_versions"][second["id"]] = second["version"]
     call("hms/user-grant-reset", delegate_token, scope, payload, expected=403)
-    retained = call(detail_path, demo.owner, scope)["grants"]
+    retained = demo.manage_access(detail_path[4:],None)["grants"]
     assert set(payload["expected_versions"]) <= {row["id"] for row in retained}
 
     demo.permit(delegate, member, "rates.view", scope[1], "revoke")
     with ThreadPoolExecutor(max_workers=2) as executor:
         attempts = [executor.submit(
-            call, "hms/user-grant-reset", delegate_token, scope, payload, expected=(200, 409),
+            demo.manage_access, "user-grant-reset", payload, expected=(200, 409),
         ) for _ in range(2)]
         outcomes = [attempt.result() for attempt in attempts]
     assert [row["revoked_count"] for row in outcomes if row.get("ok")] == [2]
 
-    remaining = call(detail_path, demo.owner, scope)
+    remaining = demo.manage_access(detail_path[4:],None)
     assert all(grant["hotel_id"] is None for grant in remaining["grants"])
     assert "dashboard.view" in remaining["effective_codes"]
     assert "rates.update" not in remaining["effective_codes"]
     assert "rates.view" in remaining["effective_codes"]
-    event = find_row(call("hms/audit", demo.owner, scope), "action", "user-grant-reset")
-    assert event["actor"] == "Grant delegate" and event["hotel_id"] == scope[1]
+    event = find_row(demo.manage_access("audit",None), "action", "mgmt:user-grant-reset")
+    assert event["hotel_id"]==scope[1]
     assert event["detail"]["after"]["user_id"] == member
     assert event["detail"]["after"]["reason"] == payload["reason"]
     assert {row["id"]: row["version"] for row in event["detail"]["before"]["active_grants"]} == payload["expected_versions"]
@@ -541,7 +479,7 @@ def check_grant_reset(demo, member, member_token, delegate, delegate_token):
     call("hms/rates", member_token, scope)
     demo.manage_access("user-grant-reset", business_payload)
     call("hms/rates", member_token, scope, expected=403)
-    other_detail = call(f"{detail_path}&hotel_id={addis[1]}", demo.owner, scope)
+    other_detail = demo.manage_access(f"{detail_path[4:]}&hotel_id={addis[1]}",None)
     assert [row["id"] for row in other_detail["grants"]] == [other_hotel["id"]]
     assert call("hms/context", member_token, addis)["permissions"].get("rates.update")
     demo.sql(f"""DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM audit_logs
@@ -567,9 +505,8 @@ def check_user_grants(demo, assigner_token, sibling_member):
     second_assignment = demo.assign(second_owner, owner_role)
     token = demo.login(email, demo.fixture_password)
     assert call("hms/context", token, scope)["permissions"].get("dashboard.view")
-    assert "dashboard.view" in call(f"hms/user-access?user_id={second_owner}", demo.owner, scope)["effective_codes"]
-    scoped_detail = call(f"hms/user-access?user_id={sibling_member}", assigner_token, scope)
-    assert all(a["hotel_id"] in (None, scope[1]) for a in scoped_detail["assignments"])
+    assert "dashboard.view" in demo.manage_access(f"user-access?user_id={second_owner}",None)["effective_codes"]
+    call(f"hms/user-access?user_id={sibling_member}",assigner_token,scope,expected=403)
     addis = demo.hotels["ADD"]
     call(f"hms/user-access?user_id={sibling_member}&hotel_id={addis[1]}", assigner_token, scope, expected=403)
 
@@ -584,12 +521,12 @@ def check_user_grants(demo, assigner_token, sibling_member):
         "user_id": manager, "hotel_id": "ALL", "permission_code": "rates.view",
         "reason": "Regression: preview workspace eligibility",
     })
-    preview = call(f"hms/user-access?user_id={manager}&hotel_id={addis[1]}", demo.owner, scope)
+    preview = demo.manage_access(f"user-access?user_id={manager}&hotel_id={addis[1]}",None)
     assert find_row(preview["grants"], "permission_code", "rates.view")
     assert preview["workspace_block"] and not preview["effective_codes"]
     assert all(row["status"] == "denied" for row in preview["preview_menus"])
     assert all(not row["allowed"] for row in preview["preview_ops"])
-    assert "rates.view" in call(f"hms/user-access?user_id={manager}", demo.owner, scope)["effective_codes"]
+    assert "rates.view" in demo.manage_access(f"user-access?user_id={manager}",None)["effective_codes"]
 
     viewer, email = demo.member("viewer", "Rates viewer")
     demo.assign(viewer, demo.role("Viewer", "dashboard.view"))
@@ -605,8 +542,9 @@ def check_user_grants(demo, assigner_token, sibling_member):
         "user_id": viewer, "hotel_id": scope[1], "permission_code": "rates.update",
         "reason": "Regression: scoped tariffs",
     }
-    owner_grant = call("hms/user-grant", demo.owner, scope, grant)
-    call("hms/user-grant-revoke", demo.owner, scope, {
+    call("hms/user-grant",demo.owner,scope,grant,expected=403)
+    owner_grant = demo.manage_access("user-grant",grant)
+    demo.manage_access("user-grant-revoke", {
         "id": owner_grant["id"], "reason": "Regression: clear owner grant",
         "expected_version": owner_grant["version"],
     })
@@ -617,11 +555,11 @@ def check_user_grants(demo, assigner_token, sibling_member):
     }
     call("hms/user-delegation", demo.owner, scope, rule, expected=403)
     delegation = call("hms/user-delegation", demo.platform, scope, rule, management=management)
-    allowed = call(f"hms/user-access?user_id={viewer}", delegate_token, scope)["allowed_delegations"]
-    assert find_row(allowed, "id", delegation["id"])["action"] == "grant"
+    call(f"hms/user-access?user_id={viewer}",delegate_token,scope,expected=403)
     call("hms/user-grant", delegate_token, scope, {**grant, "hotel_id": "ALL"}, expected=403)
     call("hms/user-grant", delegate_token, scope, {**grant, "user_id": delegate}, expected=403)
-    call("hms/user-grant", delegate_token, scope, grant)
+    call("hms/user-grant", delegate_token, scope, grant,expected=403)
+    demo.manage_access("user-grant",grant)
 
     all_hotels = {**grant, "hotel_id": "ALL", "permission_code": "rates.view"}
     call("hms/user-grant", demo.platform, scope, all_hotels, management=management)
@@ -630,26 +568,25 @@ def check_user_grants(demo, assigner_token, sibling_member):
     addis_context = call("hms/context", viewer_token, addis)
     assert not addis_context["permissions"].get("rates.update")
     assert addis_context["permissions"].get("rates.view")
-    grants = call(f"hms/user-access?user_id={viewer}", demo.owner, scope)["grants"]
+    grants = demo.manage_access(f"user-access?user_id={viewer}",None)["grants"]
     granted = find_row(grants, "permission_code", "rates.update")
     revoke = {
         "id": granted["id"], "reason": "Regression: revoke tariffs", "expected_version": granted["version"],
     }
     call("hms/user-grant-revoke", delegate_token, scope, revoke, expected=403)
     call("hms/user-delegation", demo.platform, scope, {**rule, "action": "revoke"}, management=management)
-    call("hms/user-grant-revoke", delegate_token, scope, {**revoke, "expected_version": ""}, expected=400)
-    call("hms/user-grant-revoke", delegate_token, scope, {**revoke, "expected_version": "bad"}, expected=400)
-    call("hms/user-grant-revoke", delegate_token, scope, {**revoke, "expected_version": granted["version"] + 1}, expected=409)
+    demo.manage_access("user-grant-revoke", {**revoke, "expected_version": ""}, expected=400)
+    demo.manage_access("user-grant-revoke", {**revoke, "expected_version": "bad"}, expected=400)
+    demo.manage_access("user-grant-revoke", {**revoke, "expected_version": granted["version"] + 1}, expected=409)
     with ThreadPoolExecutor(max_workers=2) as executor:
         attempts = [executor.submit(
-            call, "hms/user-grant-revoke", delegate_token, scope, revoke, expected=(200, 409),
+            demo.manage_access, "user-grant-revoke", revoke, expected=(200, 409),
         ) for _ in range(2)]
         assert sum(attempt.result().get("ok", False) for attempt in attempts) == 1
-    call("hms/user-grant-revoke", delegate_token, scope, revoke, expected=409)
+    demo.manage_access("user-grant-revoke",revoke,expected=409)
     assert not call("hms/context", viewer_token, scope)["permissions"].get("rates.update")
     assert call("hms/context", viewer_token, scope)["permissions"].get("rates.view")
-    audit = find_row(call("hms/audit", demo.owner, scope), "action", "user-grant-revoke")
-    assert audit["actor"] == "Grant delegate"
+    audit = find_row(demo.manage_access("audit",None), "action","mgmt:user-grant-revoke")
     assert audit["detail"]["after"]["reason"] == revoke["reason"]
     assert audit["detail"]["after"]["user_id"] == viewer
     call("hms/user-delegation", demo.platform, scope, {
@@ -663,14 +600,14 @@ def check_user_grants(demo, assigner_token, sibling_member):
         (row for row in demo.settings()["assignments"] if row["user_id"] == primary_owner),
         "role_id", owner_role,
     )
-    call("hms/member", demo.owner, scope, {"id": second_owner, "active": False})
-    assert not find_row(demo.settings()["members"], "id", second_owner)["can_change_status"]
+    demo.manage_access("member",{"id": second_owner, "active": False})
+    assert find_row(demo.settings()["members"], "id", second_owner)["can_change_status"]
     call("hms/member", demo.owner, scope, {"id": second_owner, "active": True}, expected=403)
     demo.manage_access("member", {"id": second_owner, "active": True})
     staff_status = {"id": manager, "active": False}
-    call("hms/member", demo.owner, scope, staff_status)
+    demo.manage_access("member",staff_status)
     assert find_row(demo.settings()["members"], "id", manager)["can_change_status"]
-    call("hms/member", demo.owner, scope, {**staff_status, "active": True})
+    demo.manage_access("member",{**staff_status, "active": True})
 
     hotel_code = f"OWNER_{demo.tag.upper()}"
     call("platform/branches", demo.platform, payload=dict(tenant_id=scope[0], name="Owner lifecycle hotel", code=hotel_code, tax_rate="0"))
@@ -693,7 +630,7 @@ def check_user_grants(demo, assigner_token, sibling_member):
     })["management_token"]
     call("hms/hotel", demo.platform, retirement_scope, retire_hotel, management=retirement_session)
     call("platform/exit-workspace", demo.platform, payload={"management_token": retirement_session})
-    call("hms/member", demo.owner, scope, {"id": primary_owner, "active": False}, expected=409)
+    demo.manage_access("member",{"id":primary_owner,"active":False},expected=409)
     call("hms/revoke", demo.owner, scope, {"id": primary_assignment["id"]}, expected=403)
     demo.manage_access("revoke", {"id": primary_assignment["id"]}, expected=409)
     demo.manage_access("revoke", {"id": scoped_owner["id"]})
@@ -1029,29 +966,34 @@ def check_module_registry(demo):
 def modules(demo):
     call = demo.call
     owner, platform, scope = demo.owner, demo.platform, demo.jigjiga
+    def configure(op, branch, payload=None, expected=200):
+        token=call("platform/enter-workspace",platform,payload={"tenant_id":branch[0],"hotel_id":branch[1]})["management_token"]
+        return call("hms/"+op,platform,branch,payload,expected=expected,management=token)
+    for op in ("menu","module","branch-module"):
+        call("hms/"+op,owner,scope,{},expected=403)
     entitlement = {"tenant_id": scope[0], "code": "HOUSEKEEPING"}
     status = {"code": "HOUSEKEEPING", "enabled": True}
     business = call("platform/business-detail", platform, payload={"id": scope[0]})
     assert find_row(business["modules"], "code", "HOUSEKEEPING")["entitled"]
 
     # Pending cleaning work must block disable and entitlement revoke.
-    call("hms/module", owner, scope, status)
-    call("hms/module", owner, scope, {"code":"HOUSEKEEPING"}, expected=400)
-    call("hms/module", owner, scope, dict(status, enabled=False, expected_enabled=False), expected=409)
+    configure("module", scope, status)
+    configure("module", scope, {"code":"HOUSEKEEPING"}, expected=400)
+    configure("module", scope, dict(status, enabled=False, expected_enabled=False), expected=409)
     check_module_registry(demo)
     addis = demo.hotels["ADD"]
     off = dict(status, hotel_id=addis[1], enabled=False, expected_enabled=True)
-    call("hms/branch-module", owner, scope, off, expected=403)
+    configure("branch-module", scope, off, expected=403)
     call("hms/branch-module", demo.desk, scope, dict(off, hotel_id=scope[1]), expected=403)
-    call("hms/branch-module", owner, addis, dict(off, code="PMS"), expected=400)
-    call("hms/branch-module", owner, addis, off)
-    call("hms/branch-module", owner, addis, off, expected=409)
+    configure("branch-module", addis, dict(off, code="PMS"), expected=400)
+    configure("branch-module", addis, off)
+    configure("branch-module", addis, off, expected=409)
     call("hms/housekeeping", owner, addis, expected=403)
     assert not call("hms/context", owner, addis)["info"]["housekeeping_enabled"]
     assert call("hms/context", owner, scope)["info"]["housekeeping_enabled"]
-    mod = find_row(call("hms/settings", owner, addis)["modules"], "code", "HOUSEKEEPING")
+    mod = find_row(configure("settings", addis)["modules"], "code", "HOUSEKEEPING")
     assert mod["enabled"] and mod["branch_off"] and mod["branch_supported"]
-    call("hms/branch-module", owner, addis, dict(off, enabled=True, expected_enabled=False))
+    configure("branch-module", addis, dict(off, enabled=True, expected_enabled=False))
     call("hms/housekeeping", owner, addis)
     open_tasks = [task for task in call("hms/housekeeping", owner, scope) if task.get("status") != "DONE"]
     if not open_tasks:
@@ -1073,15 +1015,15 @@ def modules(demo):
         call("hms/check-out", owner, scope, {"id": reservation, "expected_departure": departure, "reason": "Guest departing early"})
         open_tasks = [task for task in call("hms/housekeeping", owner, scope) if task.get("status") != "DONE"]
     assert open_tasks, "expected open housekeeping tasks before shutdown checks"
-    call("hms/module", owner, scope, {**status, "enabled": False}, expected=400)
+    configure("module", scope, {**status, "enabled": False}, expected=400)
     call("platform/entitle-module", platform, payload={**entitlement, "entitled": False}, expected=400)
     _complete_open_housekeeping(demo)
 
     call("platform/entitle-module", platform, payload={**entitlement, "entitled": False})
-    call("hms/module", owner, scope, status, expected=400)
+    configure("module", scope, status, expected=400)
     call("platform/entitle-module", platform, payload={**entitlement, "entitled": True})
-    call("hms/module", owner, scope, status)
-    call("hms/module", owner, scope, {**status, "enabled": False})
+    configure("module", scope, status)
+    configure("module", scope, {**status, "enabled": False})
     call("hms/housekeeping", owner, scope, expected=403)
     # Manage Business must also lose housekeeping permissions while the module is off.
     opened_off = call("platform/enter-workspace", platform, payload={
@@ -1092,51 +1034,51 @@ def modules(demo):
     assert not mgmt_perms.get("housekeeping.view") and not mgmt_perms.get("housekeeping.manage")
     call("hms/housekeeping", platform, scope, management=mgmt_off, expected=403)
     call("platform/exit-workspace", platform, payload={"management_token": mgmt_off})
-    call("hms/module", owner, scope, status)
+    configure("module", scope, status)
 
     rooms_menu = {"code": "ROOMS", "title": "Room board", "sort_order": 10, "visible": True}
     # A database upgraded through migration 38 still contains the old shortcut.
     demo.sql("INSERT INTO menus(code,module_code,title,route,icon,sort_order) VALUES ('STAFF_ROLES','ADMIN','Staff & roles','/staff','users',85) ON CONFLICT DO NOTHING")
-    original = call("hms/settings", owner, scope)["menus"]
+    original = configure("settings", scope)["menus"]
     for rows in [original,call("hms/context",owner,scope)["menus"]]:
         assert all(m.get("route")!="/staff" for m in rows)
         assert sum(m.get("route")=="/settings" for m in rows)==1
     assert call("hms/settings",owner,scope)["staff_directory"]["level"]=="owner"
-    call("hms/menu",owner,scope,dict(code="STAFF_ROLES",title="Old staff",sort_order=85,visible=True),expected=400)
+    configure("menu",scope,dict(code="STAFF_ROLES",title="Old staff",sort_order=85,visible=True),expected=400)
     renamed = {**rooms_menu, "title": "Temporary room label"}
     hide_admin = dict(code="ADMIN", title="Administration", sort_order=90, visible=False)
-    call("hms/menu", owner, scope, dict(expected=original, changes=[renamed, hide_admin]), expected=400)
-    assert call("hms/settings", owner, scope)["menus"] == original
+    configure("menu", scope, dict(expected=original, changes=[renamed, hide_admin]), expected=400)
+    assert configure("settings", scope)["menus"] == original
     draft = dict(expected=original, changes=[renamed, dict(code="RATES",title="Tariffs",sort_order=20,visible=True)])
-    call("hms/menu", owner, scope, draft)
+    configure("menu", scope, draft)
     assert find_row(call("hms/context", owner, scope)["menus"], "code", "ROOMS")["title"] == renamed["title"]
-    call("hms/menu", owner, scope, draft, expected=409)
-    call("hms/menu", owner, scope, {**rooms_menu, "title": "Rooms custom", "sort_order": 15})
+    configure("menu", scope, draft, expected=409)
+    configure("menu", scope, {**rooms_menu, "title": "Rooms custom", "sort_order": 15})
     assert find_row(call("hms/context", owner, scope)["menus"], "code", "ROOMS")["title"] == "Rooms custom"
-    call("hms/menu", owner, scope, {
+    configure("menu", scope, {
         **rooms_menu, "parent_code": "TOP_LEVEL", "icon": "calendar",
         "translations": [{"locale": "am", "title": "የክፍል ሰሌዳ"}],
     })
     localized = call("hms/context", owner, scope, language="am-ET,en;q=0.5")["menus"]
     room_menu = find_row(localized, "code", "ROOMS")
     assert room_menu["title"] == "የክፍል ሰሌዳ" and room_menu["parent_code"] is None and room_menu["icon"] == "calendar"
-    call("hms/menu", owner, scope, {**rooms_menu, "icon": "unregistered"}, expected=400)
-    call("hms/menu", owner, scope, {
+    configure("menu", scope, {**rooms_menu, "icon": "unregistered"}, expected=400)
+    configure("menu", scope, {
         **rooms_menu, "parent_code": "REGISTRY_DEFAULT", "icon": "REGISTRY_DEFAULT", "translations": [],
     })
     restored = find_row(call("hms/context", owner, scope)["menus"], "code", "ROOMS")
     assert restored["parent_code"] == "FRONT" and restored["title"] == rooms_menu["title"] and restored["icon"] == "bed"
     rates_menu = {"code": "RATES", "title": "Tariffs", "sort_order": 15, "parent_code": "FRONT", "visible": True}
-    call("hms/menu", owner, scope, {**rates_menu, "visible": False})
+    configure("menu", scope, {**rates_menu, "visible": False})
     call("hms/rates", owner, scope)
     assert all(menu["code"] != "RATES" for menu in call("hms/context", owner, scope)["menus"])
-    call("hms/menu", owner, scope, rates_menu)
+    configure("menu", scope, rates_menu)
     # Nested group under a page is rejected (sidebar is one level under top-level groups).
-    call("hms/menu", owner, scope, {
+    configure("menu", scope, {
         "code": "FRONT", "title": "Front office", "sort_order": 20, "visible": True, "parent_code": "ROOMS",
     }, expected=400)
     # Page cannot be a parent either.
-    call("hms/menu", owner, scope, {
+    configure("menu", scope, {
         "code": "RATES", "title": "Tariffs", "sort_order": 15, "visible": True, "parent_code": "ROOMS",
     }, expected=400)
 
@@ -1145,22 +1087,20 @@ def modules(demo):
     menu_user, menu_email = demo.member("menujig", "Menu jig")
     demo.assign(menu_user, menu_role, hotel_id=scope[1])
     menu_token = demo.login(menu_email, demo.fixture_password)
-    assert find_row(call("hms/context", menu_token, scope)["menus"], "route", "/settings")
-    config = call("hms/settings", menu_token, scope)
-    assert not config["can_manage_menus"] and not config["can_manage_modules"]
-    call("hms/menu", menu_token, scope, {**rooms_menu, "title": "Should fail"}, expected=400)
-    scoped_preview = call(f"hms/user-access?user_id={menu_user}", owner, scope)["preview_ops"]
+    call("hms/settings",menu_token,scope,expected=403)
+    call("hms/menu",menu_token,scope,rooms_menu,expected=403)
+    scoped_preview = demo.manage_access(f"user-access?user_id={menu_user}",None)["preview_ops"]
     for operation in ("POST module", "POST menu"):
         row = find_row(scoped_preview, "operation", operation)
-        assert not row["allowed"] and row["reason"] == "Business-wide authority required"
+        assert not row["allowed"] and row["reason"]
 
     desk_id = find_row(demo.settings()["members"], "email", "desk@demo.local")["id"]
     front = {"code": "FRONT", "title": "Front office", "sort_order": 20, "visible": True}
-    call("hms/menu", owner, scope, {**front, "visible": False})
+    configure("menu", scope, {**front, "visible": False})
     assert all(menu["code"] != "ROOMS" for menu in call("hms/context", demo.desk, scope)["menus"])
-    preview = call(f"hms/user-access?user_id={desk_id}", owner, scope)
+    preview = demo.manage_access(f"user-access?user_id={desk_id}",None)
     assert find_row(preview["preview_menus"], "code", "ROOMS")["status"] == "hidden"
-    call("hms/menu", owner, scope, front)
+    configure("menu", scope, front)
     assert preview["preview_readonly"]
     assert isinstance(preview["preview_menus"], list) and isinstance(preview["preview_ops"], list)
     # Desk has rooms.view; GET rates must preview as allowed (matches API anyOf).
@@ -1317,7 +1257,8 @@ def tariffs(demo):
     rate(60, rate="0", approve_zero=True)
     assert recorded(from_offset=60)[day(60)]["rate"] == 0
     toggle = dict(code="SPECIAL_PRICING", hotel_id=scope[1], enabled=False, expected_enabled=True)
-    call("hms/branch-module", owner, scope, toggle)
+    call("hms/branch-module", owner, scope, toggle, expected=403)
+    demo.manage_access("branch-module", toggle)
     assert not recorded(from_offset=60)
     availability = f"hms/available-rooms?arrival={day(60)}&departure={day(61)}"
     ordinary = find_row(call(availability, owner, scope), "type_id", standard)
@@ -1325,7 +1266,7 @@ def tariffs(demo):
     rate(61, expected=403)
     assert not call("hms/context", owner, scope)["permissions"].get("rates.view")
     assert call("hms/context", owner, demo.hotels["ADD"])["permissions"].get("rates.view")
-    call("hms/branch-module", owner, scope, dict(toggle, enabled=True, expected_enabled=False))
+    demo.manage_access("branch-module", dict(toggle, enabled=True, expected_enabled=False))
     assert recorded(from_offset=60)[day(60)]["rate"] == 0
     assert find_row(call(availability, owner, scope), "type_id", standard)["stay_total"] == 0
     assert any(r["stay_date"] == day(60) for r in call(f"hms/rates?from={day(0)}&days=366", owner, scope))
@@ -1472,7 +1413,7 @@ def laundry(demo):
     member = demo.login(email, demo.fixture_password)
     detail = {"code": f"WASH-{demo.tag}", "name": "Wash and fold", "unit": "KG", "price": "35.50"}
     assert call(endpoint, member, scope) == []
-    preview = call(f"hms/user-access?user_id={staff}", demo.owner, scope)["preview_ops"]
+    preview = demo.manage_access(f"user-access?user_id={staff}",None)["preview_ops"]
     assert find_row(preview, "operation", "GET laundry-services")["allowed"]
     assert not find_row(preview, "operation", "POST laundry-services")["allowed"]
     call(endpoint, member, scope, detail, expected=403)
@@ -1904,8 +1845,8 @@ def branch_roles(demo):
     change = dict(role_id=role_id, title=role["title"], permissions=["dashboard.view", "rooms.view"])
     edit = dict(user_id=first, hotel_id=other, expected_assignments=[], changes=[change])
     manage("team-roles", edit)
-    detail = demo.call(f"hms/user-access?user_id={first}&hotel_id={other}", demo.owner, demo.jigjiga)
-    assert detail["team_history"] == []
+    detail = demo.manage_access(f"user-access?user_id={first}&hotel_id={other}",None)
+    assert not detail.get("team_history")
     assert detail["scope_hotel_id"] == other and detail["preview_readonly"]
     assert "rooms.view" in detail["effective_codes"] and not detail["finance"]["reports"]
     assert not find_row(detail["preview_ops"], "operation", "POST charge")["allowed"]

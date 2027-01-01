@@ -137,7 +137,24 @@ export function permissionGroups(
     };
     const entry = hints[code] ? { ...catalog.get(code), hint: hints[code] } : catalog.get(code);
     const legacy =
-      ["roles.update", "rooms.manage", "audit.close", "admin.manage"].includes(code) || /legacy/i.test(p?.title);
+      [
+        "roles.update",
+        "roles.create",
+        "roles.assign",
+        "roles.revoke",
+        "roles.view",
+        "members.create",
+        "members.update",
+        "members.deactivate",
+        "members.view",
+        "menus.view",
+        "menus.manage",
+        "modules.view",
+        "modules.manage",
+        "rooms.manage",
+        "audit.close",
+        "admin.manage",
+      ].includes(code) || /legacy/i.test(p?.title);
     const locked = !p || legacy || code.startsWith("platform.") || code === "hotels.create";
     if (locked && !original.has(code)) continue;
     const section = locked

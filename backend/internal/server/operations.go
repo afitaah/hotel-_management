@@ -105,7 +105,8 @@ var endpoints = map[string]endpoint{
 	"POST:night-audit":            {permission: "night_audit.close", run: nightaudit.PostNightAudit},
 	"GET:audit":                   {permission: "audit.view", run: audit.GetAudit},
 	"POST:staff-member":           {permission: "staff.manage", run: members.SaveStaff},
-	"POST:staff-role":             {permission: "staff.manage", run: members.CreateStaffRole},
+	"GET:staff-preview":           {permission: "staff.manage", run: grants.GetUserAccess},
+	"POST:staff-role":             {permission: "roles.create", run: members.CreateStaffRole},
 	"GET:settings":                {anyOf: access.SettingsViewPermissions, run: settings.GetSettings},
 	"POST:menu":                   {permission: "menus.manage", run: menus.PostMenu},
 	"POST:branch-module":          {permission: "modules.manage", run: modules.PostModule},
@@ -130,6 +131,12 @@ func dispatch(c context.Context, x pgx.Tx, s access.Scope, method, op string, b 
 	e, ok := endpoints[method+":"+op]
 	if !ok {
 		return nil, httpx.Problem{Code: 404, Message: "Unknown operation."}
+	}
+	switch op {
+	case "role", "staff-role", "team-roles", "role-access", "assignment", "revoke", "user-access", "user-grant", "user-grant-revoke", "user-grant-reset", "user-delegation", "member", "menu", "module", "branch-module":
+		if s.Mode != access.ModePlatformManagement || !access.ManagementOperationAllowed(method, op, s.ManagementCaps) {
+			return nil, httpx.Denied()
+		}
 	}
 	if len(e.anyOf) > 0 {
 		if err := access.RequireAny(s, e.anyOf...); err != nil {

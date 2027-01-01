@@ -39,8 +39,8 @@ var managementConfigAllowlist = map[string]bool{
 
 var managementDelegationAllowlist = map[string]bool{
 	"POST:team-roles":  true,
-	"POST:role-access": true,
-	"GET:context":      true, "GET:settings": true, "GET:user-access": true,
+	"POST:role-access": true, "POST:staff-role": true,
+	"GET:context": true, "GET:settings": true, "GET:user-access": true,
 	"POST:role": true, "POST:assignment": true, "POST:revoke": true,
 	"POST:member": true, "POST:user-grant": true, "POST:user-grant-revoke": true,
 	"POST:user-grant-reset": true, "POST:user-delegation": true,

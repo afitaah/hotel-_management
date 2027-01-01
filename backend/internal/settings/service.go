@@ -44,7 +44,7 @@ func GetSettings(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 		out[key] = v
 		return nil
 	}
-	legacyAdmin := access.Has(s, "admin.manage") && access.PermissionTenantWide(s, "admin.manage")
+	legacyAdmin := s.Mode == access.ModePlatformManagement && access.Has(s, "admin.manage") && access.PermissionTenantWide(s, "admin.manage")
 	if e := add("modules", sqlGetSettingsSelect, legacyAdmin || access.Has(s, "modules.view") || access.Has(s, "modules.manage"), t, s.Hotel); e != nil {
 		return nil, e
 	}
@@ -96,6 +96,13 @@ func GetSettings(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 		out["permissions"] = v
 	} else {
 		out["permissions"] = []any{}
+	}
+	if access.CanManageDelegation(s) && access.Has(s, "roles.create") {
+		choices, err := members.StaffChoices(c, x, s)
+		if err != nil {
+			return nil, err
+		}
+		out["staff_choices"] = choices
 	}
 	if access.Has(s, "staff.manage") {
 		staff, err := members.Directory(c, x, s)

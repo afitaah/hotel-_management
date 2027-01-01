@@ -63,7 +63,7 @@ func catalog(ctx context.Context, tx pgx.Tx, t, level string) ([]staffRole, erro
 	}
 	rows, err := tx.Query(ctx, `SELECT r.code,r.title,array_agg(p.permission_code ORDER BY p.permission_code)
  FROM roles r JOIN role_permissions p ON p.tenant_id=r.tenant_id AND p.role_id=r.id
- WHERE r.tenant_id=$1 AND NOT r.system_role AND starts_with(r.code,'STAFF_CUSTOM_')
+ WHERE r.tenant_id=$1 AND NOT r.system_role AND starts_with(r.code,'STAFF_CUSTOM_APPROVED_')
  GROUP BY r.id ORDER BY r.title`, t)
 	if err != nil {
 		return nil, err
@@ -140,7 +140,7 @@ func staffList(ctx context.Context, tx pgx.Tx, s access.Scope, level, id string)
 			u.Editable = false
 		}
 		for _, code := range u.Codes {
-			ok := level == "owner" && strings.HasPrefix(code, "STAFF_CUSTOM_") && safeCustom(permissions)
+			ok := level == "owner" && strings.HasPrefix(code, "STAFF_CUSTOM_APPROVED_") && safeCustom(permissions)
 			for _, r := range standard {
 				if (code == r.Code || code == "STAFF_"+r.Code) && (level == "owner" || r.Code != "HOTEL_MANAGER") {
 					ok = samePermissions(permissions, r.Permissions)
@@ -156,6 +156,28 @@ func staffList(ctx context.Context, tx pgx.Tx, s access.Scope, level, id string)
 		out = append(out, u)
 	}
 	return out, rows.Err()
+}
+
+func CanPreview(ctx context.Context, tx pgx.Tx, s access.Scope, user, hotel string) error {
+	level, err := access.StaffAuthority(ctx, tx, s)
+	if err != nil {
+		return err
+	}
+	if user == "" || level == "" || (level != "owner" && hotel != s.Hotel) {
+		return httpx.Denied()
+	}
+	people, err := staffList(ctx, tx, s, level, user)
+	if err != nil {
+		return err
+	}
+	if len(people) != 1 {
+		return httpx.Denied()
+	}
+	return nil
+}
+
+func StaffChoices(ctx context.Context, tx pgx.Tx, s access.Scope) (any, error) {
+	return database.List(ctx, tx, access.PermissionChoices, s.Tenant, s.Hotel, allowedPermissions(), access.SplitFinance(s.Tenant))
 }
 
 func Directory(ctx context.Context, tx pgx.Tx, s access.Scope) (any, error) {
@@ -203,7 +225,7 @@ func staffLock(ctx context.Context, tx pgx.Tx, s access.Scope) (string, error) {
 
 func insertRole(ctx context.Context, tx pgx.Tx, t string, r staffRole) (string, error) {
 	var id string
-	err := tx.QueryRow(ctx, `INSERT INTO roles(tenant_id,title,code,system_role) VALUES($1,$2,coalesce(nullif($3,''),'STAFF_CUSTOM_'||gen_random_uuid()::text),false) RETURNING id::text`, t, r.Title, r.Code).Scan(&id)
+	err := tx.QueryRow(ctx, `INSERT INTO roles(tenant_id,title,code,system_role) VALUES($1,$2,coalesce(nullif($3,''),'STAFF_CUSTOM_APPROVED_'||gen_random_uuid()::text),false) RETURNING id::text`, t, r.Title, r.Code).Scan(&id)
 	if err != nil {
 		return "", err
 	}
@@ -212,11 +234,7 @@ func insertRole(ctx context.Context, tx pgx.Tx, t string, r staffRole) (string, 
 }
 
 func CreateStaffRole(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
-	level, err := staffLock(ctx, tx, s)
-	if err != nil {
-		return nil, err
-	}
-	if level != "owner" {
+	if !access.CanManageDelegation(s) || !access.Has(s, "roles.create") {
 		return nil, httpx.Denied()
 	}
 	title, p := b.S("title"), b.A("permissions")

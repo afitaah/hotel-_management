@@ -14,6 +14,7 @@ import (
 	"hms.local/backend/internal/access"
 	"hms.local/backend/internal/database"
 	"hms.local/backend/internal/httpx"
+	"hms.local/backend/internal/members"
 	"hms.local/backend/internal/navigation"
 	"hms.local/backend/internal/request"
 )
@@ -32,6 +33,12 @@ func GetUserAccess(c context.Context, x pgx.Tx, s access.Scope, op string, b req
 	for _, code := range []string{"members.view", "roles.view", "roles.assign", "roles.revoke", "admin.manage"} {
 		canRead = canRead || access.PermissionCoversHotel(s, code, scopeHotel)
 		readWide = readWide || access.PermissionTenantWide(s, code)
+	}
+	if op == "staff-preview" {
+		if err := members.CanPreview(c, x, s, userID, scopeHotel); err != nil {
+			return nil, err
+		}
+		canRead, readWide = true, false
 	}
 	if !canRead {
 		return nil, httpx.Denied()
@@ -167,6 +174,13 @@ func GetUserAccess(c context.Context, x pgx.Tx, s access.Scope, op string, b req
 		"scope_hotel_id":        scopeHotel,
 		"workspace_block":       workspaceBlock,
 		"can_manage_delegation": access.CanManageDelegation(s),
+	}
+	if op == "staff-preview" {
+		preview := map[string]any{}
+		for _, key := range []string{"member", "assignments", "effective", "effective_codes", "blocked", "preview_menus", "finance", "scope_hotel_id", "workspace_block", "preview_readonly"} {
+			preview[key] = out[key]
+		}
+		return preview, nil
 	}
 	if canReadHistory {
 		out["team_history"], e = database.List(c, x, `SELECT a.created_at,u.name actor,

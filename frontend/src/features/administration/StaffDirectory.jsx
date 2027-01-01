@@ -1,6 +1,7 @@
 ﻿import React, { useState } from "react";
 import { Button, Modal, Panel, PasswordField } from "../../shared/ui";
-import { permissionCount } from "./RoleTools";
+import { AccessPreview } from "./AccessPreview.jsx";
+import { useData } from "../../shared/useData";
 import "./staff-directory.css";
 
 const descriptions = {
@@ -36,27 +37,15 @@ export function assignedRoles(people) {
   return [...map.values()].sort((a, b) => a.title.localeCompare(b.title));
 }
 
-export function StaffDirectory({
-  data,
-  hotel,
-  mutate,
-  loading,
-  showRoles,
-  roleId,
-  roleFilter,
-  onTeam,
-  onRole,
-  onStaff,
-  templatesOnly, onCreateRole,
-}) {
+export function StaffDirectory({ data, hotel, mutate, loading, api }) {
   const { roles, people, hotels, level, permissions } = data;
   const owner = level === "owner";
   const assigned = assignedRoles(people);
-  const roleMode = showRoles || templatesOnly;
+  const [preview, inspect] = useState(null);
   const [status, setStatus] = useState(0);
   const [query, search] = useState("");
   const [branch, select] = useState("");
-  const [filter, choose] = useState(roleFilter || "");
+  const [filter, choose] = useState("");
   const [offset, page] = useState(0);
   const [dialog, open] = useState(null);
   const [busy, wait] = useState(false);
@@ -76,11 +65,6 @@ export function StaffDirectory({
         .join(" ")
         .toLowerCase()
         .includes(query.toLowerCase().trim()),
-  );
-  const visibleRoles = assigned.filter(
-    (r) =>
-      (!roleId || r.role_id === roleId) &&
-      r.title.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const limit = 15;
   const start = Math.min(offset, Math.max(0, Math.floor((matches.length - 1) / limit) * limit));
@@ -136,230 +120,153 @@ export function StaffDirectory({
   }
   return (
     <section className="staff-directory">
-      {!roleMode && (
-        <Panel
-          title={owner ? "Company staff" : name(hotel) + " staff"}
-          subtitle={
-            owner
-              ? "Manage staff across your branches."
-              : "Manage employees who work only at this branch. Ask the owner about shared staff."
-          }
-          action={
-            <Button icon="plus" disabled={loading} onClick={() => edit(null)}>
-              Add member
-            </Button>
-          }
-        >
-          <div className="staff-stats">
-            {statuses.map((label, i) => (
-              <button
-                key={label}
-                aria-pressed={status === i}
-                onClick={() => {
-                  reset();
-                  setStatus(i);
-                }}
-              >
-                {label}
-                <b>{i ? people.filter((p) => statusOf(p) === i).length : people.length}</b>
-              </button>
-            ))}
-          </div>
-          <div className="staff-tools">
-            <input
-              type="search"
-              placeholder="Search name, email or role"
-              aria-label="Find staff"
-              value={query}
-              onChange={(e) => {
-                search(e.target.value);
-                page(0);
+      <Panel
+        title={owner ? "Company staff" : name(hotel) + " staff"}
+        subtitle={
+          owner
+            ? "Manage staff across your branches."
+            : "Manage employees who work only at this branch. Ask the owner about shared staff."
+        }
+        action={
+          <Button icon="plus" disabled={loading} onClick={() => edit(null)}>
+            Add member
+          </Button>
+        }
+      >
+        <div className="staff-stats">
+          {statuses.map((label, i) => (
+            <button
+              key={label}
+              aria-pressed={status === i}
+              onClick={() => {
+                reset();
+                setStatus(i);
               }}
-            />
-            {owner && hotels.length > 1 && (
-              <select
-                aria-label="Filter branch"
-                value={branch}
-                onChange={(e) => {
-                  select(e.target.value);
-                  page(0);
-                }}
-              >
-                <option value="">All branches</option>
-                {hotels.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.name}
-                  </option>
-                ))}
-              </select>
-            )}
+            >
+              {label}
+              <b>{i ? people.filter((p) => statusOf(p) === i).length : people.length}</b>
+            </button>
+          ))}
+        </div>
+        <div className="staff-tools">
+          <input
+            type="search"
+            placeholder="Search name, email or role"
+            aria-label="Find staff"
+            value={query}
+            onChange={(e) => {
+              search(e.target.value);
+              page(0);
+            }}
+          />
+          {owner && hotels.length > 1 && (
             <select
-              aria-label="Filter role"
-              value={filter}
+              aria-label="Filter branch"
+              value={branch}
               onChange={(e) => {
-                choose(e.target.value);
+                select(e.target.value);
                 page(0);
               }}
             >
-              <option value="">All roles</option>
-              {assigned.map((r) => (
-                <option key={r.role_id} value={r.role_id}>
-                  {r.title}
+              <option value="">All branches</option>
+              {hotels.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name}
                 </option>
               ))}
             </select>
-          </div>
-          <div className="staff-head">
-            <span>Employee</span>
-            <span>Role and branch</span>
-            <span>Status</span>
-            <span>Actions</span>
-          </div>
-          {matches.slice(start, start + limit).map((p) => (
-            <div className="staff-line" key={p.id}>
-              <div>
-                <strong>{p.name}</strong>
-                <small>{p.email}</small>
-              </div>
-              <div>
-                {p.links?.length
-                  ? p.links.map((link) => (
-                      <div key={link.role_id + link.hotel_id}>
-                        <button
-                          type="button"
-                          className="staff-link"
-                          onClick={() => onRole(link.role_id)}
-                        >
-                          {link.title}
-                        </button>
-                        <small>{name(link.hotel_id)}</small>
-                      </div>
-                    ))
-                  : p.titles.join(", ") || "No role"}
-              </div>
-              <span className={"staff-state state-" + statusOf(p)}>{statuses[statusOf(p)]}</span>
-              <div className="hub-actions">
-                {p.editable ? (
-                  <Button
-                    kind="secondary"
-                    disabled={loading}
-                    onClick={() => (p.active ? edit(p) : open({ member: p, status: true }))}
-                  >
-                    {p.active ? "Edit staff" : "Reactivate"}
-                  </Button>
-                ) : onTeam ? null : (
-                  <small>View only</small>
-                )}
-                {onTeam && (
-                  <button className="text-btn" onClick={() => onTeam(p.id)}>
-                    View access
-                  </button>
-                )}
-              </div>
+          )}
+          <select
+            aria-label="Filter role"
+            value={filter}
+            onChange={(e) => {
+              choose(e.target.value);
+              page(0);
+            }}
+          >
+            <option value="">All roles</option>
+            {assigned.map((r) => (
+              <option key={r.role_id} value={r.role_id}>
+                {r.title}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="staff-head">
+          <span>Employee</span>
+          <span>Role and branch</span>
+          <span>Status</span>
+          <span>Actions</span>
+        </div>
+        {matches.slice(start, start + limit).map((p) => (
+          <div className="staff-line" key={p.id}>
+            <div>
+              <strong>{p.name}</strong>
+              <small>{p.email}</small>
             </div>
-          ))}
-          <div className="staff-tools">
-            {matches.length ? (
-              <small>
-                {start + 1}–{Math.min(matches.length, start + limit)} of {matches.length}
-              </small>
-            ) : (
-              <small>No matching staff.</small>
-            )}
-            {start > 0 && (
-              <Button kind="secondary" onClick={() => page(start - limit)}>
-                Previous
-              </Button>
-            )}
-            {start + limit < matches.length && (
-              <Button kind="secondary" onClick={() => page(start + limit)}>
-                Next
-              </Button>
-            )}
-          </div>
-        </Panel>
-      )}
-      {showRoles && (
-        <Panel
-          title="Assigned roles"
-          subtitle="Counts include only staff you can see. Other branches may also use these roles."
-        >
-          <div className="staff-tools">
-            <input
-              type="search"
-              placeholder="Search assigned roles"
-              aria-label="Search assigned roles"
-              value={query}
-              onChange={(e) => search(e.target.value)}
-            />
-            {roleId && (
-              <button className="text-btn" onClick={() => onRole("")}>
-                Show all roles
+            <div>
+              {p.links?.length
+                ? p.links.map((link) => (
+                    <div key={link.role_id + link.hotel_id}>
+                      <strong>{link.title}</strong>
+                      <small>{name(link.hotel_id)}</small>
+                    </div>
+                  ))
+                : p.titles.join(", ") || "No role"}
+            </div>
+            <span className={"staff-state state-" + statusOf(p)}>{statuses[statusOf(p)]}</span>
+            <div className="hub-actions">
+              {p.editable ? (
+                <Button
+                  kind="secondary"
+                  disabled={loading}
+                  onClick={() => (p.active ? edit(p) : open({ member: p, status: true }))}
+                >
+                  {p.active ? "Edit staff" : "Reactivate"}
+                </Button>
+              ) : (
+                <small>View only</small>
+              )}
+              <button className="text-btn" onClick={() => inspect(p)}>
+                View access
               </button>
-            )}
+            </div>
           </div>
-          {!visibleRoles.length && (
-            <p className="staff-details">No matching roles in your staff list.</p>
+        ))}
+        <div className="staff-tools">
+          {matches.length ? (
+            <small>
+              {start + 1}–{Math.min(matches.length, start + limit)} of {matches.length}
+            </small>
+          ) : (
+            <small>No matching staff.</small>
           )}
-          {visibleRoles.map((r) => (
-            <div className="hub-role" key={r.role_id}>
-              <div>
-                <strong>{r.title}</strong>
-                <small>
-                  {r.protected ? "Protected role" : "Assigned role"} · {permissionCount(r.permission_count)}
-                </small>
-              </div>
-              <div>
-                {r.active.size} active / {r.staff.size} assigned
-                <small>
-                  {r.sites.has("") ? "All branches" : [...r.sites].map(name).join(", ")}
-                </small>
-              </div>
-              <Button kind="secondary" onClick={() => onStaff(r.role_id)}>
-                View staff
-              </Button>
-            </div>
-          ))}
-        </Panel>
-      )}
-      {roleMode && (
-        <Panel
-          title="Staff templates and custom roles"
-          subtitle="Templates are starting points for assigning staff. A role with a similar name may have different permissions."
-        >
-          {owner && (
-            <div className="staff-tools">
-              <Button icon="plus" onClick={onCreateRole}>
-                Create staff role
-              </Button>
-            </div>
+          {start > 0 && (
+            <Button kind="secondary" onClick={() => page(start - limit)}>
+              Previous
+            </Button>
           )}
-          {roles.map((r) => (
-            <details className="staff-details" key={r.code}>
-              <summary>
-                {r.title} · {permissionCount(r.permissions.length)}
-              </summary>
-              <ul>
-                {r.permissions.map((code) => (
-                  <li key={code}>{title(code)}</li>
-                ))}
-              </ul>
-              <small>{r.code.startsWith("STAFF_CUSTOM_") ? "Custom role" : "Template"}</small>
-            </details>
-          ))}
-        </Panel>
+          {start + limit < matches.length && (
+            <Button kind="secondary" onClick={() => page(start + limit)}>
+              Next
+            </Button>
+          )}
+        </div>
+      </Panel>
+      {preview && (
+        <StaffPreview {...{ api, hotels, hotel }} employee={preview} close={() => inspect(null)} />
       )}
       {dialog && (
         <Modal
           close={close}
           title={
             dialog.status
-                ? member.active
-                  ? "Deactivate employee"
-                  : "Reactivate employee"
-                : member
-                  ? "Manage employee"
-                  : "Add member"
+              ? member.active
+                ? "Deactivate employee"
+                : "Reactivate employee"
+              : member
+                ? "Manage employee"
+                : "Add member"
           }
           subtitle={member?.email || name(hotel)}
         >
@@ -452,7 +359,7 @@ export function StaffDirectory({
                   </div>
                   {selected && (
                     <details>
-                      <summary>Review permissions</summary>
+                      <summary>What this role allows</summary>
                       <ul>
                         {selected.permissions.map((c) => (
                           <li key={c}>{title(c)}</li>
@@ -481,17 +388,53 @@ export function StaffDirectory({
                 {busy
                   ? "Saving…"
                   : dialog.status
-                      ? member.active
-                        ? "Confirm deactivation"
-                        : "Reactivate"
-                      : member
-                        ? "Save changes"
-                        : "Create member"}
+                    ? member.active
+                      ? "Confirm deactivation"
+                      : "Reactivate"
+                    : member
+                      ? "Save changes"
+                      : "Create member"}
               </Button>
             </div>
           </form>
         </Modal>
       )}
     </section>
+  );
+}
+
+function StaffPreview({ api, employee, hotels, hotel, close }) {
+  const [id, choose] = useState(hotel);
+  const path = "staff-preview?" + new URLSearchParams({ user_id: employee.id, hotel_id: id });
+  const { data, loading, error } = useData(api, [path], 0);
+  const detail = data[path];
+  return (
+    <Modal close={close} title={employee.name} subtitle="Saved staff access">
+      <div className="modal-body">
+        {hotels.length > 1 && (
+          <label className="field">
+            Branch
+            <select value={id} onChange={(e) => choose(e.target.value)}>
+              {hotels.map((h) => (
+                <option value={h.id} key={h.id}>
+                  {h.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {error ? (
+          <p role="alert">{error}</p>
+        ) : loading || !detail ? (
+          <p role="status">Loading access...</p>
+        ) : (
+          <AccessPreview
+            key={id}
+            detail={detail}
+            hotelName={hotels.find((h) => h.id === id)?.name}
+          />
+        )}
+      </div>
+    </Modal>
   );
 }

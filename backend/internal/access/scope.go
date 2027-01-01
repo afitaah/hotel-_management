@@ -63,8 +63,12 @@ func Resolve(ctx context.Context, tx pgx.Tx, u Identity, t, h string) (Scope, er
 	if e = loadPermScopes(ctx, tx, &s, sqlResolveGrantScopes, t, u.ID); e != nil {
 		return s, e
 	}
-	// Keep stored grants and their provenance intact for assignment checks.
-	delete(s.Perm, "roles.update")
+	// Staff operations use the scoped directory, never generic administrative
+	// grants. Keep the stored assignments intact for history and recovery.
+	for _, code := range []string{"staff.manage", "roles.view", "roles.create", "roles.update", "roles.assign", "roles.revoke", "members.view", "members.create", "members.update", "members.deactivate", "menus.view", "menus.manage", "modules.view", "modules.manage"} {
+		delete(s.Perm, code)
+		delete(s.ScopeByPerm, code)
+	}
 	level, err := StaffAuthority(ctx, tx, s)
 	if err != nil {
 		return s, err

@@ -1,6 +1,8 @@
 # HotelHub | Staff & permissions
 
-**Proposed release plan · Ethiopia and Somalia · Baseline c35305c**
+**Current policy** — Role creation and editing are restricted to authorized System Platform sessions. Keep branch editor rollout flags unchanged. The historical pilot steps below do not authorize hotel access to the editor. See [Staff and permissions](STAFF_ACCESS_GUIDE.md).
+
+**Historical release plan · Ethiopia and Somalia · Baseline c35305c**
 
 An owner should be able to answer three questions before saving. Who can do this? At which branch? What else will change?
 

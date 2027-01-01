@@ -1,26 +1,17 @@
 import React, { useState } from "react";
 import { permissionLabel } from "./permissionCatalog";
-import { Panel } from "../../shared/ui";
+import { Button, Panel } from "../../shared/ui";
 import { StaffDirectory } from "./StaffDirectory";
 import { UserAccess } from "./UserAccess";
 import { RoleAccess } from "./RoleAccess";
 import "./staff-hub.css";
 
-export function staffSections(has) {
-  const simple = has("staff.manage");
-  const admin = has("admin.manage");
-  const advanced = !simple || admin || has("roles.create") || has("roles.update");
-  const roles =
-    advanced && (admin || has("roles.view") || has("roles.create") || has("roles.update"));
-  const team =
-    advanced &&
-    (admin || ["members.view", "members.create", "roles.assign", "roles.revoke"].some(has));
-  if (!simple && !roles && !team) return [];
+export function staffSections(has, platform = false) {
+  if (!platform) return has("staff.manage") ? ["Directory", "Access history"] : [];
   return [
-    simple && "Directory",
-    team && "Team",
-    (roles || simple) && "Roles",
-    (simple || has("audit.view")) && "Access history",
+    has("members.view") && "Team",
+    has("roles.view") && "Roles",
+    has("audit.view") && "Access history",
   ].filter(Boolean);
 }
 
@@ -39,18 +30,22 @@ const events = {
   "staff-role": "Staff role created",
 };
 
-function RoleChanges({row}) {
+function RoleChanges({ row }) {
   const before = row.previous_permissions || [];
   const after = row.saved_permissions;
   if (!Array.isArray(after) || !Array.isArray(before)) return null;
-  const added=after.filter(code=>!before.includes(code));
-  const removed=before.filter(code=>!after.includes(code));
+  const added = after.filter((code) => !before.includes(code));
+  const removed = before.filter((code) => !after.includes(code));
   if (!added.length && !removed.length) return null;
-  return <details>
-    <summary>{added.length} added · {removed.length} removed</summary>
-    {added.length>0 && <p>Added — {added.map(permissionLabel).join(", ")}</p>}
-    {removed.length>0 && <p>Removed — {removed.map(permissionLabel).join(", ")}</p>}
-  </details>;
+  return (
+    <details>
+      <summary>
+        {added.length} added · {removed.length} removed
+      </summary>
+      {added.length > 0 && <p>Added — {added.map(permissionLabel).join(", ")}</p>}
+      {removed.length > 0 && <p>Removed — {removed.map(permissionLabel).join(", ")}</p>}
+    </details>
+  );
 }
 
 function History({ config }) {
@@ -69,8 +64,11 @@ function History({ config }) {
         {rows.map((row, i) => (
           <div key={i}>
             <div>
-              <strong>{row.summary || events[row.action] || row.action}{row.role_title && " · "+row.role_title}</strong>
-              <RoleChanges row={row}/>
+              <strong>
+                {row.summary || events[row.action] || row.action}
+                {row.role_title && " · " + row.role_title}
+              </strong>
+              <RoleChanges row={row} />
               <small>
                 {[row.actor, row.hotel, row.result && row.result !== "success" ? row.result : ""]
                   .filter(Boolean)
@@ -87,12 +85,10 @@ function History({ config }) {
 
 export function StaffHub(props) {
   const { config, hotel, hotelName, has, initialTab, dirty, setDirty, loading, mutate } = props;
-  const sections = staffSections(has);
+  const sections = staffSections(has, props.platform);
   const [location, setLocation] = useState({ page: initialTab });
   const current = sections.includes(location.page) ? location.page : sections[0];
   const directory = sections.includes("Directory");
-  const advancedRoles =
-    !directory || has("admin.manage") || has("roles.create") || has("roles.update");
   const staffTab = directory ? "Directory" : "Team";
   const tab = current === "Team" ? staffTab : current;
   function go(page, id = "") {
@@ -101,7 +97,6 @@ export function StaffHub(props) {
     setLocation({ page, id });
   }
   const roleLink = sections.includes("Roles") ? (id) => go("Roles", id) : null;
-  const teamLink = sections.includes("Team") ? (id) => go("Team", id) : null;
   const choices = sections.filter((t) => t !== "Team" || !directory);
   const roles = config.roles || [];
   return (
@@ -114,14 +109,6 @@ export function StaffHub(props) {
             </button>
           ))}
         </div>
-        {directory && teamLink && tab === staffTab && (
-          <button
-            className="text-btn"
-            onClick={() => go(current === "Team" ? "Directory" : "Team")}
-          >
-            {current === "Team" ? "Back to staff" : "Manage assignments"}
-          </button>
-        )}
       </div>
       {current === "Access history" ? (
         <History config={config} />
@@ -137,35 +124,34 @@ export function StaffHub(props) {
           hotels={config.hotels || []}
           onRole={roleLink}
         />
-      ) : current === "Roles" && advancedRoles ? (
+      ) : current === "Roles" && props.platform ? (
         <>
-          <RoleAccess {...props} initialRole={location.id} key={location.id || "list"} />
-          {directory && config.staff_directory && (
-            <details className="hub-templates">
-              <summary>Staff templates and custom roles</summary>
-              <StaffDirectory
-                {...{ hotel, mutate, loading }} onCreateRole={()=>props.editRole(null,"",true)}
-                data={config.staff_directory}
-                templatesOnly
-              />
-            </details>
+          {config.staff_choices && (
+            <div className="staff-tools">
+              <Button
+                kind="secondary"
+                disabled={dirty}
+                onClick={() => props.editRole(null, "", true)}
+              >
+                Create approved staff role
+              </Button>
+              <small>
+                Owners can assign these roles to staff. Only platform administrators can change
+                their permissions.
+              </small>
+            </div>
           )}
+          <RoleAccess {...props} initialRole={location.id} key={location.id || "list"} />
         </>
       ) : config.staff_directory ? (
         <StaffDirectory
-          {...{ hotel, loading, mutate }} onCreateRole={()=>props.editRole(null,"",true)}
+          {...{ hotel, loading, mutate }}
+          api={props.api}
           data={config.staff_directory}
-          onRole={roleLink}
-          onTeam={teamLink}
-          onStaff={(id) => go("Directory", id)}
-          roleFilter={current === "Directory" ? location.id : ""}
-          key={current + ":" + location.id}
-          roleId={current === "Roles" ? location.id : ""}
-          showRoles={current === "Roles"}
         />
       ) : (
         <p role="status">
-          {loading ? "Loading staff…" : "Staff details are unavailable at this branch."}
+          {loading ? "Loading staff..." : "Staff details are unavailable at this branch."}
         </p>
       )}
     </section>

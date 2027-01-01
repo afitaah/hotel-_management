@@ -1,26 +1,18 @@
 # Staff and permissions
 
-Open **Administration → Staff & permissions**. The available tabs and actions depend on your access at the selected branch.
+## Manage staff at a hotel
 
-## Who can edit a role?
+Open **Administration → Staff management**. Authorized owners can manage staff across the business. Managers can manage eligible employees at their current branch. They cannot assign a manager role, change their own access or manage employees shared across branches.
 
-Only a System Platform administrator with access delegation authority can change an existing role. Open the business in management mode, choose the branch, then open **Administration → Staff & permissions → Roles**. Review the assigned people and branches before choosing **Edit role**. Protected roles remain locked.
+1. Search **Staff** by name or email. Check the branch and role together. **Cashier** and **Cashier (staff)** can have different permissions.
+2. Use **Add member** or **Edit staff** to choose an approved role. Keep the role and branches unchanged when correcting a name.
+3. Use **View access** to review an employee's saved access. **Access history** shows recent changes within your scope.
 
-In hotel sessions, including hotel owners, **Page access** is read-only. Existing permissions to create a new role, assign staff or remove an assignment still apply. A stored legacy permission to edit roles cannot override this rule.
+Ask a Platform administrator to review protected accounts and older custom roles. Existing assignments are preserved. Older custom roles are unavailable for new staff assignments until Platform provides an approved replacement.
 
-## Find an employee
+## Manage roles on System Platform
 
-1. Open **Staff** and search by name or email.
-2. Check the branch under the employee’s role. An employee can have different roles at different branches.
-3. Select the role name to see the role that employee actually uses. For example, **Cashier** and **Cashier (staff)** can have different permissions.
-4. If available, use **View access** to inspect that employee's assignments and additional permissions. Check the selected branch before making changes.
-
-| I want to… | Use | Who is affected? |
-| --- | --- | --- |
-| Correct a name | **Edit staff** | One employee. Leave the selected role and branches unchanged. |
-| Assign an existing role | **Edit staff** or **Manage assignments** | The selected employee and branches. |
-| Change what a role allows | **Roles → Edit role** | Everyone assigned that role, including people at other branches. |
-| See recent changes | **Access history** | Read-only. The list reflects your access. |
+Enter the business in management mode with access delegation authority. Open **Administration → Access management → Roles**. Use **Create approved staff role** for a role that hotel owners can assign. **Create role** is for assignments managed by Platform. Only Platform can change role permissions, individual grants, menus and modules. Protected roles stay locked.
 
 ## Explain an employee's access
 
@@ -40,9 +32,9 @@ If another administrator changes the role or who uses it during review, the edit
 
 **No staff are assigned to this role** means the full assignment list was available and empty. **No assignments visible here** means your view is limited. Other branches may still use the role.
 
-**Staff templates and custom roles** lists options for assigning staff. A template describes a starting set of permissions. Check the employee's assigned role before deciding which one to change.
+Built-in staff templates define fixed permissions. The first assignment can create a copy of a template automatically. Check the employee's assigned role before deciding which one to change.
 
-## Edit permissions
+## Edit permissions on System Platform
 
 1. Choose **Edit role** and check the role name and affected branches. Search by task, old permission name or code. For example, searching for **Post charges** finds **Add charges** under **Guest accounts**.
 2. Use **Select section** for one group or **Select all** for all eligible permissions. With a filter, **Select results** and **Clear results** affect only the visible matches. Check the proposed changes before choosing **Apply to draft**.
