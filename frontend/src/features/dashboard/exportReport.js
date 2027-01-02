@@ -33,9 +33,10 @@ export function workbook(title, subtitle, columns, rows, footer) {
 }
 
 export async function exportReport({format,report,rows,hotel,from,to,currency}) {
-  const name = report.id + "-" + from + "-" + to;
+  const name = report.id + (report.basis ? "-" + report.basis : "") + "-" + from + "-" + to;
   const title = hotel + " - " + report.title;
-  const period = from + " to " + to + (report.financial ? "  /  " + currency : "");
+  const basis = report.basis === "business" ? "Business date" : report.id === "expenses" ? "Paid date" : "Activity date";
+  const period = from + " to " + to + (report.financial ? "  /  " + basis + "  /  " + currency : "");
   const labels = report.columns.map(([,label]) => label);
   const sum = totals(report,rows);
   const values = row => report.columns.map(([k]) => reportValue(report,k,row[k],currency,true));

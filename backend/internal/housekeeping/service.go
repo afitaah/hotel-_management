@@ -58,20 +58,26 @@ func PostHousekeeping(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 	if status != "PENDING" && status != "IN_PROGRESS" && status != "DONE" {
 		return nil, httpx.Bad("Unknown housekeeping status.")
 	}
-	// Supervisors may work their own tasks. Keep reassignment separate from
-	// progress and check the stored owner under the hotel lock on every action.
-	assignOnly := access.Has(s, "housekeeping.assign")
+	// Managers may advance an assigned room without replacing the cleaner.
+	// Other cleaners can only advance their own tasks.
+	supervisor := access.Has(s, "housekeeping.assign")
 	id := b.S("assignee_id")
-	if access.Has(s, "housekeeping.assigned") || (assignOnly && id == "") {
+	if access.Has(s, "housekeeping.assigned") || (supervisor && id == "") {
 		if status == "PENDING" || assignee != "" || id != "" {
 			return nil, httpx.Denied()
 		}
-		var mine bool
-		if err := x.QueryRow(c, `SELECT EXISTS(SELECT FROM housekeeping_tasks WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3 AND assignee='staff:'||$4::text)`, t, h, b.S("id"), s.User.ID).Scan(&mine); err != nil {
-			return nil, err
-		}
-		if !mine {
-			return nil, httpx.Denied()
+		// When acting for another employee, require the assignee and status
+		// shown on screen. The update checks both under the same hotel lock.
+		if !supervisor || b.S("expected_assignee_id") == "" || b.S("expected_status") == "" {
+			var mine bool
+			if err := x.QueryRow(c, `SELECT EXISTS(SELECT FROM housekeeping_tasks
+             WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3 AND assignee='staff:'||$4::text)`,
+				t, h, b.S("id"), s.User.ID).Scan(&mine); err != nil {
+				return nil, err
+			}
+			if !mine {
+				return nil, httpx.Denied()
+			}
 		}
 	} else if id != "" {
 		ok, err := access.MemberCanEnterHotel(c, x, t, id, h)
@@ -85,7 +91,7 @@ func PostHousekeeping(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 	} else if strings.HasPrefix(assignee, "staff:") {
 		return nil, httpx.Denied()
 	}
-	if assignOnly && id != "" {
+	if supervisor && id != "" {
 		var same bool
 		if err := x.QueryRow(c, `SELECT EXISTS(SELECT FROM housekeeping_tasks WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3 AND status=$4)`, t, h, b.S("id"), status).Scan(&same); err != nil {
 			return nil, err

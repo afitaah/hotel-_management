@@ -42,15 +42,17 @@ test("room calendar and departure actions", async (t) => {
       renderToStaticMarkup(React.createElement(Housekeeping, {
         has: code => code === permission,
         list: key => key === "staff" ? [{ id:"user", name:"Alex", is_me:true }] :
-          [{ id:"task", room:"201", floor:2, assignee:mine === null ? "" : "Alex", assigned_to_me:mine, status }],
+          [{ id:"task", room:"201", floor:2, assignee:mine === null ? "" : "Alex", assignee_id:mine === null ? null : mine ? "user" : "other", assigned_to_me:mine, status }],
       }));
     assert.match(render("PENDING", null), /Assign to me/);
     assert.doesNotMatch(render("PENDING", false), /Assign to me/);
     assert.match(render("PENDING", true), /Alex \(you\).*Assign.*Start cleaning/);
     assert.match(render("IN_PROGRESS", true), /Mark clean/);
     assert.doesNotMatch(render("DONE", true), /Mark clean|Start cleaning|>Assign</);
-    assert.doesNotMatch(render("PENDING", false), /Start cleaning/);
-    assert.doesNotMatch(render("IN_PROGRESS", false), /Mark clean/);
+    assert.match(render("PENDING", false), /Start cleaning/);
+    assert.doesNotMatch(render("PENDING", null), /Start cleaning/);
+    assert.match(render("IN_PROGRESS", false), /Mark clean/);
+    assert.doesNotMatch(render("IN_PROGRESS", false, "housekeeping.view"), /Mark clean/);
     assert.match(render("IN_PROGRESS", false, "housekeeping.manage"), /Mark clean/);
     assert.match(render("PENDING", true, "housekeeping.assigned"), /Start cleaning/);
     assert.doesNotMatch(render("PENDING", true, "housekeeping.view"), /Start cleaning/);
@@ -200,10 +202,16 @@ test("room calendar and departure actions", async (t) => {
     const guests = [{value:"g",label:"Sample Guest",keywords:"+251 912-345-678 guest@example.com"}];
     for (const term of ["sample", "912345", "EXAMPLE.COM"]) assert.deepEqual(filterOptions(guests, term), guests);
   });
-  const { reportTypes, periodRange, totals } = await server.ssrLoadModule("/src/features/dashboard/reportTypes.js");
+  const { reportTypes, periodRange, totals, datedReport } = await server.ssrLoadModule("/src/features/dashboard/reportTypes.js");
   const { Dashboard } = await server.ssrLoadModule("/src/features/dashboard/Dashboard.jsx");
   const { Reports } = await server.ssrLoadModule("/src/features/dashboard/Reports.jsx");
   await t.test("Monday weeks, leap months, yearly periods and signed totals", () => {
+    assert.deepEqual(periodRange("Last 7 days","2027-01-02"),["2026-12-27","2027-01-02"]);
+    assert.deepEqual(periodRange("Day",""),["",""]);
+    assert.deepEqual(periodRange("Month","2027-02-29"),["",""]);
+    const expenses = reportTypes.find(r => r.id === "expenses");
+    assert.equal(datedReport(expenses, "activity").columns[0][1], "Paid on");
+    assert.equal(datedReport(expenses, "business").columns[0][1], "Business date");
     assert.deepEqual(periodRange("Week","2027-01-01"),["2026-12-28","2027-01-03"]);
     assert.deepEqual(periodRange("Month","2028-02-20"),["2028-02-01","2028-02-29"]);
     assert.deepEqual(periodRange("Year","2028-02-20"),["2028-01-01","2028-12-31"]);

@@ -219,6 +219,16 @@ def check_cleaner_scope(demo,owner,scope,manager,manager_id):
     assert find_row(call("hms/rooms",owner,scope),"number",b["room"])["housekeeping"] == "CLEAN"
     update("DONE",409)
 
+    # Manager covers another cleaner's task without taking over the assignment.
+    demo.sql(f"INSERT INTO housekeeping_tasks(tenant_id,hotel_id,room_id) SELECT tenant_id,hotel_id,id FROM rooms WHERE hotel_id='{scope[1]}' LIMIT 1")
+    b = find_row(call("hms/housekeeping",manager,scope), "status", "PENDING")
+    update("PENDING",assignee_id=uid)
+    update("IN_PROGRESS",409,expected_status="PENDING",expected_assignee_id=manager_id)
+    update("IN_PROGRESS",expected_status="PENDING",expected_assignee_id=uid)
+    assert task()["status"]=="IN_PROGRESS" and task()["assignee_id"]==uid
+    update("DONE",expected_status="IN_PROGRESS",expected_assignee_id=uid)
+    assert task()["status"]=="DONE" and task()["assignee_id"]==uid
+
 
 def check_staff_directory(demo, owner, scope):
     call = demo.call
@@ -1657,6 +1667,16 @@ def flexible_stays(demo):
     report("finance", 0, 366, 400)
     report("unknown", status=400)
     assert report("balances")[0]["balance"] == 900
+    today_range = f"from={day(3)}&to={day(3)}"
+    activity = today_range + "&basis=activity"
+    assert hotel("dashboard?" + today_range)["revenue"] == 0
+    assert hotel("dashboard?" + activity)["revenue"] == 900
+    assert hotel("reports?type=finance&" + activity)[0]["day"] == day(3)
+    assert hotel("reports?type=balances&" + activity)[0]["movement"] == 900
+    assert not hotel("reports?type=adjustments&" + activity)
+    hotel(f"dashboard?from={day(3)}&to={day(0)}", status=400)
+    hotel("dashboard?period=all&" + activity, status=400)
+    hotel("reports?type=finance&basis=bad&" + today_range, status=400)
     assert report("stays")[0]["guest"] == "Flexible guest"
     assert hotel("empty-days")["charges"] == []  # Arrival already posted.
     assert hotel("empty-days")["posted"] == [dict(id=rid, business_date=day(0), amount=900)]
@@ -1685,6 +1705,11 @@ def flexible_stays(demo):
     hotel("check-out", dict(id=rid))
     assert current()["checkout_on"] == day(3) and current()["checked_out_by"]
     assert report("payments")[0]["cash"] == 2700
+    all_time = hotel("dashboard?period=all&basis=activity")
+    assert all_time["collections"] == all_time["revenue"] == 2700
+    assert hotel("dashboard?" + activity)["collections"] == 2700
+    assert hotel("reports?type=payments&" + activity)[0]["cash"] == 2700
+    assert hotel("reports?type=finance&" + activity + "&export=Excel")[0]["collected"] == 2700
     assert sum(row["charges"] for row in report("finance")) == 2700
     assert report("balances", 1, 2)[0]["opening"] == 900
     assert not report("balances")
@@ -2042,6 +2067,11 @@ def expenses(demo):
     assert round(before["net_movement"]-dashboard["net_movement"],2)==25.12
     assert before["collections"] == dashboard["collections"]
     assert find_row(call(report),"category",category)["amount"]==25.12
+    paid = info["hotel_today"]
+    activity = f"basis=activity&from={paid}&to={paid}"
+    expense_rows = call("reports?type=expenses&" + activity)
+    assert find_row(expense_rows, "category", category)["day"] == paid
+    assert round(sum(r["amount"] for r in expense_rows),2) == call("dashboard?" + activity)["expenses"]
     original = next(r for r in call(listing)["entries"] if r["id"] == data["id"])
     change = dict(data, amount="35.12", revision=original["revision"])
     call("expense-update", dict(change, method="EVC Plus"), expected=400)

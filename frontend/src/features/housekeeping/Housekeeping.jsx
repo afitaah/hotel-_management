@@ -52,7 +52,7 @@ export function Housekeeping({ list, has, action, open, loading }) {
       </div>
       <Panel
         title="Cleaning tasks"
-        subtitle={personal?"Only rooms assigned to you are shown.":"Cleaning assignments for this hotel."}
+        subtitle={personal?"Only rooms assigned to you are shown.":assign ? "Start or finish an assigned room without changing its cleaner." : "Cleaning assignments for this hotel."}
       >
         <Table compact
           loading={loading}
@@ -104,7 +104,7 @@ export function Housekeeping({ list, has, action, open, loading }) {
                     >
                       Assign
                     </Button>}
-                    {(personal || manage || r.assigned_to_me) && <Button
+                    {(personal || manage || r.assigned_to_me || (assign && r.assignee_id)) && <Button
                       disabled={loading || !!saving}
                       onClick={() =>
                         update(r, {

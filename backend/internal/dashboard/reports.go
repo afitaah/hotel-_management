@@ -2,7 +2,6 @@ package dashboard
 
 import (
 	"context"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"hms.local/backend/internal/access"
@@ -18,39 +17,39 @@ type report struct {
 // Dates are inclusive. Keep all reporting queries scoped to the selected property.
 // Reversal amounts are already signed in the ledger.
 var reports = map[string]report{
-	"expenses": {"expenses.view", `SELECT business_date AS day,paid_date,category,reason,payee,paid_by,method,receipt_no,recorder,amount
- FROM hotel_expenses WHERE tenant_id=$1 AND hotel_id=$2 AND void_at IS NULL
- AND business_date BETWEEN $3::date AND $4::date ORDER BY business_date DESC,created_at DESC`},
-	"finance": {"folios.view", `SELECT business_date AS day,
+	"expenses": {"expenses.view", `SELECT ` + expenseDate + ` AS day,paid_date,category,reason,payee,paid_by,method,receipt_no,recorder,amount
+ FROM hotel_expenses e WHERE tenant_id=$1 AND hotel_id=$2 AND void_at IS NULL
+ AND ` + expenseDate + ` BETWEEN $3::date AND $4::date ORDER BY day DESC,created_at DESC`},
+	"finance": {"folios.view", `SELECT ` + entryDate + ` AS day,
  sum(CASE WHEN kind='CHARGE' AND category<>'TAX' THEN amount ELSE 0 END) revenue,
  sum(CASE WHEN kind='CHARGE' AND category='TAX' THEN amount ELSE 0 END) tax,
  sum(CASE WHEN kind='CHARGE' THEN amount ELSE 0 END) charges,
  sum(CASE WHEN kind='PAYMENT' THEN amount ELSE 0 END) collected
- FROM folio_entries WHERE tenant_id=$1 AND hotel_id=$2 AND business_date BETWEEN $3::date AND $4::date
- GROUP BY business_date ORDER BY business_date DESC`},
-	"payments": {"folios.view", `SELECT business_date AS day,
+ FROM folio_entries e WHERE tenant_id=$1 AND hotel_id=$2 AND ` + entryDate + ` BETWEEN $3::date AND $4::date
+ GROUP BY 1 ORDER BY day DESC`},
+	"payments": {"folios.view", `SELECT ` + entryDate + ` AS day,
  sum(CASE WHEN category='CASH' THEN amount ELSE 0 END) cash,
  sum(CASE WHEN category='BANK' THEN amount ELSE 0 END) bank,
  sum(CASE WHEN category='MOBILE_MANUAL' THEN amount ELSE 0 END) mobile,
  sum(CASE WHEN category NOT IN ('CASH','BANK','MOBILE_MANUAL') THEN amount ELSE 0 END) other,
- sum(amount) collected FROM folio_entries WHERE tenant_id=$1 AND hotel_id=$2 AND kind='PAYMENT'
- AND business_date BETWEEN $3::date AND $4::date GROUP BY business_date ORDER BY business_date DESC`},
-	"adjustments": {"folios.view", `SELECT e.business_date AS day,b.reference,g.name guest,r.number room,
+ sum(amount) collected FROM folio_entries e WHERE tenant_id=$1 AND hotel_id=$2 AND kind='PAYMENT'
+ AND ` + entryDate + ` BETWEEN $3::date AND $4::date GROUP BY 1 ORDER BY day DESC`},
+	"adjustments": {"folios.view", `SELECT ` + entryDate + ` AS day,b.reference,g.name guest,r.number room,
  CASE WHEN e.kind='PAYMENT' THEN 'Refund' ELSE 'Waiver' END adjustment,
  e.description reason,u.name staff,-e.amount-coalesce(a.amount,0) amount
  FROM folio_entries e JOIN folios f ON f.id=e.folio_id JOIN reservations b ON b.id=f.reservation_id
  JOIN rooms r ON r.id=b.room_id JOIN guests g ON g.id=b.guest_id JOIN users u ON u.id=e.created_by
  LEFT JOIN folio_entries a ON a.folio_id=f.id AND e.kind='PAYMENT' AND a.kind='PAYMENT'
  AND a.reference=left('REFUND-ADJ-'||replace(e.reversal_of::text,'-',''),28)
- WHERE e.tenant_id=$1 AND e.hotel_id=$2 AND e.business_date BETWEEN $3::date AND $4::date
+ WHERE e.tenant_id=$1 AND e.hotel_id=$2 AND ` + entryDate + ` BETWEEN $3::date AND $4::date
  AND e.reversal_of IS NOT NULL AND (e.reference LIKE 'REV-REFUND-%' OR e.reference LIKE 'REV-WAIVER-%')
- ORDER BY e.business_date DESC,e.created_at DESC,e.id`},
+ ORDER BY day DESC,e.created_at DESC,e.id`},
 	"balances": {"folios.view", `SELECT b.reference,r.number room,g.name guest,
  sum(CASE WHEN e.business_date<$3::date THEN e.delta ELSE 0 END) opening,
  sum(CASE WHEN e.business_date>=$3::date THEN e.delta ELSE 0 END) movement,
  sum(e.delta) balance FROM (
- SELECT folio_id,business_date,CASE WHEN kind='CHARGE' THEN amount ELSE -amount END delta
- FROM folio_entries WHERE tenant_id=$1 AND hotel_id=$2 AND business_date<=$4::date
+ SELECT folio_id,` + entryDate + ` AS business_date,CASE WHEN kind='CHARGE' THEN amount ELSE -amount END delta
+ FROM folio_entries e WHERE tenant_id=$1 AND hotel_id=$2 AND ` + entryDate + `<=$4::date
  ) e JOIN folios f ON f.id=e.folio_id JOIN reservations b ON b.id=f.reservation_id
  JOIN guests g ON g.id=b.guest_id JOIN rooms r ON r.id=b.room_id
  WHERE f.tenant_id=$1 AND f.hotel_id=$2 GROUP BY b.reference,r.number,g.name
@@ -112,10 +111,16 @@ func GetReport(ctx context.Context, tx pgx.Tx, s access.Scope, op string, b requ
 			return nil, err
 		}
 	}
-	start, e1 := time.Parse(time.DateOnly, b.S("from"))
-	end, e2 := time.Parse(time.DateOnly, b.S("to"))
-	if e1 != nil || e2 != nil || start.Year() == 0 || end.Before(start) || end.After(start.AddDate(0, 0, 365)) {
+	if !validRange(b) {
 		return nil, httpx.Bad("Choose a valid period of up to 366 days.")
 	}
-	return database.List(ctx, tx, spec.query, s.Tenant, s.Hotel, b.S("from"), b.S("to"))
+	args := []any{s.Tenant, s.Hotel, b.S("from"), b.S("to")}
+	if spec.permission == "folios.view" || spec.permission == "expenses.view" {
+		activity, err := activityDates(b)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, activity)
+	}
+	return database.List(ctx, tx, spec.query, args...)
 }

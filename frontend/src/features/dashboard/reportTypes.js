@@ -25,12 +25,16 @@ export const reportTypes = [
 }));
 
 export function periodRange(period, anchor) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(anchor) || anchor.startsWith("0000")) return ["",""];
   const end = new Date(anchor + "T00:00:00Z");
+  if (!Number.isFinite(end.getTime()) || end.toISOString().slice(0,10) !== anchor) return ["",""];
   const start = new Date(end);
-  if (period === "Week") {
+  if (period === "Last 7 days") {
+    start.setUTCDate(start.getUTCDate() - 6);
+  } else if (period === "Week") {
     start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
     end.setTime(start.getTime() + 6 * 86400000);
-  } else if (period === "Month") {
+  } else if (period === "Month" || period === "This month") {
     start.setUTCDate(1);
     end.setUTCMonth(end.getUTCMonth() + 1, 0);
   } else if (period === "Year") {
@@ -51,4 +55,24 @@ export function reportValue(report, key, value, currency, raw = false) {
   if (raw) return value;
   if (key === "occupancy") return value + "%";
   return report.financial && report.sums.includes(key) ? money(value, currency) : value;
+}
+
+
+const activityDescriptions = {
+  finance: "Charges and payments by the date staff recorded them at the hotel. Revenue excludes separate tax. Collections include reversals.",
+  expenses: "Expenses by date paid. Voided records are excluded.",
+  payments: "Net payments by the date recorded at the hotel, including reversals and refunds.",
+  adjustments: "Refunds and waivers by the date recorded at the hotel, including the reason and staff member.",
+  balances: "Accounts owing at the end of the selected period, using the hotel-local date of each entry. Credits are excluded.",
+};
+
+export function datedReport(report, basis) {
+  if (!report.financial) return report;
+  if (basis === "business") return { ...report, basis };
+  return {
+    ...report, basis,
+    description: activityDescriptions[report.id],
+    columns: report.columns.filter(([key]) => key !== "paid_date").map(([key, label]) =>
+      [key, key === "day" ? (report.id === "expenses" ? "Paid on" : "Activity date") : label]),
+  };
 }

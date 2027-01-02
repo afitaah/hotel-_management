@@ -1,9 +1,10 @@
 import React, { useState } from "react";
-import { Button, PageHead, Panel, Table } from "../../shared/ui";
+import { Button, PageHead, Table } from "../../shared/ui";
 import { money } from "../../shared/format";
 import { useData } from "../../shared/useData";
 import { breakdown } from "../expenses/Expenses";
-import { reportTypes, periodRange, reportValue, totals } from "./reportTypes";
+import { PeriodControls, usePeriod, shortDate } from "./PeriodControls";
+import { reportTypes, datedReport, reportValue, totals } from "./reportTypes";
 
 export function Reports({ api, context, date, c, has, version, go }) {
   const available = reportTypes.filter(r => r.financial
@@ -14,26 +15,21 @@ export function Reports({ api, context, date, c, has, version, go }) {
   if (!report) return <p>No reports are available for this role.</p>;
   return <div className="reports">
     <PageHead eyebrow={context.info.hotel} title="Reports"
-      description={"Hotel today " + context.info.hotel_today + "  /  Business date " + date}
+      description={"Today, " + shortDate(context.info.hotel_today)}
       action={<Button kind="secondary" onClick={() => go("/dashboard")}>Overview</Button>} />
-    <div className="report-tabs">{available.map(r =>
-      <button key={r.id} aria-pressed={report === r} onClick={() => choose(r.id)}>{r.title}</button>)}</div>
-    <ReportView key={report.financial ? "ledger" : "calendar"} {...{report,api,version}}
+    <ReportView key={context.info.hotel_id} {...{report,available,choose,api,version}}
       canExport={!report.financial || (report.id === "expenses" ? context.finance?.export_expenses : context.finance?.export)}
       today={context.info.hotel_today} businessDate={date} currency={c} hotel={context.info.hotel} />
   </div>;
 }
 
-function ReportView({ canExport, report, api, version, hotel, today, businessDate, currency }) {
-  const [period, setPeriod] = useState("Day");
-  const [chosenDate, setAnchor] = useState(null);
-  const anchor = chosenDate ?? (report.financial ? businessDate : today);
-  const [custom, setCustom] = useState([today,today]);
+function ReportView({ available, choose, canExport, report: original, api, version, hotel, today, businessDate, currency }) {
+  const range = usePeriod(today);
+  const { from, to, valid, basis } = range;
+  const report = datedReport(original, basis);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
-  const [from,to] = period === "Custom" ? custom : /^\d{4}-\d{2}-\d{2}$/.test(anchor) ? periodRange(period, anchor) : ["",""];
-  const valid = from && to && from <= to && Date.parse(to)-Date.parse(from) <= 365*86400000;
-  const path = valid ? "reports?" + new URLSearchParams({type:report.id,from,to}) : "";
+  const path = valid ? "reports?" + new URLSearchParams({type:report.id,from,to,...(report.financial ? {basis} : {})}) : "";
   const {data,loading,error} = useData(api,path ? [path] : [],version);
   const rows = data[path] || [];
   const ready = valid && !loading && !error && !!data[path];
@@ -48,50 +44,46 @@ function ReportView({ canExport, report, api, version, hotel, today, businessDat
       const approved = report.financial ? await api(path+"&export="+format) : rows;
       await exportReport({format,report,rows:approved,hotel,from,to,currency});
     } catch {
-      setFailure("Export failed. Refresh and try again.");
+      setFailure(path);
     } finally { setBusy(false); }
   };
-  function changePeriod(p) {
-    if (p === "Custom") setCustom([from || today,to || today]);
-    else if (period === "Custom" || !anchor) setAnchor(from || today);
-    setPeriod(p);
-  }
-  return <Panel title={report.title} subtitle={report.description}>
-    <div className="report-controls">
-      <div className="report-period">{["Day","Week","Month","Year","Custom"].map(p =>
-        <button key={p} aria-pressed={p === period} onClick={() => changePeriod(p)}>{p}</button>)}</div>
-      {period === "Custom" ? ["From","Through"].map((label,i) =>
-        <label key={label} className="field">{label}<input type="date" value={custom[i]}
-          onChange={e => setCustom(i ? [from,e.target.value] : [e.target.value,to])} /></label>) :
-        <label className="field">{period === "Day" ? "Date" : period + " containing"}
-          <input type="date" value={anchor} onChange={e => setAnchor(e.target.value)} /></label>}
-      <button className="text-btn" onClick={() => {setPeriod("Day");setAnchor(today);}}>Today</button>
-      {report.financial && businessDate !== today && <button className="text-btn"
-        onClick={() => {setPeriod("Day");setAnchor(null);}}>Business date</button>}
+  return <section className="panel report-sheet">
+    <div className="panel-head">
+      <select aria-label="Choose report" className="report-picker" value={report.id} onChange={e => choose(e.target.value)}>
+        {[true,false].map(financial => {
+          const group = available.filter(r => r.financial === financial);
+          return group.length ? <optgroup key={String(financial)} label={financial ? "Finance" : "Operations"}>
+            {group.map(r => <option key={r.id} value={r.id}>{r.title}</option>)}
+          </optgroup> : null;
+        })}
+      </select>
+      {canExport && <div className="overview-actions">{["Excel","PDF"].map(format =>
+        <Button key={format} kind="secondary" disabled={busy || !ready || !rows.length}
+          onClick={() => download(format)}>{format}</Button>)}</div>}
     </div>
-    {!valid ? <p className="error">Choose a date range of 1 to 366 days.</p> :
+    <PeriodControls {...{range, today, businessDate}} financial={report.financial} />
+    {!valid ? null :
       error ? <p className="error" role="alert">{error}</p> :
       !ready ? <p className="empty" role="status">Loading report…</p> : <>
-        <div className="report-bar"><strong>{from === to ? from : from + " – " + to}</strong>
-          <div className="overview-actions">{canExport && ["Excel","PDF"].map(format =>
-            <Button key={format} kind="secondary" disabled={busy || !rows.length}
-              onClick={() => download(format)}>{format}</Button>)}</div></div>
-        {failure && <p className="error">{failure}</p>}
-        {rows.length > 0 && report.sums.length > 0 && <dl className="overview-values">
+        {failure === path && <p className="error">Export failed. Refresh and try again.</p>}
+        {rows.length > 0 && report.sums.length > 0 && <dl className="overview-values financial-totals">
           {report.columns.filter(([k]) => k in sum).map(([k,label]) =>
-            <div key={k}><dt>{label}</dt><dd>{value(k,sum[k])}</dd></div>)}</dl>}
+            <div key={k} data-total={k}><dt>{label}</dt><dd>{value(k,sum[k])}</dd></div>)}</dl>}
         {report.id==="expenses" && rows.length>0 && <div className="expense-breakdown">
           {breakdown(rows).map(([name,amount])=><div key={name}><span>{name}</span><b>{money(amount/100,currency)}</b>
             <progress aria-label={name} value={amount} max={Math.round(sum.amount*100)}/></div>)}
         </div>}
-        <Table compact={report.id==="expenses"} columns={report.id==="expenses"?[
-          ["Business date",r=><>{r.day}<small>Paid on {r.paid_date}</small></>],
+        <Table compact columns={report.id==="expenses"?[
+          basis === "activity" ? ["Paid on","day"] : ["Business date",r=><>{r.day}<small>Paid on {r.paid_date}</small></>],
           ["Reason / Paid to",r=><>{r.reason}<small>{r.payee}</small></>],
           ["Category","category"],["Paid by",r=><>{r.paid_by}<small>Recorded by {r.recorder}</small></>],
           ["Method",r=><>{r.method}<small>{r.receipt_no}</small></>],
           ["Amount",r=><strong>{value("amount",r.amount)}</strong>]
-        ]:report.columns.map(([k,label]) => [label,r => value(k,r[k])])}
-          rows={rows} empty="No records for this period." />
+        ]:report.columns.map(([k,label]) => [label,r => report.sums.includes(k) ? <span className="report-number">{value(k,r[k])}</span> : k === "day" ? shortDate(r[k]) : value(k,r[k])])}
+          rows={rows} empty="No records in this range. Try another date." />
       </>}
-  </Panel>;
+    <details className="report-info" key={report.id}>
+      <summary>About this report</summary><p>{report.description}</p>
+    </details>
+  </section>;
 }

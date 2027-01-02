@@ -18,7 +18,7 @@ import { Audit } from "../features/audit/Audit";
 const routes = {
   "/dashboard": {
     Screen: Dashboard,
-    ops: ["dashboard"],
+    ops: ["dashboard?period=all&basis=activity"],
   },
   "/expenses": { Screen: Expenses, ops: [] },
   "/reports": { Screen: Reports, ops: [] },

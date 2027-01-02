@@ -1,8 +1,15 @@
 package dashboard
 
-// Operational counts follow hotel-local today. Ledger activity follows the open business date.
+// $5 selects the activity view. Keep the original business dates intact for accounting.
+// Use the hotel's timezone for entry timestamps and the actual paid date for expenses.
+const entryDate = `(CASE WHEN $5::boolean THEN
+ (e.created_at AT TIME ZONE (SELECT timezone FROM tenants WHERE id=$1))::date ELSE e.business_date END)`
+const expenseDate = `(CASE WHEN $5::boolean THEN e.paid_date ELSE e.business_date END)`
+
+// Occupancy is live. Only financial movements use the selected range.
+
 const sqlGetDashboardSelect = `WITH dates AS (
- SELECT h.business_date,(now() AT TIME ZONE t.timezone)::date today
+ SELECT coalesce($6::date,h.business_date) first_day, coalesce($7::date,h.business_date) last_day, h.business_date,(now() AT TIME ZONE t.timezone)::date today
  FROM hotels h JOIN tenants t ON t.id=h.tenant_id WHERE h.tenant_id=$1 AND h.id=$2
 ), inventory AS (
  SELECT CASE
@@ -21,9 +28,9 @@ SELECT d.business_date,d.today,inventory.*,desk.*,
  CASE WHEN $4::boolean THEN spending.total END expenses,
  CASE WHEN $4 AND $3 THEN ledger.paid-spending.total END net_movement,
  CASE WHEN $4 THEN (SELECT jsonb_agg(recent) FROM (
-   SELECT e.category,e.amount,e.reason,e.paid_by,e.payee,e.method
-   FROM hotel_expenses e WHERE e.tenant_id=$1 AND e.hotel_id=$2 AND e.business_date=d.business_date AND e.void_at IS NULL
-   ORDER BY e.created_at DESC LIMIT 5) recent) END recent_expenses,
+   SELECT ` + expenseDate + ` AS day,e.category,e.amount,e.reason,e.paid_by,e.payee,e.method
+   FROM hotel_expenses e WHERE e.tenant_id=$1 AND e.hotel_id=$2 AND ` + expenseDate + ` BETWEEN d.first_day AND d.last_day AND e.void_at IS NULL
+   ORDER BY day DESC,e.created_at DESC LIMIT 5) recent) END recent_expenses,
  CASE WHEN $3 THEN ledger.charges END revenue,
  CASE WHEN $3 THEN ledger.paid END collections,
  CASE WHEN $3 THEN (SELECT coalesce(sum(greatest(amount,0)),0) FROM balances) END outstanding
@@ -40,8 +47,8 @@ FROM dates d CROSS JOIN (
 ) desk CROSS JOIN LATERAL (
  SELECT coalesce(sum(amount) FILTER(WHERE kind='CHARGE'),0) charges,
  coalesce(sum(amount) FILTER(WHERE kind='PAYMENT'),0) paid
- FROM folio_entries WHERE $3 AND tenant_id=$1 AND hotel_id=$2 AND business_date=d.business_date
+ FROM folio_entries e WHERE $3 AND tenant_id=$1 AND hotel_id=$2 AND ` + entryDate + ` BETWEEN d.first_day AND d.last_day
 ) ledger CROSS JOIN LATERAL (
- SELECT coalesce(sum(amount),0) total FROM hotel_expenses
- WHERE $4 AND tenant_id=$1 AND hotel_id=$2 AND business_date=d.business_date AND void_at IS NULL
+ SELECT coalesce(sum(amount),0) total FROM hotel_expenses e
+ WHERE $4 AND tenant_id=$1 AND hotel_id=$2 AND ` + expenseDate + ` BETWEEN d.first_day AND d.last_day AND void_at IS NULL
 ) spending`

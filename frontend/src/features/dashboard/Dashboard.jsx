@@ -1,12 +1,14 @@
 import React, {useState} from "react";
 import {InvoiceBook} from "../platform/InvoiceBook";
 import { Button, PageHead, Panel } from "../../shared/ui";
+import { useData } from "../../shared/useData";
+import { PeriodControls, usePeriod, shortDate } from "./PeriodControls";
 import { money } from "../../shared/format";
 
 export function Dashboard({ data, context, has, go, c, loading,api,version }) {
   const [billing,showBilling]=useState(false);
   if (billing && context.owner_invoices) return <InvoiceBook key={context.info.hotel_id} owner manager={context.billing_level==="manager"} api={api} version={version} onBack={()=>showBilling(false)}/>;
-  const d = data.dashboard;
+  const d = data["dashboard?period=all&basis=activity"] || data.dashboard;
   const menus = [...context.menus, ...(context.management_index || [])];
   const can = route => menus.some(m => m.route === route);
   if (!d) return <p role="status">{loading ? "Loading overview..." : "Overview unavailable. Refresh to try again."}</p>;
@@ -27,7 +29,7 @@ export function Dashboard({ data, context, has, go, c, loading,api,version }) {
     <button className="text-btn" onClick={() => go(route)}>{title}</button> : null;
   return <div className="hotel-overview" aria-busy={loading}>
     <PageHead eyebrow="HOTEL OVERVIEW" title={context.info.hotel}
-      description={"Today " + today + "  /  Business date " + day}
+      description={"Today, " + shortDate(today)}
       action={<div className="overview-actions">
         {context.owner_invoices && <Button kind="secondary" onClick={()=>showBilling(true)}>HotelHub invoices</Button>}
         {can("/reports") && <Button kind="secondary" icon="reports" onClick={() => go("/reports")}>Reports</Button>}
@@ -42,19 +44,8 @@ export function Dashboard({ data, context, has, go, c, loading,api,version }) {
       </dl>
       <div className="overview-line"><span>{d.reserved} reserved</span><span>{d.blocked} unavailable or awaiting cleaning</span></div>
     </Panel>
-    {finance && <Panel title="Financial summary" action={link("/folios","Guest accounts")}>
-      <dl className={"overview-values finance"+(spending?" with-expenses":"")}>
-        {[["Posted charges",d.revenue,day],["Collected",d.collections,day],...(spending?[["Expenses",d.expenses,day],["Net movement",d.net_movement,"Collected less expenses"]]:[]),["Outstanding",d.outstanding,"All open accounts"]]
-          .map(([label,value,when]) => <div key={label}><dt>{label}</dt><dd>{money(value,c)}</dd><small>{when}</small></div>)}
-      </dl>
-    </Panel>}
-    {spending && <Panel title="Recent expenses" subtitle={"Paid expenses · "+day} action={link("/expenses","View expenses")}>
-      {!finance&&<div className="overview-notice">Total expenses<b>{money(d.expenses,c)}</b></div>}
-      {d.recent_expenses?.length ? d.recent_expenses.map((r,i)=>
-        <div key={i} className="overview-notice expense-recent"><div><strong>{r.reason}</strong>
-          <small>{r.category} · Paid to {r.payee} by {r.paid_by} · {r.method}</small></div><b>{money(r.amount,c)}</b></div>)
-        :<p className="overview-line">No expenses recorded for this business date.</p>}
-    </Panel>}
+    {(finance || spending) && <FinancialSummary key={context.info.hotel_id}
+      {...{finance, spending, today, day, c, link, api, version, d}} />}
     <div className="overview-bottom">
       <Panel title="Needs attention">
         {notices.length ? notices.map(([,message,route,caption]) =>
@@ -67,4 +58,38 @@ export function Dashboard({ data, context, has, go, c, loading,api,version }) {
       </Panel>
     </div>
   </div>;
+}
+
+
+function FinancialSummary({ finance, spending, today, day, c, link, api, version, d }) {
+  const range = usePeriod(today, "All time");
+  const { all, from, to, valid, basis, label } = range;
+  const path = !all && valid ? "dashboard?" + new URLSearchParams({from, to, basis}) : "";
+  const { data, loading, error } = useData(api, path ? [path] : [], version);
+  const summary = all ? d : data[path];
+  const ready = valid && (all || (!loading && !error && summary));
+  const values = ready ? [
+    ...(finance ? [["Collected", summary.collections, "", "collected"], ["Posted charges", summary.revenue]] : []),
+    ...(spending ? [["Expenses", summary.expenses]] : []),
+    ...(finance && spending ? [["Net movement", summary.net_movement, "Collected less expenses"]] : []),
+    ...(finance ? [["Outstanding now", d.outstanding, "All open accounts", "balance"]] : []),
+  ] : [];
+  return <>
+    <Panel title="Financial summary" action={finance && link("/folios", "Guest accounts")}>
+      <PeriodControls range={range} today={today} businessDate={day} financial allowAll />
+      {valid && !all && error && <p className="error" role="alert">{error}</p>}
+      {valid && !all && !error && !ready && <p className="overview-line" role="status">Loading totals...</p>}
+      {ready && <dl className="overview-values finance financial-totals" aria-live="polite">
+        {values.map(([name, amount, note, key]) => <div key={name} data-total={key}>
+          <dt>{name}</dt><dd>{money(amount, c)}</dd>{note && <small>{note}</small>}
+        </div>)}
+      </dl>}
+    </Panel>
+    {spending && ready && <Panel title="Recent expenses" subtitle={label} action={link("/expenses","View expenses")}>
+      {summary.recent_expenses?.length ? summary.recent_expenses.map((r,i) =>
+        <div key={i} className="overview-notice expense-recent"><div><strong>{r.reason}</strong>
+          <small>{shortDate(r.day)} &middot; {r.category} &middot; Paid to {r.payee} by {r.paid_by}</small></div><b>{money(r.amount,c)}</b></div>) :
+        <p className="overview-line">No expenses recorded for this period.</p>}
+    </Panel>}
+  </>;
 }
