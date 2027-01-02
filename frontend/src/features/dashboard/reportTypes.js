@@ -7,6 +7,8 @@ export const reportTypes = [
     "day:Business date,paid_date:Paid on,category:Category,reason:Reason,payee:Paid to,paid_by:Paid by,method:Method,receipt_no:Receipt,recorder:Recorded by,amount:Paid","amount"],
   ["payments","Payment methods","folios.view","Net payments recorded on each business date, including reversals and refunds.",
     "day:Business date,cash:Cash,bank:Bank,mobile:Mobile,other:Other,collected:Total","cash bank mobile other collected"],
+  ["adjustments","Refunds & waivers","folios.view","Refunds and waived charges by business date, including the reason and staff member.",
+    "day:Business date,room:Room,guest:Guest,reference:Reservation,adjustment:Type,reason:Reason,staff:Recorded by,amount:Amount","amount"],
   ["balances","Outstanding balances","folios.view","Accounts still owing at the end of the period. Change includes charges less payments during the period. Credits are excluded.",
     "room:Room,guest:Guest,reference:Reservation,opening:Opening,movement:Change,balance:Amount due","opening movement balance"],
   ["occupancy","Room occupancy","rooms.view","Estimated from recorded stays and current active capacity. Checkout day is excluded. Stays missing a checkout date after checkout are excluded.",

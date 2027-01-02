@@ -35,6 +35,16 @@ var reports = map[string]report{
  sum(CASE WHEN category NOT IN ('CASH','BANK','MOBILE_MANUAL') THEN amount ELSE 0 END) other,
  sum(amount) collected FROM folio_entries WHERE tenant_id=$1 AND hotel_id=$2 AND kind='PAYMENT'
  AND business_date BETWEEN $3::date AND $4::date GROUP BY business_date ORDER BY business_date DESC`},
+	"adjustments": {"folios.view", `SELECT e.business_date AS day,b.reference,g.name guest,r.number room,
+ CASE WHEN e.kind='PAYMENT' THEN 'Refund' ELSE 'Waiver' END adjustment,
+ e.description reason,u.name staff,-e.amount-coalesce(a.amount,0) amount
+ FROM folio_entries e JOIN folios f ON f.id=e.folio_id JOIN reservations b ON b.id=f.reservation_id
+ JOIN rooms r ON r.id=b.room_id JOIN guests g ON g.id=b.guest_id JOIN users u ON u.id=e.created_by
+ LEFT JOIN folio_entries a ON a.folio_id=f.id AND e.kind='PAYMENT' AND a.kind='PAYMENT'
+ AND a.reference=left('REFUND-ADJ-'||replace(e.reversal_of::text,'-',''),28)
+ WHERE e.tenant_id=$1 AND e.hotel_id=$2 AND e.business_date BETWEEN $3::date AND $4::date
+ AND e.reversal_of IS NOT NULL AND (e.reference LIKE 'REV-REFUND-%' OR e.reference LIKE 'REV-WAIVER-%')
+ ORDER BY e.business_date DESC,e.created_at DESC,e.id`},
 	"balances": {"folios.view", `SELECT b.reference,r.number room,g.name guest,
  sum(CASE WHEN e.business_date<$3::date THEN e.delta ELSE 0 END) opening,
  sum(CASE WHEN e.business_date>=$3::date THEN e.delta ELSE 0 END) movement,

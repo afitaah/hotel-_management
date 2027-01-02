@@ -405,6 +405,17 @@ test("room calendar and departure actions", async (t) => {
   });
   const { ReservationTable } = await server.ssrLoadModule("/src/features/reservations/ReservationTable.jsx");
   const { AccountSummary, summarize, openCheckout, PaymentChoice } = await server.ssrLoadModule("/src/features/reservations/Checkout.jsx");
+  const { openPayment } = await server.ssrLoadModule("/src/features/billing/Folios.jsx");
+  await t.test("Guest Account suggests only the unpaid portion including unposted nights", () => {
+    let form;
+    const row = { status: "CHECKED_IN", balance: -500, pending: 1500, checkout_balance: 1000 };
+    openPayment((...args) => { form = args; }, row, "ETB");
+    assert.equal(form[3].amount, 1000);
+    assert.equal(form[3].expected_balance, -500);
+    assert.match(renderToStaticMarkup(form[7](form[3], () => {})), /Due after payment.*0.00/);
+    openPayment((...args) => { form = args; }, { ...row, checkout_balance: 0 }, "ETB");
+    assert.equal(form[3].amount, "");
+  });
   await t.test("checkout distinguishes outstanding, settled and credit balances", () => {
     const charge = { kind: "CHARGE", amount: 3500 };
     const paid = { kind: "PAYMENT", amount: 3500 };
@@ -432,7 +443,7 @@ test("room calendar and departure actions", async (t) => {
     form[7](form[3], () => {}).props.viewAccount();
     assert.equal(selected, "folio-204");
   });
-  await t.test("manual payment is opt-in with an optional reference and no dropdown", () => {
+  await t.test("manual payment requires confirmation with an optional reference and no dropdown", () => {
     const render = data => renderToStaticMarkup(React.createElement(PaymentChoice, {
       data, balance: 3500, currency: "ETB", update() {},
     }));

@@ -5,7 +5,7 @@ import { useData } from "../../shared/useData";
 import { openCheckout } from "./Checkout";
 import { openExtension } from "./Extension";
 import { nightsBetween } from "./Booking";
-import { openPayment } from "../billing/Folios";
+import { checkoutBalance, openPayment } from "../billing/Folios";
 import { paymentType } from "../billing/ManualPayment";
 
 export async function changeStayType(row, ask, action) {
@@ -61,7 +61,8 @@ function Timeline({ row, bill, api, version, currency, timezone }) {
       {e.amount && <b>{e.amount}</b>}
     </li>)}</ol>
     {bill && <div className="stay-totals"><span>Charges {money(bill.charges, currency)}</span>
-      <span>Paid {money(bill.paid, currency)}</span><strong>{Number(bill.balance) < 0 ? "Guest credit" : "Balance"} {money(Math.abs(bill.balance), currency)}</strong></div>}
+      {Number(bill.pending) > 0 && <span>Unposted nights {money(bill.pending, currency)}</span>}
+      <span>Paid {money(bill.paid, currency)}</span><strong>{checkoutBalance(bill) < 0 ? "Guest credit" : "Due at checkout"} {money(Math.abs(checkoutBalance(bill)), currency)}</strong></div>}
   </div>;
 }
 
@@ -138,7 +139,7 @@ export function StayManagement({ list, context, date, c, api, has, version, open
               {!active && <div><dt>Actual checkout</dt><dd>{row.checkout_on || "Unrecorded"}</dd></div>}
               <div><dt>{active ? "Nights since arrival" : "Nights stayed"}</dt><dd>{nights ?? "Unrecorded"}</dd></div>
               <div><dt>Stay type</dt><dd>{row.flexible ? "Flexible" : "Fixed"}</dd></div>
-              {bill && <div><dt>{Number(bill.balance) < 0 ? "Guest credit" : "Balance"}</dt><dd>{money(Math.abs(bill.balance),c)}</dd></div>}
+              {bill && <div><dt>{checkoutBalance(bill) < 0 ? "Guest credit" : "Due at checkout"}</dt><dd>{money(Math.abs(checkoutBalance(bill)),c)}</dd></div>}
             </dl>
             {active && row.flexible && <small className="stay-next">
               {row.departure < today ? "Renewal pending. Check room availability and upcoming bookings if this stays overdue." :

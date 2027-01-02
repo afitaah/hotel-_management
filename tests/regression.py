@@ -893,6 +893,11 @@ def check_settlement(demo, reservation, folio):
     room = find_row(call("hms/rooms", owner, scope), "number", current["room"])
     assert current["arrival"] in room["reserved_dates"]
     call("hms/check-in", owner, scope, {"id": reservation})
+    review = call("hms/checkout-review?id=" + reservation, owner, scope)
+    for choice in ("later", "waive"):
+        call("hms/check-out", demo.desk, scope, dict(id=reservation, folio_id=folio,
+             expected_date=current["arrival"], expected_departure=current["departure"],
+             settlement=choice, expected_balance=review["balance"], reason="Unauthorized"), expected=403)
     future = current["departure"]
     until = (date.fromisoformat(future) + timedelta(days=1)).isoformat()
     assert all(r["id"] != room["id"] for r in call(
@@ -1758,7 +1763,7 @@ def checkout_review(demo):
     start, end = info["business_date"], info["hotel_today"]
     hotel("room-types", dict(name="Standard", rate="1500", capacity=2))
     guest = hotel("guests", dict(phone=test_phone(), name="Paid guest"))["id"]
-    for number, paid in (("102", 1500), ("103", 3000)):
+    for number, paid in (("102", 1500), ("103", 3000), ("104", 3250)):
         hotel("rooms", dict(type_id=hotel("room-types")[0]["id"], number=number))
         room = find_row(hotel("rooms"), "number", number)["id"]
         rid = hotel("reservations", dict(guest_id=guest, room_id=room, arrival=start,
@@ -1767,6 +1772,15 @@ def checkout_review(demo):
         fid = find_row(hotel("reservations"), "id", rid)["folio_id"]
         hotel("payment", dict(id=fid, amount=str(paid), category="CASH", description="Paid",
                               allow_credit=paid>1500, expected_balance=1500, received=True))
+        bill = find_row(hotel("folios"), "id", fid)
+        assert bill["pending"] == 1500 and bill["checkout_balance"] == 3000 - paid
+        refund = dict(id=fid, description="Unused credit", expected_refund=250)
+        if paid == 3250:
+            hotel("refund-credit", dict(refund, expected_refund=1750), 409)
+            hotel("refund-credit", refund)
+            paid = 3000
+        elif paid == 3000:
+            hotel("refund-credit", refund, 400)
         review = hotel("checkout-review?id=" + rid)
         assert float(review["pending"]) == float(review["charges"]) == 1500
         assert float(review["paid"]) == paid
@@ -1783,6 +1797,50 @@ def checkout_review(demo):
         assert bill["closed"] and bill["charges"] == bill["paid"] == 3000
     hotel("night-audit", dict(date=start))
     assert all(b["charges"] == 3000 for b in hotel("folios"))
+
+
+    # Room release and financial settlement have independent lifecycles.
+    for number, mode in enumerate(("later", "waive", "refund", "credit"), 201):
+        hotel("rooms", dict(type_id=hotel("room-types")[0]["id"], number=str(number)))
+        room = find_row(hotel("rooms"), "number", str(number))["id"]
+        current = hotel("context")["info"]["business_date"]
+        rid = hotel("reservations", dict(guest_id=guest, room_id=room, arrival=current, departure=end))["id"]
+        hotel("check-in", dict(id=rid))
+        fid = find_row(hotel("reservations"), "id", rid)["folio_id"]
+        def account():
+            return find_row(hotel("folios"), "id", fid)
+        credit = mode in ("refund", "credit")
+        if credit:
+            hotel("payment", dict(id=fid, amount="2000", category="CASH", description="Advance",
+                                  allow_credit=True, expected_balance=1500, received=True))
+        review = hotel("checkout-review?id=" + rid)
+        assert review["manager"]
+        payload = dict(id=rid, folio_id=fid, expected_date=current, expected_departure=end,
+                       settlement=mode, expected_balance=review["balance"], reason="Approved adjustment",
+                       confirmed_credit=credit)
+        hotel("check-out", dict(payload, expected_balance="999"), 409)
+        if credit:
+            hotel("check-out", dict(payload, confirmed_credit=False), 400)
+        else:
+            payload.update(collect_payment=True, amount="500", received=True, category="CASH")
+            hotel("check-out", dict(payload, reason=""), 400)
+        hotel("check-out", payload)
+        hotel("check-out", payload, 409)
+        assert account()["status"] == "CHECKED_OUT"
+        assert find_row(hotel("rooms"), "id", room)["housekeeping"] == "DIRTY"
+        if mode == "later":
+            assert not account()["closed"] and account()["balance"] == 1000
+            assert any(r["balance"] == 1000 for r in hotel(f"reports?type=balances&from={start}&to={end}"))
+            for left in (500, 0):
+                hotel("payment", dict(id=fid, amount="500", category="BANK", description="Late receipt"))
+                assert account()["balance"] == left
+        if mode == "credit":
+            assert not account()["closed"] and account()["balance"] == -500
+            hotel("refund-credit", dict(id=fid, description="Guest returned", expected_refund=500))
+        assert account()["closed"] and account()["balance"] == 0
+        assert account()["paid"] == (500 if mode == "waive" else 1500)
+    adjustments = hotel(f"reports?type=adjustments&from={start}&to={end}")
+    assert sorted(r["amount"] for r in adjustments) == [250, 500, 500, 1000]
 
 
 def checkout_with_payment(demo, method):

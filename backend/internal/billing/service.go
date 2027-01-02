@@ -39,7 +39,7 @@ func PostCharge(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 		return nil, e
 	}
 	kind := "CHARGE"
-	if op != "payment" && (strings.EqualFold(b.S("category"), "ROOM") || strings.EqualFold(b.S("category"), "TAX")) {
+	if op != "payment" && (strings.EqualFold(b.S("category"), "ROOM") || strings.EqualFold(b.S("category"), "TAX") || strings.EqualFold(b.S("category"), "WAIVER")) {
 		return nil, httpx.Bad("Room nights and tax lines are posted by the system. Choose another category.")
 	}
 	if op == "payment" {
@@ -57,7 +57,7 @@ func PostCharge(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 			b["reference"], _ = json.Marshal(b.S("category") + "-" + hex.EncodeToString(id[:]))
 		}
 	}
-	if b.S("reference") == "" || (strings.HasPrefix(b.S("reference"), "NIGHT-") || strings.HasPrefix(b.S("reference"), "REV-")) || b.S("description") == "" {
+	if b.S("reference") == "" || (strings.HasPrefix(b.S("reference"), "NIGHT-") || strings.HasPrefix(b.S("reference"), "REV-") || strings.HasPrefix(b.S("reference"), "REFUND-ADJ-")) || b.S("description") == "" {
 		return nil, httpx.Bad("Description and unique non-reserved reference required.")
 	}
 	amount := b.N("amount")
@@ -103,7 +103,15 @@ func PostCharge(c context.Context, x pgx.Tx, s access.Scope, op string, b reques
 			return nil, taxErr
 		}
 	}
-	return v, nil
+	if kind == "PAYMENT" {
+		_, e = x.Exec(c, closeSettledAccount, t, h, b.S("id"))
+	}
+	return v, e
+}
+
+func WaiveBalance(c context.Context, x pgx.Tx, s access.Scope, folio, reason, amount string) error {
+	_, err := x.Exec(c, waiveBalance, s.Tenant, s.Hotel, folio, reason, s.User.ID, amount)
+	return err
 }
 
 func PostReverse(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
@@ -116,7 +124,7 @@ func PostReverse(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 	if b.S("description") == "" {
 		return nil, httpx.Bad("Reason is required.")
 	}
-	return database.Exec(c, x, sqlPostReverseInsert, t, h, b.S("id"), b.S("description"), u)
+	return database.Exec(c, x, sqlPostReverseInsert, t, h, b.S("id"), b.S("description"), u, false)
 }
 
 // PostRefundCredit clears a negative folio balance by reversing payments (and
@@ -134,8 +142,8 @@ func PostRefundCredit(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 		return nil, httpx.Bad("Folio and reason are required.")
 	}
 	var open bool
-	var balStr string
-	if e := x.QueryRow(c, sqlFolioOpenBalance, t, h, folioID).Scan(&open, &balStr); e != nil {
+	var balStr, pending string
+	if e := x.QueryRow(c, sqlFolioOpenBalance, t, h, folioID).Scan(&open, &balStr, &pending); e != nil {
 		return nil, httpx.Conflict("Folio was not found or is closed.")
 	}
 	if !open {
@@ -143,11 +151,17 @@ func PostRefundCredit(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 	}
 	var hasCredit bool
 	if e := x.QueryRow(c, `SELECT $1::numeric < 0`, balStr).Scan(&hasCredit); e != nil || !hasCredit {
-		return nil, httpx.Bad("Folio has no credit to refund.")
+		return nil, httpx.Bad("No credit remains after room nights. Refresh the guest account.")
 	}
 	var remaining string
 	if e := x.QueryRow(c, `SELECT (-($1::numeric))::text`, balStr).Scan(&remaining); e != nil {
 		return nil, e
+	}
+	if amount := b.N("expected_refund"); amount != "" {
+		var matches bool
+		if err := x.QueryRow(c, "SELECT $1::numeric=$2::numeric", amount, remaining).Scan(&matches); err != nil || !matches {
+			return nil, httpx.Conflict("The refundable amount changed. Refresh the guest account.")
+		}
 	}
 	rows, e := x.Query(c, sqlUnreversedPayments, t, h, folioID)
 	if e != nil {
@@ -174,7 +188,7 @@ func PostRefundCredit(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 		if !stillDue {
 			break
 		}
-		if _, e := database.Exec(c, x, sqlPostReverseInsert, t, h, p.id, reason, u); e != nil {
+		if _, e := database.Exec(c, x, sqlPostReverseInsert, t, h, p.id, reason, u, true); e != nil {
 			return nil, e
 		}
 		var larger bool
@@ -190,7 +204,7 @@ func PostRefundCredit(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 			if len(ref) > 28 {
 				ref = ref[:28]
 			}
-			if _, e := database.Exec(c, x, sqlPostRefundRepost, t, h, folioID, p.category, "Collection after credit refund", repost, ref, u); e != nil {
+			if _, e := database.Exec(c, x, sqlPostRefundRepost, t, h, folioID, p.category, "Collection after credit refund", repost, ref, u, pending); e != nil {
 				return nil, e
 			}
 			remaining = "0"
@@ -207,5 +221,6 @@ func PostRefundCredit(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 	if left {
 		return nil, httpx.Conflict("Not enough unreversed payments to clear the folio credit.")
 	}
-	return map[string]bool{"ok": true}, nil
+	_, e = x.Exec(c, closeSettledAccount, t, h, folioID)
+	return map[string]bool{"ok": true}, e
 }

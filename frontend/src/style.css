@@ -753,7 +753,7 @@ body {
 .checkout-review .text-btn { justify-self:start; }
 .checkout-summary { display:grid; gap:10px; padding:16px; border:1px solid var(--line); border-radius:12px; background:#f4f8f7; }
 .checkout-summary > div { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; font-variant-numeric:tabular-nums; }
-.checkout-summary > div:nth-child(3) { border-top:1px solid var(--line); padding-top:10px; font-size:16px; }
+.checkout-summary > .checkout-net { border-top:1px solid var(--line); padding-top:10px; font-size:16px; }
 .checkout-summary .btn { justify-self:start; }
 
 .checkout-payment { display:grid; gap:12px; border:1px solid var(--line); border-radius:12px; padding:14px; }
@@ -940,3 +940,11 @@ body {
   .team-tools,.team-person,.team-more { padding:14px; }
   .team-detail .panel-head { flex-wrap:wrap; overflow-wrap:anywhere; }
 }
+
+.checkout-review .paid-ok { color:var(--teal); }
+.settlement-options { margin:0; border:0; padding:0; display:flex; gap:8px; flex-wrap:wrap; min-width:0; }
+.settlement-options legend { margin-bottom:10px; font-weight:700; }
+.settlement-options label { display:flex; gap:6px; align-items:center; cursor:pointer; border:1px solid var(--line); padding:9px 10px; border-radius:9px; }
+.settlement-options input { accent-color:var(--teal); margin:0; }
+.settlement-options label:has(:checked) { border-color:var(--teal); background:color-mix(in srgb,var(--teal) 8%,transparent); font-weight:700; }
+.checkout-payment > small { line-height:1.5; }

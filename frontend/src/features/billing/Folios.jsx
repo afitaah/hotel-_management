@@ -1,4 +1,5 @@
 import "./folios.css";
+import { openCheckout } from "../reservations/Checkout";
 import React, { useState } from "react";
 import {
   Button,
@@ -23,8 +24,10 @@ const activeFolios = (rows) =>
       ),
   );
 
+export const checkoutBalance = row => Number(row.checkout_balance ?? row.balance);
+
 export function openPayment(open, r, c) {
-  const balance = Number(r.balance);
+  const balance = checkoutBalance(r);
   const active = r.status === "CHECKED_IN";
   const due = balance < 0 ? "Guest credit " + money(-balance, c) : "Due " + money(balance, c);
   open("Receive payment",
@@ -32,13 +35,14 @@ export function openPayment(open, r, c) {
     fields(["amount", "Amount received", "number", null, true,
       { min: 0.01, max: active ? 999999999999.99 : balance, step: "0.01" }]),
     { id: r.id, category: "CASH", description: "Manual payment", amount: balance > 0 ? balance : "",
-      ...(active ? { expected_balance: balance } : {}),
+      ...(active ? { expected_balance: Number(r.balance) } : {}),
       reference: "", generated_reference: ref(), _block_submit: true },
     "payment", "Save payment", false,
     (data, update) => {
       const after = Math.round(balance * 100) - Math.round(Number(data.amount || 0) * 100);
       return <>
         {active && <div className="wide payment-preview" role="status">
+          {Number(r.pending) > 0 && <small>Includes {money(r.pending, c)} for room nights awaiting posting. Payments apply to these nights automatically.</small>}
           <strong>{after < 0 ? "Guest credit after payment" : "Due after payment"} · {money(Math.abs(after) / 100, c)}</strong>
           <small>Pay any amount now. Credit covers future charges automatically. The guest stays checked in.</small>
         </div>}
@@ -47,9 +51,10 @@ export function openPayment(open, r, c) {
     });
 }
 
-export function Folios({ list, has, open, c, loading, context, api, version, targetFolio, go }) {
+export function Folios({ list, has, open, c, loading, context, api, version, targetFolio, go, date, dismissForm }) {
   const { searchRows, searchBox } = useSearch();
   const [selectedFolio, setSelectedFolio] = useState(targetFolio || "");
+  const [more, setMore] = useState(null);
   const [focused, setFocused] = useState(!!targetFolio);
   const all = activeFolios(list("folios"));
   const folios = focused ? all.filter(row => row.id === targetFolio) : searchRows(all);
@@ -102,6 +107,8 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
       ${rows}
       </tbody></table>
       <p class="tot">${totals}</p>
+      ${Number(folio.pending) > 0 ? `<p>${escapeText("Unposted room nights " + money(folio.pending, c) +
+        (checkoutBalance(folio) < 0 ? " | Remaining credit " : " | Due at checkout ") + money(Math.abs(checkoutBalance(folio)), c))}</p>` : ""}
       <p class="muted">${escapeText(branding.poweredBy)}</p>
       <button type="button" id="folio-print">Print</button>
       </body></html>`;
@@ -187,7 +194,7 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
       <PageHead
         eyebrow="BILLING"
         title="Guest accounts"
-        description="Receive payments during a stay or add extras to a guest’s bill."
+        description="Record payments, settle past stays or add extras to a guest’s bill."
       />
       {!focused && <div className="metrics three">
         {[
@@ -202,7 +209,7 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
             "check",
           ],
           [
-            "Net folio balance",
+            "Net posted balance",
             all.reduce((a, r) => a + Number(r.balance), 0),
             "shield",
           ],
@@ -218,7 +225,7 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
       ) : <div className="filters">{searchBox}</div>}
       <Panel
         title="Guest bills"
-        subtitle="Take partial or advance payments without checkout. Add extra charges only for services such as meals or laundry."
+        subtitle="Checkout balances include unposted room nights. Collect any remaining debt here after departure."
       >
         <Table compact
           loading={loading}
@@ -233,41 +240,54 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
                   onClick={() => setSelectedFolio(r.id)}
                 >
                   {r.guest} · {r.room}
+                  {!r.closed && r.status === "CHECKED_OUT" && <small className="past-stay">Checked out</small>}
                 </button>
               ),
             ],
             ["Reference", "reference"],
-            ["Charges", (r) => money(r.charges, c)],
+            ["Charges", (r) => <>
+              {money(r.charges, c)}
+              {Number(r.pending) > 0 && <div>+ {money(r.pending, c)} unposted nights</div>}
+            </>],
             ["Paid", (r) => money(r.paid, c)],
-            ["Posted balance", (r) => <b>{Number(r.balance) < 0 ? `Credit ${money(-r.balance, c)}` : Number(r.balance) === 0 ? "Settled" : money(r.balance, c)}</b>],
+            ["Balance", (r) => {
+              const due = checkoutBalance(r);
+              return <b className={"guest-balance " + (due < 0 ? "credit" : due > 0 ? "owing" : "paid")}>{due < 0 ? `Credit ${money(-due, c)}` : due === 0 ? "Settled" : `Due ${money(due, c)}`}</b>;
+            }],
             [
               "Actions",
-              (r) => (
-                <div className="row-actions guest-actions">
-                  <button
-                    className="text-btn"
-                    onClick={() => setSelectedFolio(r.id)}
-                  >
-                    Details
-                  </button>
-                  {!loading && !r.closed &&
-                    (Number(r.balance) > 0 || r.status === "CHECKED_IN") &&
-                    has("payments.collect") && (
-                      <Button onClick={() => entry(r, true)}>
-                        Receive payment
-                      </Button>
-                    )}
+              (r) => {
+                const active = !r.closed && r.status === "CHECKED_IN";
+                const checkout = active && has("stays.check_out");
+                const collect = !loading && !r.closed && (checkoutBalance(r) > 0 || active) && has("payments.collect");
+                const payFirst = collect && checkoutBalance(r) > 0;
+                const pay = <Button onClick={() => entry(r, true)}>Receive payment</Button>;
+                const leave = <Button disabled={loading} onClick={() => {
+                  setMore(null);
+                  openCheckout({ ...r, id: r.reservation_id, folio_id: r.id }, {
+                    date, today: context.info.hotel_today, open, api, currency: c, has,
+                    showFolio: id => { dismissForm?.(); setSelectedFolio(id); },
+                  });
+                }}>Check out</Button>;
+                return <div className="row-actions guest-actions">
+                  {checkout && (payFirst ? pay : leave)}
+                  {checkout && <button className="text-btn guest-more" aria-label={"More actions for " + r.guest}
+                    aria-expanded={more === r.id} onClick={() => setMore(more === r.id ? null : r.id)}>&hellip;</button>}
+                  {(!checkout || more === r.id) && <div className={checkout ? "guest-secondary" : "guest-inline"}>
+                  <button className="text-btn" onClick={() => setSelectedFolio(r.id)}>Details</button>
+                  {checkout && payFirst && leave}
+                  {collect && (!checkout || !payFirst) && pay}
                   {!r.closed &&
-                    Number(r.balance) < 0 &&
+                    checkoutBalance(r) < 0 &&
                     has("payments.refund") && (
                       <Button
                         kind="secondary"
                         onClick={() =>
                           open(
                             "Refund folio credit",
-                            `${r.guest} · Credit ${money(Math.abs(Number(r.balance)), c)}. This reverses payments as needed and re-posts any leftover collection so the balance returns to zero.`,
+                            `${r.guest} · Credit ${money(-checkoutBalance(r), c)}. Return only this amount to the guest. Any payment needed for unposted nights stays on the account.`,
                             fields(["description", "Reason"]),
-                            { id: r.id, description: "Refund folio credit" },
+                            { id: r.id, expected_refund: -checkoutBalance(r), description: "Refund folio credit" },
                             "refund-credit",
                             "Refund credit",
                           )
@@ -283,8 +303,9 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
                         Add extra charge
                       </Button>
                     )}
-                </div>
-              ),
+                  </div>}
+                </div>;
+              },
             ],
           ]}
         />
@@ -304,6 +325,7 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
             </div>
           }
         >
+          {Number(f.pending) > 0 && <p>Room nights worth {money(f.pending, c)} are included in the checkout balance. They will appear below after checkout or Night audit.</p>}
           {detail.error && <p className="error">{detail.error}</p>}
           {!detail.loading && !loading && detail.data[entryKey] && !reconciled &&
             <p className="error">Entries have changed. Refresh before printing.</p>}
@@ -320,7 +342,7 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
                 "Action",
                 (r) =>
                   has("folios.reverse") &&
-                  !f.closed &&
+                  !f.closed && f.status !== "CHECKED_OUT" &&
                   !r.reversal_of &&
                   !r.reversed &&
                   r.category !== "ROOM" ? (

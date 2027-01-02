@@ -1,6 +1,9 @@
 package reservations
 
-import "hms.local/backend/internal/database"
+import (
+	"hms.local/backend/internal/billing"
+	"hms.local/backend/internal/database"
+)
 
 // SQL statements for this domain. Parameters are bound through pgx.
 const sqlGetReservationsSelect = `SELECT b.id,b.reference,b.arrival,b.departure,b.occupants,b.daily_review,b.flexible,
@@ -75,25 +78,10 @@ const sqlPostCheckOutSelect = `SELECT
  totals.charges=totals.paid,
  b.room_id::text,b.departure::text,d.checkout_day::text,f.id::text,
  pending.dates,pending.amount::text,totals.charges::text,totals.paid::text,
- pending.closed_day
+ pending.closed_day,(totals.charges+pending.amount-totals.paid)::text,totals.room_charges::text
  FROM reservations b JOIN hotels h ON h.id=b.hotel_id JOIN tenants t ON t.id=b.tenant_id
  JOIN folios f ON f.reservation_id=b.id
- CROSS JOIN LATERAL (SELECT CASE WHEN b.arrival>h.business_date OR b.flexible
- OR EXISTS(SELECT FROM stay_extensions se WHERE se.reservation_id=b.id AND se.automatic) THEN
- (now() AT TIME ZONE t.timezone)::date ELSE h.business_date END AS checkout_day) d
- CROSS JOIN LATERAL (
- SELECT coalesce(sum(amount) FILTER (WHERE kind='CHARGE'),0) charges,
-        coalesce(sum(amount) FILTER (WHERE kind='PAYMENT'),0) paid
- FROM folio_entries WHERE folio_id=f.id
- ) totals
- CROSS JOIN LATERAL (
- SELECT array_agg(n.stay_date::text ORDER BY n.stay_date) dates,
-        coalesce(sum(n.rate),0) amount,coalesce(bool_or(n.stay_date<h.business_date),false) closed_day
- FROM reservation_night_rates n WHERE n.reservation_id=b.id AND n.rate>0
- AND n.stay_date>=b.arrival AND n.stay_date<least(d.checkout_day,b.departure)
- AND NOT EXISTS (SELECT FROM folio_entries e WHERE e.folio_id=f.id AND e.kind='CHARGE'
- AND e.reference='NIGHT-'||b.id::text||'-'||n.stay_date::text)
- ) pending
+ ` + billing.CheckoutTotalsSQL + `
  WHERE b.tenant_id=$1 AND b.hotel_id=$2 AND b.id=$3 AND b.status='CHECKED_IN' AND NOT f.closed`
 
 const sqlPostCheckOutUpdate = `UPDATE reservations SET status='CHECKED_OUT',checkout_on=$4::date,checked_out_by=$5 WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3`

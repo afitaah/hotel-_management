@@ -31,3 +31,13 @@
   background: color-mix(in srgb, #099578 10%, transparent);
 }
 .payment-preview small { line-height: 1.5; }
+
+.guest-balance { display:inline-block; border-radius:8px; padding:5px 8px; font-size:12px; white-space:nowrap; }
+.guest-balance.owing { color:#8b4509; background:#fff0d8; }
+.guest-balance.credit { color:#184e96; background:#e6efff; }
+.guest-balance.paid { color:#126451; background:#dcf5eb; }
+.past-stay { display:block; font-weight:500; margin-top:3px; }
+.guest-more { font-size:20px; width:36px; min-height:36px; border:1px solid var(--line); border-radius:9px; }
+.guest-secondary,.guest-inline { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.guest-secondary { flex-basis:100%; padding-top:8px; border-top:1px solid var(--line); }
+.guest-secondary .btn { font-size:12px; }
