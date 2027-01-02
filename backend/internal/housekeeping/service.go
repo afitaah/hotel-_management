@@ -2,6 +2,7 @@ package housekeeping
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -33,7 +34,7 @@ func GetHousekeeping(c context.Context, x pgx.Tx, s access.Scope, op string, b r
 	if access.Has(s, "housekeeping.assigned") {
 		worker = s.User.ID
 	}
-	return database.List(c, x, sqlGetHousekeepingSelect, t, h, worker)
+	return database.List(c, x, sqlGetHousekeepingSelect, t, h, worker, s.User.ID)
 }
 
 func GetStaff(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
@@ -57,8 +58,12 @@ func PostHousekeeping(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 	if status != "PENDING" && status != "IN_PROGRESS" && status != "DONE" {
 		return nil, httpx.Bad("Unknown housekeeping status.")
 	}
-	if access.Has(s, "housekeeping.assigned") {
-		if status == "PENDING" || assignee != "" || b.S("assignee_id") != "" {
+	// Supervisors may work their own tasks. Keep reassignment separate from
+	// progress and check the stored owner under the hotel lock on every action.
+	assignOnly := access.Has(s, "housekeeping.assign")
+	id := b.S("assignee_id")
+	if access.Has(s, "housekeeping.assigned") || (assignOnly && id == "") {
+		if status == "PENDING" || assignee != "" || id != "" {
 			return nil, httpx.Denied()
 		}
 		var mine bool
@@ -68,7 +73,7 @@ func PostHousekeeping(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 		if !mine {
 			return nil, httpx.Denied()
 		}
-	} else if id := b.S("assignee_id"); id != "" {
+	} else if id != "" {
 		ok, err := access.MemberCanEnterHotel(c, x, t, id, h)
 		if err != nil {
 			return nil, err
@@ -77,10 +82,10 @@ func PostHousekeeping(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 			return nil, httpx.Bad("Choose an active employee at this hotel.")
 		}
 		assignee = "staff:" + id
-	} else if access.Has(s, "housekeeping.assign") || strings.HasPrefix(assignee, "staff:") {
+	} else if strings.HasPrefix(assignee, "staff:") {
 		return nil, httpx.Denied()
 	}
-	if access.Has(s, "housekeeping.assign") {
+	if assignOnly && id != "" {
 		var same bool
 		if err := x.QueryRow(c, `SELECT EXISTS(SELECT FROM housekeeping_tasks WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3 AND status=$4)`, t, h, b.S("id"), status).Scan(&same); err != nil {
 			return nil, err
@@ -91,6 +96,9 @@ func PostHousekeeping(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 	}
 	var room string
 	e := x.QueryRow(c, sqlPostHousekeepingUpdate, t, h, b.S("id"), status, assignee).Scan(&room)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return nil, httpx.Conflict("This task has changed. Refresh Housekeeping to check its status.")
+	}
 	if e != nil {
 		return nil, e
 	}

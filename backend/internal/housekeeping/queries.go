@@ -6,6 +6,7 @@ const sqlPostRoomReadyUpdate = `UPDATE rooms SET housekeeping='CLEAN' WHERE tena
 const sqlPostRoomReadyUpdate2 = `UPDATE housekeeping_tasks SET status='DONE' WHERE tenant_id=$1 AND hotel_id=$2 AND room_id=$3 AND status<>'DONE'`
 
 const sqlGetHousekeepingSelect = `SELECT k.id,r.number room,r.floor,k.status,
+ coalesce(k.assignee='staff:'||$4::text,false) assigned_to_me,
  coalesce(nullif(m.display_name,''),u.name,k.assignee) assignee,u.id assignee_id,k.created_at
  FROM housekeeping_tasks k JOIN rooms r ON r.id=k.room_id
  LEFT JOIN memberships m ON m.tenant_id=k.tenant_id AND k.assignee='staff:'||m.user_id::text

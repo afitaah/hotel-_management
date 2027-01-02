@@ -36,6 +36,23 @@ test("room calendar and departure actions", async (t) => {
     optimizeDeps: { noDiscovery: true },
   });
   t.after(() => server.close());
+  const { Housekeeping } = await server.ssrLoadModule("/src/features/housekeeping/Housekeeping.jsx");
+  await t.test("housekeeping supervisors can clean their own assigned rooms", () => {
+    const render = (status, mine, permission = "housekeeping.assign") =>
+      renderToStaticMarkup(React.createElement(Housekeeping, {
+        has: code => code === permission,
+        list: key => key === "staff" ? [{ id:"user", name:"Alex" }] :
+          [{ id:"task", room:"201", floor:2, assignee:"Alex", assigned_to_me:mine, status }],
+      }));
+    assert.match(render("PENDING", true), /Alex \(you\).*Assign.*Start cleaning/);
+    assert.match(render("IN_PROGRESS", true), /Mark clean/);
+    assert.doesNotMatch(render("DONE", true), /Mark clean|Start cleaning|>Assign</);
+    assert.doesNotMatch(render("PENDING", false), /Start cleaning/);
+    assert.doesNotMatch(render("IN_PROGRESS", false), /Mark clean/);
+    assert.match(render("IN_PROGRESS", false, "housekeeping.manage"), /Mark clean/);
+    assert.match(render("PENDING", true, "housekeeping.assigned"), /Start cleaning/);
+    assert.doesNotMatch(render("PENDING", true, "housekeeping.view"), /Start cleaning/);
+  });
   const { invoiceQuote,calculationText } = await server.ssrLoadModule("/src/features/platform/InvoiceBook.jsx");
   const {termsPrice,renewalDue}=await server.ssrLoadModule("/src/features/platform/Subscriptions.jsx");
   const {accessRows}=await server.ssrLoadModule("/src/features/platform/BillingAccess.jsx");

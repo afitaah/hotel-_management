@@ -169,7 +169,7 @@ class Demo:
             raise AssertionError(f"sql failed: {result.stderr or result.stdout}")
 
 
-def check_cleaner_scope(demo,owner,scope):
+def check_cleaner_scope(demo,owner,scope,manager,manager_id):
     call=demo.call
     role=find_row(call("hms/settings",owner,scope)["staff_directory"]["roles"],"code","HOUSEKEEPING")
     email=f"cleaning-{demo.tag}@demo.local"
@@ -178,6 +178,7 @@ def check_cleaner_scope(demo,owner,scope):
     changed=uuid4().hex
     call("account/password",demo.login(email,demo.fixture_password),payload=dict(current_password=demo.fixture_password,password=changed))
     cleaner=demo.login(email,changed)
+    demo.sql(f"UPDATE rooms SET housekeeping='DIRTY' WHERE hotel_id='{scope[1]}'")
     demo.sql(f"INSERT INTO housekeeping_tasks(tenant_id,hotel_id,room_id) SELECT tenant_id,hotel_id,id FROM rooms WHERE hotel_id='{scope[1]}'")
     a,b=call("hms/housekeeping",owner,scope)
     assert not call("hms/housekeeping",cleaner,scope)
@@ -189,6 +190,29 @@ def check_cleaner_scope(demo,owner,scope):
     for state in ["IN_PROGRESS","DONE"]:
         call("hms/housekeeping",cleaner,scope,dict(id=a["id"],status=state))
     call("hms/settings",cleaner,scope,expected=403)
+
+    def task():
+        return find_row(call("hms/housekeeping",manager,scope),"id",b["id"])
+    def update(status, expected=200, **fields):
+        call("hms/housekeeping",manager,scope,dict(id=b["id"],status=status,**fields),expected=expected)
+    assert call("hms/context",manager,scope)["permissions"]["housekeeping.assign"]
+    assert not task()["assigned_to_me"]
+    update("IN_PROGRESS",403)
+    update("IN_PROGRESS",403,assignee_id=manager_id)
+    update("PENDING",assignee_id=manager_id)
+    assert task()["assigned_to_me"]
+    update("DONE",409)
+    update("IN_PROGRESS")
+    assert task()["status"] == "IN_PROGRESS"
+    assert find_row(call("hms/rooms",owner,scope),"number",b["room"])["housekeeping"] == "DIRTY"
+    update("IN_PROGRESS",assignee_id=uid)
+    assert not task()["assigned_to_me"]
+    update("DONE",403)
+    update("IN_PROGRESS",assignee_id=manager_id)
+    update("DONE")
+    assert task()["status"] == "DONE" and task()["assignee_id"] == manager_id
+    assert find_row(call("hms/rooms",owner,scope),"number",b["room"])["housekeeping"] == "CLEAN"
+    update("DONE",409)
 
 
 def check_staff_directory(demo, owner, scope):
@@ -258,6 +282,7 @@ def check_staff_directory(demo, owner, scope):
     assert directory(owner)["level"]=="owner"
     assert call("hms/settings",owner,(scope[0],second))["staff_directory"]["level"]=="owner"
     call("hms/staff-member",demo.desk,demo.jigjiga,payload,expected=403)
+    return manager, manager_id
 
 
 def check_monitoring_owner(demo):
@@ -289,8 +314,8 @@ def check_monitoring_owner(demo):
     call("hms/rooms",token,setup_scope,dict(numbers="101, 102",type_id=rt))
     call("hms/rooms",token,setup_scope,dict(numbers="103,102",type_id=rt),expected=409)
     assert {r["number"] for r in call("hms/rooms",token,setup_scope)} == {"101","102"}
-    check_staff_directory(demo,token,setup_scope)
-    check_cleaner_scope(demo,token,setup_scope)
+    manager, manager_id = check_staff_directory(demo,token,setup_scope)
+    check_cleaner_scope(demo,token,setup_scope,manager,manager_id)
     call("hms/rooms", expected=401)
     call("hms/settings", demo.desk, demo.jigjiga, expected=403)
     call("hms/rooms", demo.desk, demo.hotels["ADD"], expected=403)

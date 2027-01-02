@@ -13,7 +13,8 @@ import { pretty } from "../../shared/format";
 export function Housekeeping({ list, has, action, open, loading }) {
   const staff = list("staff");
   const personal=has("housekeeping.assigned");
-  const assign=has("housekeeping.manage")||has("housekeeping.assign");
+  const manage = has("housekeeping.manage");
+  const assign = manage || has("housekeeping.assign");
   return (
     <>
       <PageHead
@@ -42,7 +43,7 @@ export function Housekeeping({ list, has, action, open, loading }) {
           columns={[
             ["Room", (r) => <b>{r.room}</b>],
             ["Floor", "floor"],
-            ["Assignee", (r) => r.assignee || "Unassigned"],
+            ["Assignee", (r) => r.assigned_to_me ? (r.assignee + " (you)") : r.assignee || "Unassigned"],
             ["Status", (r) => <Pill value={r.status} />],
             [
               "Action",
@@ -81,8 +82,8 @@ export function Housekeeping({ list, has, action, open, loading }) {
                     >
                       Assign
                     </Button>}
-                    {(personal||has("housekeeping.manage"))&&<Button
-                      kind="secondary"
+                    {(personal || manage || r.assigned_to_me) && <Button
+                      disabled={loading}
                       onClick={() =>
                         action("housekeeping", {
                           id: r.id,
