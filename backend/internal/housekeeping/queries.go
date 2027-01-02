@@ -13,11 +13,20 @@ const sqlGetHousekeepingSelect = `SELECT k.id,r.number room,r.floor,k.status,
  LEFT JOIN users u ON u.id=m.user_id
  WHERE k.tenant_id=$1 AND k.hotel_id=$2 AND ($3='' OR k.assignee='staff:'||$3) ORDER BY k.status='DONE',k.created_at DESC LIMIT 500`
 
-const sqlPostHousekeepingUpdate = `UPDATE housekeeping_tasks SET status=$4,assignee=CASE WHEN $5='' THEN assignee ELSE $5 END WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3 AND ((status='PENDING' AND $4='IN_PROGRESS') OR (status='IN_PROGRESS' AND $4='DONE') OR (status='PENDING' AND $4='PENDING') OR (status='IN_PROGRESS' AND $4='IN_PROGRESS')) RETURNING room_id::text`
+// A stale screen must not overwrite another employee's assignment. Older
+// callers omit the snapshot but still have to follow the task lifecycle.
+const sqlPostHousekeepingUpdate = `UPDATE housekeeping_tasks
+ SET status=$4,assignee=CASE WHEN $5='' THEN assignee ELSE $5 END
+ WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3
+ AND ($6='' OR (status=$6 AND coalesce(assignee,'')=$7))
+ AND ((status='PENDING' AND $4='IN_PROGRESS')
+   OR (status='IN_PROGRESS' AND $4='DONE')
+   OR (status IN ('PENDING','IN_PROGRESS') AND status=$4 AND $5<>''))
+ RETURNING room_id::text`
 
 const sqlPostHousekeepingUpdate2 = `UPDATE rooms SET housekeeping='CLEAN' WHERE tenant_id=$1 AND hotel_id=$2 AND id=$3`
 
-const sqlGetStaffSelect = `SELECT u.id,coalesce(nullif(m.display_name,''),u.name) AS name
+const sqlGetStaffSelect = `SELECT u.id,u.id=$3 AS is_me,coalesce(nullif(m.display_name,''),u.name) AS name
  FROM memberships m JOIN users u ON u.id=m.user_id
  WHERE m.tenant_id=$1 AND m.active AND u.active
  AND EXISTS (SELECT 1 FROM assignments a WHERE a.tenant_id=m.tenant_id AND a.user_id=m.user_id

@@ -199,17 +199,22 @@ def check_cleaner_scope(demo,owner,scope,manager,manager_id):
     assert not task()["assigned_to_me"]
     update("IN_PROGRESS",403)
     update("IN_PROGRESS",403,assignee_id=manager_id)
-    update("PENDING",assignee_id=manager_id)
+    me = [r for r in call("hms/staff", manager, scope) if r["is_me"]]
+    assert len(me) == 1 and me[0]["id"] == manager_id
+    update("PENDING",assignee_id=manager_id,expected_status="PENDING")
+    update("PENDING",409,assignee_id=uid,expected_status="PENDING")
     assert task()["assigned_to_me"]
     update("DONE",409)
-    update("IN_PROGRESS")
+    update("IN_PROGRESS",expected_status="PENDING",expected_assignee_id=manager_id)
+    update("IN_PROGRESS",409,expected_status="PENDING",expected_assignee_id=manager_id)
     assert task()["status"] == "IN_PROGRESS"
     assert find_row(call("hms/rooms",owner,scope),"number",b["room"])["housekeeping"] == "DIRTY"
     update("IN_PROGRESS",assignee_id=uid)
     assert not task()["assigned_to_me"]
     update("DONE",403)
     update("IN_PROGRESS",assignee_id=manager_id)
-    update("DONE")
+    update("DONE",409,expected_status="IN_PROGRESS",expected_assignee_id=uid)
+    update("DONE",expected_status="IN_PROGRESS",expected_assignee_id=manager_id)
     assert task()["status"] == "DONE" and task()["assignee_id"] == manager_id
     assert find_row(call("hms/rooms",owner,scope),"number",b["room"])["housekeeping"] == "CLEAN"
     update("DONE",409)

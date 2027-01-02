@@ -12,9 +12,26 @@ import { pretty } from "../../shared/format";
 
 export function Housekeeping({ list, has, action, open, loading }) {
   const staff = list("staff");
-  const personal=has("housekeeping.assigned");
+  const me = staff.find(s => s.is_me);
+  const personal = has("housekeeping.assigned");
   const manage = has("housekeeping.manage");
   const assign = manage || has("housekeeping.assign");
+  const [saving, setSaving] = React.useState(null);
+  const snapshot = task => ({
+    id: task.id,
+    expected_status: task.status,
+    expected_assignee_id: task.assignee_id || "",
+    expected_assignee: task.assignee_id ? "" : task.assignee || "",
+  });
+  async function update(task, changes) {
+    if (loading || saving) return;
+    setSaving(task.id);
+    try {
+      await action("housekeeping", { ...snapshot(task), ...changes });
+    } finally {
+      setSaving(null);
+    }
+  }
   return (
     <>
       <PageHead
@@ -50,7 +67,12 @@ export function Housekeeping({ list, has, action, open, loading }) {
               (r) =>
                 (assign||personal) && r.status !== "DONE" ? (
                   <div className="row-actions">
-                    {assign&&staff.length>0&&<Button
+                    {assign && me && !r.assignee && !r.assignee_id && <Button
+                      disabled={loading || !!saving}
+                      onClick={() => update(r, { status: r.status, assignee_id: me.id })}
+                    >Assign to me</Button>}
+                    {assign && staff.length > 0 && <Button
+                      disabled={loading || !!saving}
                       kind="secondary"
                       onClick={() =>
                         open(
@@ -64,14 +86,14 @@ export function Housekeeping({ list, has, action, open, loading }) {
                               staff.length
                                 ? staff.map((s) => ({
                                     value: s.id,
-                                    label: s.name,
+                                    label: s.is_me ? s.name + " (you)" : s.name,
                                   }))
                                 : undefined,
                               true,
                             ],
                           ),
                           {
-                            id: r.id,
+                            ...snapshot(r),
                             status: r.status,
                             assignee_id: r.assignee_id || "",
                           },
@@ -83,10 +105,9 @@ export function Housekeeping({ list, has, action, open, loading }) {
                       Assign
                     </Button>}
                     {(personal || manage || r.assigned_to_me) && <Button
-                      disabled={loading}
+                      disabled={loading || !!saving}
                       onClick={() =>
-                        action("housekeeping", {
-                          id: r.id,
+                        update(r, {
                           status:
                             r.status === "PENDING" ? "IN_PROGRESS" : "DONE",
                         })

@@ -41,7 +41,7 @@ func GetStaff(c context.Context, x pgx.Tx, s access.Scope, op string, b request.
 	if access.Has(s, "housekeeping.assigned") {
 		return []any{}, nil
 	}
-	return database.List(c, x, sqlGetStaffSelect, s.Tenant, s.Hotel)
+	return database.List(c, x, sqlGetStaffSelect, s.Tenant, s.Hotel, s.User.ID)
 }
 
 func PostHousekeeping(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
@@ -95,7 +95,12 @@ func PostHousekeeping(c context.Context, x pgx.Tx, s access.Scope, op string, b 
 		}
 	}
 	var room string
-	e := x.QueryRow(c, sqlPostHousekeepingUpdate, t, h, b.S("id"), status, assignee).Scan(&room)
+	expected := b.S("expected_assignee")
+	if oldID := b.S("expected_assignee_id"); oldID != "" {
+		expected = "staff:" + oldID
+	}
+	e := x.QueryRow(c, sqlPostHousekeepingUpdate, t, h, b.S("id"), status, assignee,
+		b.S("expected_status"), expected).Scan(&room)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, httpx.Conflict("This task has changed. Refresh Housekeeping to check its status.")
 	}

@@ -41,9 +41,11 @@ test("room calendar and departure actions", async (t) => {
     const render = (status, mine, permission = "housekeeping.assign") =>
       renderToStaticMarkup(React.createElement(Housekeeping, {
         has: code => code === permission,
-        list: key => key === "staff" ? [{ id:"user", name:"Alex" }] :
-          [{ id:"task", room:"201", floor:2, assignee:"Alex", assigned_to_me:mine, status }],
+        list: key => key === "staff" ? [{ id:"user", name:"Alex", is_me:true }] :
+          [{ id:"task", room:"201", floor:2, assignee:mine === null ? "" : "Alex", assigned_to_me:mine, status }],
       }));
+    assert.match(render("PENDING", null), /Assign to me/);
+    assert.doesNotMatch(render("PENDING", false), /Assign to me/);
     assert.match(render("PENDING", true), /Alex \(you\).*Assign.*Start cleaning/);
     assert.match(render("IN_PROGRESS", true), /Mark clean/);
     assert.doesNotMatch(render("DONE", true), /Mark clean|Start cleaning|>Assign</);
