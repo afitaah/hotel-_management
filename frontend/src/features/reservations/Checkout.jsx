@@ -3,7 +3,7 @@ import { Button, Field } from "../../shared/ui";
 import { ManualPayment } from "../billing/ManualPayment";
 import { money, ref } from "../../shared/format";
 
-export function summarize(entries) {
+export function summarize(entries, pending = 0) {
   let charges = 0, paid = 0;
   for (const entry of entries) {
     const cents = Math.round(Number(entry.amount) * 100);
@@ -12,7 +12,9 @@ export function summarize(entries) {
     if (entry.kind === "CHARGE") charges += cents;
     else paid += cents;
   }
-  return { charges: charges / 100, paid: paid / 100, balance: (charges - paid) / 100 };
+  const nights = Math.round(Number(pending) * 100);
+  if (!Number.isSafeInteger(nights) || nights < 0) throw new Error("Unable to verify room charges.");
+  return { charges: charges / 100, pending: nights / 100, paid: paid / 100, balance: (charges + nights - paid) / 100 };
 }
 
 export function AccountSummary({ totals, currency, viewAccount, canCollect }) {
@@ -20,6 +22,7 @@ export function AccountSummary({ totals, currency, viewAccount, canCollect }) {
   const credit = balance < 0;
   return <div className="checkout-summary">
     <div><span>Posted charges</span><b>{money(charges, currency)}</b></div>
+    {totals.pending > 0 && <div><span>Room nights to post at checkout</span><b>{money(totals.pending, currency)}</b></div>}
     <div><span>Payments</span><b>{money(paid, currency)}</b></div>
     <div><strong>{credit ? "Guest credit" : "Amount due"}</strong>
       <strong>{money(Math.abs(balance), currency)}</strong></div>
@@ -60,16 +63,20 @@ function CheckoutReview({ row, date, today, api, currency, viewAccount, canView,
     update("_block_submit", true);
     update("collect_payment", false);
     update("received", false);
-    api("folio-entries?folio_id=" + encodeURIComponent(row.folio_id))
-      .then(entries => {
+    api("checkout-review?id=" + encodeURIComponent(row.id))
+      .then(review => {
         if (!active) return;
-        const result = summarize(entries);
+        const result = summarize([
+          { kind: "CHARGE", amount: review.charges },
+          { kind: "PAYMENT", amount: review.paid },
+        ], review.pending);
+        update("expected_pending", review.pending);
         setTotals(result);
         update("_block_submit", result.balance !== 0);
       })
       .catch(e => { if (active) setError(e.message); });
     return () => { active = false; };
-  }, [api, row.folio_id, canView, reload]);
+  }, [api, row.id, canView, reload]);
   return <div className="wide checkout-review">
     <p>Checkout date <b>{date}</b> · Scheduled departure <b>{row.departure}</b></p>
     {today && date !== today && <p className="checkout-warning" role="alert">

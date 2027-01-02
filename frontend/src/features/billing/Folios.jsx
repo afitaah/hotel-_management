@@ -239,7 +239,7 @@ export function Folios({ list, has, open, c, loading, context, api, version, tar
             ["Reference", "reference"],
             ["Charges", (r) => money(r.charges, c)],
             ["Paid", (r) => money(r.paid, c)],
-            ["Balance", (r) => <b>{Number(r.balance) < 0 ? `Credit ${money(-r.balance, c)}` : Number(r.balance) === 0 ? "Settled" : money(r.balance, c)}</b>],
+            ["Posted balance", (r) => <b>{Number(r.balance) < 0 ? `Credit ${money(-r.balance, c)}` : Number(r.balance) === 0 ? "Settled" : money(r.balance, c)}</b>],
             [
               "Actions",
               (r) => (

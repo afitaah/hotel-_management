@@ -50,7 +50,7 @@ var managementDelegationAllowlist = map[string]bool{
 var managementOpsAllowlist = map[string]bool{
 	"GET:context": true, "GET:dashboard": true, "GET:reports": true,
 	"GET:rooms": true, "GET:room-types": true, "GET:rates": true, "GET:available-rooms": true,
-	"GET:guests": true, "GET:reservations": true, "GET:stay-history": true, "GET:room-calendar": true, "GET:folios": true, "GET:folio-entries": true,
+	"GET:guests": true, "GET:reservations": true, "GET:stay-history": true, "GET:room-calendar": true, "GET:folios": true, "GET:folio-entries": true, "GET:checkout-review": true,
 	"GET:housekeeping": true, "GET:staff": true, "GET:night-audit": true,
 	"POST:guests": true, "POST:reservations": true, "POST:cancel": true, "POST:no-show": true,
 	"POST:check-in": true, "POST:check-out": true, "POST:charge": true, "POST:payment": true,

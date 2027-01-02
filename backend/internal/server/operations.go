@@ -88,6 +88,7 @@ var endpoints = map[string]endpoint{
 	"GET:extension-quote":         {permission: "stays.extend", run: reservations.Extension},
 	"POST:extend-stay":            {permission: "stays.extend", run: reservations.Extension},
 	"POST:check-in":               {permission: "stays.check_in", run: reservations.PostCheckIn},
+	"GET:checkout-review":         {permission: "folios.view", run: reservations.GetCheckoutReview},
 	"POST:check-out":              {permission: "stays.check_out", run: reservations.PostCheckOut},
 	"GET:folios":                  {permission: "folios.view", run: billing.GetFolios},
 	"GET:folio-entries":           {permission: "folios.view", run: billing.GetFolioEntries},

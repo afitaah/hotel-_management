@@ -146,26 +146,49 @@ func PostCheckIn(c context.Context, x pgx.Tx, s access.Scope, op string, b reque
 	return billing.PostStayNight(c, x, t, h, u, id, arrival)
 }
 
+type checkoutReview struct {
+	settled                     bool
+	room, departure, day, folio string
+	dates                       []string
+	Pending                     string `json:"pending"`
+	Charges                     string `json:"charges"`
+	Paid                        string `json:"paid"`
+}
+
+func readCheckout(c context.Context, x pgx.Tx, s access.Scope, id string) (checkoutReview, error) {
+	var v checkoutReview
+	var closed bool
+	err := x.QueryRow(c, sqlPostCheckOutSelect, s.Tenant, s.Hotel, id).Scan(&v.settled, &v.room, &v.departure, &v.day, &v.folio, &v.dates, &v.Pending, &v.Charges, &v.Paid, &closed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return v, httpx.Conflict("This stay is no longer open. Refresh reservations.")
+	}
+	if err != nil {
+		return v, err
+	}
+	if v.day > v.departure {
+		return v, httpx.Conflict("The scheduled departure has passed. Review the stay dates before checkout.")
+	}
+	if closed {
+		return v, httpx.Conflict("A room charge is missing on a closed business day. Ask a manager to review " + v.dates[0] + ".")
+	}
+	return v, nil
+}
+
+func GetCheckoutReview(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
+	return readCheckout(c, x, s, b.S("id"))
+}
+
 func PostCheckOut(c context.Context, x pgx.Tx, s access.Scope, op string, b request.Input) (any, error) {
 	t := s.Tenant
 	h := s.Hotel
 	if e := database.LockHotel(c, x, t, h); e != nil {
 		return nil, e
 	}
-	var settled, missingNights bool
-	var room, departure, day, folio string
-	readStay := func() error {
-		return x.QueryRow(c, sqlPostCheckOutSelect, t, h, b.S("id")).Scan(&settled, &room, &departure, &day, &folio, &missingNights)
-	}
-	if err := readStay(); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, httpx.Conflict("This stay is no longer open. Refresh reservations.")
-		}
+	review, err := readCheckout(c, x, s, b.S("id"))
+	if err != nil {
 		return nil, err
 	}
-	if missingNights {
-		return nil, httpx.Conflict("Review the departure and post outstanding nights in Night audit before checkout.")
-	}
+	room, departure, day, folio := review.room, review.departure, review.day, review.folio
 	pay := b.B("collect_payment")
 	if (pay || b.S("expected_date") != "") && b.S("expected_date") != day ||
 		(pay || b.S("expected_departure") != "") && b.S("expected_departure") != departure {
@@ -175,11 +198,33 @@ func PostCheckOut(c context.Context, x pgx.Tx, s access.Scope, op string, b requ
 		return nil, httpx.Conflict("Review the scheduled departure before early checkout. Refresh reservations.")
 	}
 	after := map[string]any{"reservation_id": b.S("id"), "scheduled_departure": departure, "checkout_date": day, "early": day < departure}
+	if b.S("expected_pending") != "" && b.S("expected_pending") != review.Pending {
+		return nil, httpx.Conflict("Room charges changed. Refresh the checkout balance.")
+	}
+	if len(review.dates) > 0 {
+		if !access.Has(s, "folios.view") || b.S("expected_pending") != review.Pending || b.S("expected_date") != day || b.S("expected_departure") != departure || b.S("folio_id") != folio {
+			return nil, httpx.Conflict("Reopen checkout to review unposted room nights before confirming.")
+		}
+		after["room_nights"] = review.dates
+		after["room_charges"] = review.Pending
+		for _, date := range review.dates {
+			if _, err := billing.PostStayNight(c, x, t, h, s.User.ID, b.S("id"), date); err != nil {
+				return nil, err
+			}
+		}
+		review, err = readCheckout(c, x, s, b.S("id"))
+		if err != nil {
+			return nil, err
+		}
+		if len(review.dates) > 0 {
+			return nil, httpx.Conflict("Unable to post all room nights. Review the guest account.")
+		}
+	}
 	if pay {
 		if !access.Has(s, "payments.collect") || !access.Has(s, "folios.view") {
 			return nil, httpx.Denied()
 		}
-		if settled || !b.B("received") || b.S("folio_id") != folio {
+		if review.settled || !b.B("received") || b.S("folio_id") != folio {
 			return nil, httpx.Conflict("Verify this account and confirm receipt of the full payment.")
 		}
 		// The folio belongs to the locked stay. Reuse normal payment checks and
@@ -189,12 +234,13 @@ func PostCheckOut(c context.Context, x pgx.Tx, s access.Scope, op string, b requ
 		if _, err := billing.PostCharge(c, x, s, "payment", payment); err != nil {
 			return nil, err
 		}
-		if err := readStay(); err != nil {
+		review, err = readCheckout(c, x, s, b.S("id"))
+		if err != nil {
 			return nil, err
 		}
 		after["payment"] = map[string]any{"amount": b.N("amount"), "category": b.S("category"), "reference": payment.S("reference"), "folio_id": folio}
 	}
-	if !settled {
+	if !review.settled {
 		return nil, httpx.Conflict("The account is not settled. Refresh the balance. No checkout payment was saved.")
 	}
 	var e error

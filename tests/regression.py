@@ -1750,6 +1750,40 @@ def checkout_review(demo):
     for method in ("CASH", "BANK", "MOBILE_MANUAL"):
         checkout_with_payment(demo, method)
 
+    # Two nights stayed, but only the arrival night has been posted.
+    scope = historical_property(demo, days=2)
+    def hotel(op, body=None, status=200):
+        return demo.call("hms/" + op, demo.owner, scope, body, expected=status)
+    info = hotel("context")["info"]
+    start, end = info["business_date"], info["hotel_today"]
+    hotel("room-types", dict(name="Standard", rate="1500", capacity=2))
+    guest = hotel("guests", dict(phone=test_phone(), name="Paid guest"))["id"]
+    for number, paid in (("102", 1500), ("103", 3000)):
+        hotel("rooms", dict(type_id=hotel("room-types")[0]["id"], number=number))
+        room = find_row(hotel("rooms"), "number", number)["id"]
+        rid = hotel("reservations", dict(guest_id=guest, room_id=room, arrival=start,
+                                         departure=end, flexible=True))["id"]
+        hotel("check-in", dict(id=rid))
+        fid = find_row(hotel("reservations"), "id", rid)["folio_id"]
+        hotel("payment", dict(id=fid, amount=str(paid), category="CASH", description="Paid",
+                              allow_credit=paid>1500, expected_balance=1500, received=True))
+        review = hotel("checkout-review?id=" + rid)
+        assert float(review["pending"]) == float(review["charges"]) == 1500
+        assert float(review["paid"]) == paid
+        payload = dict(id=rid, folio_id=fid, expected_date=end, expected_departure=end,
+                       expected_pending=review["pending"])
+        hotel("check-out", dict(payload, expected_pending="0"), 409)
+        if paid == 1500:
+            hotel("check-out", payload, 409)
+            assert len(hotel("folio-entries?folio_id=" + fid)) == 2
+            payload.update(collect_payment=True, received=True, amount="1500", category="CASH")
+        hotel("check-out", payload)
+        hotel("check-out", payload, 409)
+        bill = find_row(hotel("folios"), "id", fid)
+        assert bill["closed"] and bill["charges"] == bill["paid"] == 3000
+    hotel("night-audit", dict(date=start))
+    assert all(b["charges"] == 3000 for b in hotel("folios"))
+
 
 def checkout_with_payment(demo, method):
     scope = historical_property(demo, days=14)

@@ -415,6 +415,11 @@ test("room calendar and departure actions", async (t) => {
     assert.doesNotMatch(render([charge, paid], () => {}), /Open guest account/);
     assert.match(render([charge, paid, {kind: "CHARGE", amount: -50}]), /Guest credit.*50.00/);
     assert.equal(summarize([charge, paid, {kind: "PAYMENT", amount: -25}]).balance, 25);
+    const covered = summarize([charge, {kind: "PAYMENT", amount: 7000}], 3500);
+    assert.equal(covered.balance, 0);
+    assert.equal(summarize([charge, paid], 3500).balance, 3500);
+    assert.match(renderToStaticMarkup(React.createElement(AccountSummary,
+      { totals: covered, currency: "ETB" })), /Room nights to post at checkout.*3,500.00.*Amount due.*0.00/);
     assert.throws(() => summarize([{ kind: "OTHER", amount: 100 }]));
   });
   await t.test("checkout starts blocked and opens only the matching guest account", () => {
