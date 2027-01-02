@@ -65,3 +65,37 @@
   .report-sheet .compact-table td { grid-template-columns:minmax(88px,38%) minmax(0,1fr); }
   .report-sheet .compact-table .report-number { justify-self:end; }
 }
+
+.range-calendar {
+  position:fixed; margin:auto; padding:0; border:0; border-radius:18px;
+  width:min(400px,calc(100vw - 24px)); max-width:none; max-height:94dvh;
+  background:var(--surface-card,white); color:var(--ink); box-shadow:0 20px 65px #0b272a33;
+}
+.range-calendar::backdrop { background:#0b262e88; }
+.calendar-inner { padding:18px; }
+.calendar-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.calendar-heading button[aria-label] {
+  border:1px solid var(--line); border-radius:10px; width:40px; height:40px;
+  background:transparent; font-size:24px; line-height:1;
+}
+.calendar-selection { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:14px 0 8px; }
+.calendar-selection div { display:grid; gap:4px; padding:10px; border-radius:10px; border:1px solid var(--line); }
+.calendar-selection .current { border-color:var(--teal); background:color-mix(in srgb,var(--teal) 8%,transparent); }
+.calendar-inner p { font-size:12px; margin:10px 0 16px; }
+.calendar-days { display:grid; grid-template-columns:repeat(7,1fr); gap:3px 0; text-align:center; margin:10px 0; }
+.calendar-days small { padding:6px 0; }
+.calendar-days button { border:0; height:43px; background:transparent; padding:0; font-variant-numeric:tabular-nums; }
+.calendar-days button[aria-current] { font-weight:750; text-decoration:underline; text-underline-offset:4px; }
+.calendar-days .between,.calendar-days button:hover { background:color-mix(in srgb,var(--teal) 12%,transparent); }
+.calendar-days button[aria-pressed=true] { background:#14695f; color:white; font-weight:700; border-radius:10px; }
+@media(max-width:560px) {
+  .range-calendar { width:100vw; margin:auto 0 0; border-radius:20px 20px 0 0; }
+  .calendar-inner { padding:16px 14px max(16px,env(safe-area-inset-bottom)); }
+}
+
+.financial-period .calendar-trigger { display:inline-flex; align-items:center; justify-content:center; gap:5px; }
+@media(max-width:560px) {
+  .financial-period .report-period { display:grid; grid-template-columns:repeat(3,1fr); }
+  .financial-period .calendar-trigger { grid-column:span 2; }
+  .financial-period .report-period .calendar-trigger:nth-child(4) { grid-column:1/-1; }
+}
